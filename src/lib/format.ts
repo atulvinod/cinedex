@@ -86,3 +86,10 @@ export function folderName(path: string): string {
   const parts = path.split("\\").filter(Boolean);
   return parts[parts.length - 1] ?? path;
 }
+
+/** Long running times, e.g. "2h 14m" or "45m". */
+export function formatTotalDuration(s: number): string {
+  const mins = Math.round(s / 60);
+  const h = Math.floor(mins / 60);
+  return h > 0 ? `${h}h ${mins % 60}m` : `${mins}m`;
+}

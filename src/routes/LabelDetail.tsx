@@ -1,15 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Search, Tags, X } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { SortMenu } from "../components/SortMenu";
-import { TagChip } from "../components/TagPicker";
-import { Button, EmptyState, PageHeader } from "../components/ui";
+import { Button, EmptyState } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
-import { fromLibrary } from "../lib/format";
+import { ViewModeToggle } from "../components/ViewModeToggle";
+import { formatTotalDuration, fromLibrary } from "../lib/format";
 import { sortVideos } from "../lib/sort";
 import { toastError, useUi } from "../store";
-import { useQueryClient } from "@tanstack/react-query";
 
 const quote = (name: string) => (/\s/.test(name) ? `"${name}"` : name);
 
@@ -23,36 +22,62 @@ export function LabelDetail() {
   const sort = useUi((s) => s.sorts.label);
 
   if (!tag && !isLoading && tags.length) {
-    return <EmptyState icon={<Tags className="size-10" />} title="This label no longer exists" />;
+    return (
+      <div className="pt-5">
+        <EmptyState icon={<Tags className="size-10" />} title="This label no longer exists" />
+      </div>
+    );
   }
 
   const offline = videos.filter((v) => !v.online).length;
+  const watched = videos.filter((v) => v.isWatched).length;
+  const totalSeconds = videos.reduce((sum, v) => sum + (v.durationS ?? 0), 0);
+  const stats = [
+    `${videos.length} video${videos.length === 1 ? "" : "s"}`,
+    totalSeconds > 0 && formatTotalDuration(totalSeconds),
+    watched > 0 && `${watched} watched`,
+    offline > 0 && `${offline} offline`,
+  ].filter(Boolean);
 
   return (
     <div>
-      <Link to="/labels" className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-200">
-        <ArrowLeft className="size-4" /> Labels
-      </Link>
-      <PageHeader
-        title={tag ? <TagChip tag={tag} /> : "…"}
-        subtitle={`${videos.length} video${videos.length === 1 ? "" : "s"}${offline ? ` · ${offline} offline` : ""}`}
-        actions={
-          tag && (
-            <>
-              <SortMenu scope="label" />
-              <Button variant="ghost" onClick={() => navigate(`/search?q=${encodeURIComponent(`tag:${quote(tag.name)} `)}`)}>
-                <Search className="size-4" /> Refine in search
-              </Button>
-            </>
-          )
-        }
-      />
+      {/* Sticky toolbar, flush with the top; spans <main>'s side padding like the folder view. */}
+      <div className="sticky top-0 z-20 -mx-6 mb-5 flex items-center justify-between gap-4 border-b border-zinc-800/70 bg-zinc-950/90 px-6 py-2.5 backdrop-blur">
+        <div className="flex min-w-0 items-center gap-3">
+          <button
+            onClick={() => navigate("/labels")}
+            className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            title="All labels"
+          >
+            <ArrowLeft className="size-4" />
+          </button>
+          <span className="h-7 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: tag?.color ?? "#52525b" }} />
+          <div className="min-w-0">
+            <h1 className="truncate text-base font-semibold leading-tight text-zinc-100">{tag?.name ?? "…"}</h1>
+            <div className="truncate text-xs text-zinc-500">{isLoading ? "Loading…" : stats.join(" · ")}</div>
+          </div>
+        </div>
+        {tag && (
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              variant="ghost"
+              onClick={() => navigate(`/search?q=${encodeURIComponent(`tag:${quote(tag.name)} `)}`)}
+              title="Open this label in search to combine it with other filters"
+            >
+              <Search className="size-4" /> Refine
+            </Button>
+            <SortMenu scope="label" />
+            <ViewModeToggle />
+          </div>
+        )}
+      </div>
+
       {!isLoading && !videos.length && (
         <EmptyState icon={<Tags className="size-10" />} title="No videos with this label yet" />
       )}
       <VideoGrid
         items={sortVideos(videos.map(fromLibrary), sort.key, sort.dir)}
-        showDrive
+        showLocation
         extraMenu={(item) => [
           {
             label: `Remove "${tag?.name}" label`,

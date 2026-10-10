@@ -167,7 +167,7 @@ export function App() {
             <Route path="/" element={<Page><Home /></Page>} />
             <Route path="/browse" element={<Browse />} />
             <Route path="/labels" element={<Page><Labels /></Page>} />
-            <Route path="/labels/:id" element={<Page><LabelDetail /></Page>} />
+            <Route path="/labels/:id" element={<LabelDetail />} />
             <Route path="/watchlist" element={<Page><WatchlistPage /></Page>} />
             <Route path="/search" element={<Page><SearchPage /></Page>} />
             <Route path="/settings" element={<Page><SettingsPage /></Page>} />

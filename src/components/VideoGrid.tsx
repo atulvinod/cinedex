@@ -23,7 +23,7 @@ import { api, resolveVideoIds } from "../api";
 import type { CardItem } from "../api/types";
 import { dragOutHandler } from "../lib/drag";
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
-import { formatDuration, formatSize, progressOf, resolutionLabel, thumbSrc } from "../lib/format";
+import { folderName, formatDuration, formatSize, progressOf, resolutionLabel, thumbSrc } from "../lib/format";
 import { toastError, useUi } from "../store";
 import { useLocation, useNavigate } from "react-router-dom";
 import { browseUrl, parentFolder } from "./Sidebar";
@@ -58,8 +58,8 @@ interface Props {
   /** Extra context-menu entries for a specific view (e.g. "Remove from history"). */
   extraMenu?: (item: CardItem) => MenuItem[];
   layout?: "grid" | "list" | "row";
-  /** Show which drive each video is on (for views that mix drives, like a label's page). */
-  showDrive?: boolean;
+  /** Show where each video lives, drive and folder (for views that mix folders, like a label's page). */
+  showLocation?: boolean;
 }
 
 // The same video can be in several grids (e.g. on Home); only one should act on a key press.
@@ -85,7 +85,7 @@ function useEnsureMedia(items: CardItem[]) {
   }, [items]);
 }
 
-export function VideoGrid({ items, extraMenu, layout, showDrive }: Props) {
+export function VideoGrid({ items, extraMenu, layout, showLocation }: Props) {
   const { viewMode, selection, anchorKey, setSelection, clearSelection } = useUi();
   const mode = layout ?? viewMode;
   useEnsureMedia(items);
@@ -238,7 +238,7 @@ export function VideoGrid({ items, extraMenu, layout, showDrive }: Props) {
   const cards = items.map((item, i) => {
     const props = {
       item,
-      showDrive,
+      showLocation,
       selected: selection.has(item.key),
       onClick: (e: React.MouseEvent) => onClick(e, item, i),
       onDoubleClick: () => playItem(item),
@@ -305,6 +305,38 @@ function DriveBadge({ path }: { path: string | null }) {
   );
 }
 
+/** Folder the video is in; clicking opens it in the app with the video highlighted. */
+function FolderChip({ item }: { item: CardItem }) {
+  const navigate = useNavigate();
+  if (!item.path) return null;
+  const folder = parentFolder(item.path);
+  const offline = item.video?.online === false;
+  return (
+    <button
+      disabled={offline}
+      onClick={(e) => {
+        e.stopPropagation();
+        navigate(browseUrl(folder, item.path!));
+      }}
+      onDoubleClick={(e) => e.stopPropagation()}
+      title={offline ? `${folder} (not available)` : `Open ${folder}`}
+      className="inline-flex max-w-full items-center gap-1 rounded bg-zinc-800 px-1.5 py-px text-[10px] font-medium text-zinc-300 hover:bg-violet-600/40 hover:text-white disabled:pointer-events-none disabled:text-zinc-500"
+    >
+      <Folder className="size-3 shrink-0 text-amber-400/80" />
+      <span className="truncate">{folderName(folder)}</span>
+    </button>
+  );
+}
+
+function LocationBadges({ item }: { item: CardItem }) {
+  return (
+    <>
+      <DriveBadge path={item.path} />
+      <FolderChip item={item} />
+    </>
+  );
+}
+
 interface CardProps {
   item: CardItem;
   selected: boolean;
@@ -312,7 +344,7 @@ interface CardProps {
   onDoubleClick: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
   onTagsClick: (e: React.MouseEvent) => void;
-  showDrive?: boolean;
+  showLocation?: boolean;
 }
 
 function Thumb({ item, className, children }: { item: CardItem; className?: string; children?: ReactNode }) {
@@ -366,7 +398,7 @@ function SubtitleBadges({ item }: { item: CardItem }) {
   );
 }
 
-function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTagsClick, showDrive }: CardProps) {
+function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTagsClick, showLocation }: CardProps) {
   const v = item.video;
   const progress = progressOf(v);
   const res = resolutionLabel(v?.width ?? null, v?.height ?? null);
@@ -424,7 +456,7 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
           {item.name}
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-1">
-          {showDrive && <DriveBadge path={item.path} />}
+          {showLocation && <LocationBadges item={item} />}
           <SubtitleBadges item={item} />
           {v?.tags.slice(0, 3).map((t) => <TagChip key={t.id} tag={t} small />)}
           {(v?.tags.length ?? 0) > 3 && <span className="text-[10px] text-zinc-500">+{v!.tags.length - 3}</span>}
@@ -441,7 +473,7 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
   );
 }
 
-function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTagsClick, showDrive }: CardProps) {
+function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTagsClick, showLocation }: CardProps) {
   const v = item.video;
   const progress = progressOf(v);
   return (
@@ -469,7 +501,7 @@ function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTag
             {item.name}
           </div>
           <div className="mt-0.5 flex items-center gap-1">
-            {showDrive && <DriveBadge path={item.path} />}
+            {showLocation && <LocationBadges item={item} />}
             <SubtitleBadges item={item} />
           </div>
         </div>

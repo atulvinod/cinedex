@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowUp, Captions, Check, ChevronRight, Folder, FolderOpen, LayoutGrid, List, ListChecks, ListPlus, ListX, Loader2, Pencil, ScanSearch, Star, Tags, Trash2, X } from "lucide-react";
+import { ArrowUp, Captions, Check, ChevronRight, Folder, FolderOpen, ListChecks, ListPlus, ListX, Loader2, Pencil, ScanSearch, Star, Tags, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
@@ -9,6 +9,7 @@ import { browseUrl } from "../components/Sidebar";
 import { DeleteDialog } from "../components/DeleteDialog";
 import { RenameDialog } from "../components/RenameDialog";
 import { SortMenu } from "../components/SortMenu";
+import { ViewModeToggle } from "../components/ViewModeToggle";
 import { Button, ContextMenu, EmptyState, Modal } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
 import { dragOutHandler } from "../lib/drag";
@@ -243,7 +244,6 @@ export function Browse() {
   const path = params.get("path") ?? "";
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { viewMode, setViewMode } = useUi();
   const { key: sortKey, dir: sortDir } = useUi((s) => s.sorts.folder);
   const [tagDialog, setTagDialog] = useState<{ folders: string[]; recursive: boolean } | null>(null);
   const [subMenu, setSubMenu] = useState<{ x: number; y: number; path: string } | null>(null);
@@ -384,18 +384,7 @@ export function Browse() {
             <Tags className="size-4" /> Tag folder
           </Button>
           <SortMenu scope="folder" />
-          <div className="ml-1 flex rounded-md bg-zinc-900 p-0.5">
-            {(["grid", "list"] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => setViewMode(m)}
-                className={clsx("rounded p-1.5", viewMode === m ? "bg-zinc-700 text-zinc-100" : "text-zinc-500 hover:text-zinc-200")}
-                title={m === "grid" ? "Grid view" : "List view"}
-              >
-                {m === "grid" ? <LayoutGrid className="size-4" /> : <List className="size-4" />}
-              </button>
-            ))}
-          </div>
+          <ViewModeToggle />
         </div>
       </div>
 
