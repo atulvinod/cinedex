@@ -20,6 +20,8 @@ import { folderName } from "../lib/format";
 import { useUi } from "../store";
 
 /** Folder URL; `select` highlights and scrolls to that file once the folder loads. */
+const MAX_SIDEBAR_LABELS = 10;
+
 export const browseUrl = (path: string, select?: string) =>
   `/browse?path=${encodeURIComponent(path)}${select ? `&select=${encodeURIComponent(select)}` : ""}`;
 
@@ -134,6 +136,11 @@ function ScanIndicator() {
 export function Sidebar() {
   const { data: drives = [] } = useQuery({ queryKey: ["drives"], queryFn: api.listDrives, refetchInterval: 15_000 });
   const { data: favorites = [] } = useQuery({ queryKey: ["favorites"], queryFn: api.listFavorites });
+  const { data: tags = [] } = useQuery({ queryKey: ["tags"], queryFn: api.listTags });
+  // Most-used labels first; ties alphabetical.
+  const topLabels = [...tags]
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    .slice(0, MAX_SIDEBAR_LABELS);
   const navigate = useNavigate();
   const current = useCurrentFolder();
   const open = useUi((s) => s.sidebarOpen);
@@ -183,7 +190,35 @@ export function Sidebar() {
             </>
           )}
 
-          <SectionTitle>Drives</SectionTitle>
+          {topLabels.length > 0 && (
+          <>
+            <SectionTitle>Labels</SectionTitle>
+            {topLabels.map((t) => (
+              <NavLink
+                key={t.id}
+                to={`/labels/${t.id}`}
+                title={t.name}
+                className={({ isActive }) =>
+                  clsx(
+                    "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
+                    isActive ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
+                  )
+                }
+              >
+                <span className="ml-1 size-2.5 shrink-0 rounded-full" style={{ backgroundColor: t.color }} />
+                <span className="flex-1 truncate">{t.name}</span>
+                <span className="text-xs tabular-nums text-zinc-600">{t.count}</span>
+              </NavLink>
+            ))}
+            {tags.length > MAX_SIDEBAR_LABELS && (
+              <NavLink to="/labels" end className="block px-2.5 py-1 pl-8 text-xs text-zinc-500 hover:text-zinc-300">
+                All labels ({tags.length})…
+              </NavLink>
+            )}
+          </>
+        )}
+
+        <SectionTitle>Drives</SectionTitle>
           {drives.map((d) => (
             <FolderNode key={d.path} name={`${d.label} (${d.path.slice(0, 2)})`} path={d.path} depth={0} icon={driveIcon(d)} />
           ))}
