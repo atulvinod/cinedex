@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, FolderOpen, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, FolderOpen, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api } from "./api";
@@ -52,6 +52,29 @@ function SearchBox() {
         className="w-full rounded-lg border border-zinc-800 bg-zinc-900 py-2 pl-9 pr-3 text-sm text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-violet-500"
       />
     </form>
+  );
+}
+
+function SidebarToggle() {
+  const { sidebarOpen, toggleSidebar } = useUi();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        toggleSidebar();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleSidebar]);
+  return (
+    <button
+      onClick={toggleSidebar}
+      className="-ml-2 shrink-0 rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+      title={`${sidebarOpen ? "Hide" : "Show"} sidebar (Ctrl+B)`}
+    >
+      {sidebarOpen ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
+    </button>
   );
 }
 
@@ -122,6 +145,7 @@ export function App() {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-800/80 px-6">
+          <SidebarToggle />
           <HistoryButtons />
           <SearchBox />
           <OpenFolderButton />

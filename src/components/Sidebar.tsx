@@ -17,6 +17,7 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { Drive } from "../api/types";
 import { folderName } from "../lib/format";
+import { useUi } from "../store";
 
 /** Folder URL; `select` highlights and scrolls to that file once the folder loads. */
 export const browseUrl = (path: string, select?: string) =>
@@ -135,49 +136,62 @@ export function Sidebar() {
   const { data: favorites = [] } = useQuery({ queryKey: ["favorites"], queryFn: api.listFavorites });
   const navigate = useNavigate();
   const current = useCurrentFolder();
+  const open = useUi((s) => s.sidebarOpen);
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-zinc-800/80 bg-zinc-900/40">
-      <div className="flex h-14 items-center gap-2 px-4">
-        <div className="flex size-7 items-center justify-center rounded-lg bg-violet-600 text-white">
-          <Folder className="size-4 fill-current" />
+    // The outer element animates its width; the inner one keeps a fixed width so
+    // contents slide out of view instead of reflowing.
+    <aside
+      className={clsx(
+        "shrink-0 overflow-hidden border-zinc-800/80 bg-zinc-900/40 transition-[width] duration-200 ease-out",
+        open ? "w-64 border-r" : "w-0",
+      )}
+      aria-hidden={!open}
+      // Keep hidden links out of the Tab order (React 18 types lack `inert`).
+      {...(!open && { inert: "" })}
+    >
+      <div className="flex h-full w-64 flex-col">
+        <div className="flex h-14 items-center gap-2 px-4">
+          <div className="flex size-7 items-center justify-center rounded-lg bg-violet-600 text-white">
+            <Folder className="size-4 fill-current" />
+          </div>
+          <span className="font-semibold text-zinc-100">Video Organizer</span>
         </div>
-        <span className="font-semibold text-zinc-100">Video Organizer</span>
-      </div>
-      <nav className="flex-1 overflow-y-auto px-2 pb-4">
-        <NavItem to="/" icon={<Home className="size-4" />} label="Home" />
-        <NavItem to="/labels" icon={<Tags className="size-4" />} label="Labels" />
+        <nav className="flex-1 overflow-y-auto px-2 pb-4">
+          <NavItem to="/" icon={<Home className="size-4" />} label="Home" />
+          <NavItem to="/labels" icon={<Tags className="size-4" />} label="Labels" />
 
-        {favorites.length > 0 && (
-          <>
-            <SectionTitle>Favorites</SectionTitle>
-            {favorites.map((f) => (
-              <div
-                key={f.id}
-                onClick={() => navigate(browseUrl(f.path))}
-                title={f.path}
-                className={clsx(
-                  "flex cursor-default items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
-                  current?.toLowerCase() === f.path.toLowerCase()
-                    ? "bg-violet-600/25 text-violet-100"
-                    : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
-                )}
-              >
-                <Star className="size-4 shrink-0 fill-amber-400/80 text-amber-400/80" />
-                <span className="truncate">{f.label}</span>
-              </div>
-            ))}
-          </>
-        )}
+          {favorites.length > 0 && (
+            <>
+              <SectionTitle>Favorites</SectionTitle>
+              {favorites.map((f) => (
+                <div
+                  key={f.id}
+                  onClick={() => navigate(browseUrl(f.path))}
+                  title={f.path}
+                  className={clsx(
+                    "flex cursor-default items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
+                    current?.toLowerCase() === f.path.toLowerCase()
+                      ? "bg-violet-600/25 text-violet-100"
+                      : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
+                  )}
+                >
+                  <Star className="size-4 shrink-0 fill-amber-400/80 text-amber-400/80" />
+                  <span className="truncate">{f.label}</span>
+                </div>
+              ))}
+            </>
+          )}
 
-        <SectionTitle>Drives</SectionTitle>
-        {drives.map((d) => (
-          <FolderNode key={d.path} name={`${d.label} (${d.path.slice(0, 2)})`} path={d.path} depth={0} icon={driveIcon(d)} />
-        ))}
-      </nav>
-      <div className="border-t border-zinc-800/80 p-2">
-        <ScanIndicator />
-        <NavItem to="/settings" icon={<Settings className="size-4" />} label="Settings" />
+          <SectionTitle>Drives</SectionTitle>
+          {drives.map((d) => (
+            <FolderNode key={d.path} name={`${d.label} (${d.path.slice(0, 2)})`} path={d.path} depth={0} icon={driveIcon(d)} />
+          ))}
+        </nav>
+        <div className="border-t border-zinc-800/80 p-2">
+          <ScanIndicator />
+          <NavItem to="/settings" icon={<Settings className="size-4" />} label="Settings" />
+        </div>
       </div>
     </aside>
   );

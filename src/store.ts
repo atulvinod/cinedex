@@ -21,6 +21,14 @@ function readSort(): { sortKey: SortKey; sortDir: SortDir } {
   return { sortKey: "name", sortDir: "asc" };
 }
 
+function readSidebarOpen(): boolean {
+  try {
+    return localStorage.getItem("sidebarOpen") !== "false";
+  } catch {
+    return true;
+  }
+}
+
 interface Toast {
   id: number;
   message: string;
@@ -30,6 +38,9 @@ interface Toast {
 interface UiState {
   viewMode: "grid" | "list";
   setViewMode: (m: "grid" | "list") => void;
+
+  sidebarOpen: boolean;
+  toggleSidebar: () => void;
 
   /** Folder view sort, remembered across folders and restarts. */
   sortKey: SortKey;
@@ -58,6 +69,17 @@ export const useUi = create<UiState>((set, get) => ({
       /* storage unavailable */
     }
     set({ viewMode });
+  },
+
+  sidebarOpen: readSidebarOpen(),
+  toggleSidebar: () => {
+    const sidebarOpen = !get().sidebarOpen;
+    try {
+      localStorage.setItem("sidebarOpen", String(sidebarOpen));
+    } catch {
+      /* storage unavailable */
+    }
+    set({ sidebarOpen });
   },
 
   ...readSort(),
