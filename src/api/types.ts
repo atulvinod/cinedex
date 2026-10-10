@@ -16,6 +16,8 @@ export interface LibraryVideo {
   online: boolean;
   size: number;
   mtime: number | null;
+  /** File creation time; null when the file isn't reachable. */
+  created: number | null;
   durationS: number | null;
   width: number | null;
   height: number | null;

@@ -10,15 +10,29 @@ function readViewMode(): "grid" | "list" {
   }
 }
 
-function readSort(): { sortKey: SortKey; sortDir: SortDir } {
+/** Pages that remember their own sort. */
+export type SortScope = "folder" | "label";
+export interface SortPref {
+  key: SortKey;
+  dir: SortDir;
+}
+
+// The folder view predates scopes, so it keeps its original storage keys.
+const SORT_STORAGE: Record<SortScope, [string, string]> = {
+  folder: ["sortKey", "sortDir"],
+  label: ["labelSortKey", "labelSortDir"],
+};
+
+function readSort(scope: SortScope): SortPref {
   try {
-    const key = localStorage.getItem("sortKey") as SortKey | null;
-    const dir = localStorage.getItem("sortDir");
-    if (key && SORT_OPTIONS.some((o) => o.key === key) && (dir === "asc" || dir === "desc")) return { sortKey: key, sortDir: dir };
+    const [k, d] = SORT_STORAGE[scope];
+    const key = localStorage.getItem(k) as SortKey | null;
+    const dir = localStorage.getItem(d);
+    if (key && SORT_OPTIONS.some((o) => o.key === key) && (dir === "asc" || dir === "desc")) return { key, dir };
   } catch {
     /* storage unavailable */
   }
-  return { sortKey: "name", sortDir: "asc" };
+  return { key: "name", dir: "asc" };
 }
 
 function readSidebarOpen(): boolean {
@@ -42,10 +56,9 @@ interface UiState {
   sidebarOpen: boolean;
   toggleSidebar: () => void;
 
-  /** Folder view sort, remembered across folders and restarts. */
-  sortKey: SortKey;
-  sortDir: SortDir;
-  setSort: (key: SortKey, dir: SortDir) => void;
+  /** Sort per page, remembered across restarts. */
+  sorts: Record<SortScope, SortPref>;
+  setSort: (scope: SortScope, pref: SortPref) => void;
 
   /** Selected cards, keyed by CardItem.key, scoped to the current view. */
   selection: Map<string, CardItem>;
@@ -82,15 +95,16 @@ export const useUi = create<UiState>((set, get) => ({
     set({ sidebarOpen });
   },
 
-  ...readSort(),
-  setSort: (sortKey, sortDir) => {
+  sorts: { folder: readSort("folder"), label: readSort("label") },
+  setSort: (scope, pref) => {
     try {
-      localStorage.setItem("sortKey", sortKey);
-      localStorage.setItem("sortDir", sortDir);
+      const [k, d] = SORT_STORAGE[scope];
+      localStorage.setItem(k, pref.key);
+      localStorage.setItem(d, pref.dir);
     } catch {
       /* storage unavailable */
     }
-    set({ sortKey, sortDir });
+    set({ sorts: { ...get().sorts, [scope]: pref } });
   },
 
   selection: new Map(),

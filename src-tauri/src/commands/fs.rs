@@ -1,5 +1,5 @@
 use crate::error::{Error, Result};
-use crate::library::{file_mtime, load_videos, normalize_path, LibraryVideo};
+use crate::library::{file_created, file_mtime, load_videos, normalize_path, LibraryVideo};
 use crate::srt::{is_subtitle, is_video, pair};
 use crate::state::AppState;
 use rusqlite::ToSql;
@@ -37,13 +37,6 @@ impl FolderEntry {
     }
 }
 
-/// Creation time in Unix seconds (when the file arrived on this disk, on Windows).
-fn file_created(meta: &std::fs::Metadata) -> Option<i64> {
-    meta.created()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs() as i64)
-}
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]

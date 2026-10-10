@@ -26,6 +26,8 @@ pub struct LibraryVideo {
     pub online: bool,
     pub size: i64,
     pub mtime: Option<i64>,
+    /// File creation time (Unix seconds), read from disk while the file is reachable.
+    pub created: Option<i64>,
     pub duration_s: Option<f64>,
     pub width: Option<i64>,
     pub height: Option<i64>,
@@ -43,6 +45,14 @@ pub fn now() -> String {
 
 pub fn file_mtime(meta: &std::fs::Metadata) -> Option<i64> {
     meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+}
+
+/// Creation time in Unix seconds (when the file arrived on this disk, on Windows).
+pub fn file_created(meta: &std::fs::Metadata) -> Option<i64> {
+    meta.created()
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map(|d| d.as_secs() as i64)
@@ -184,9 +194,12 @@ pub fn load_videos(
         .query_map(params_from_iter(params.iter()), |r| {
             let path: Option<String> = r.get(3)?;
             let fp: String = r.get(1)?;
+            // One stat answers both "is it reachable?" and "when was it created?".
+            let meta = path.as_deref().and_then(|p| std::fs::metadata(p).ok());
             Ok(LibraryVideo {
                 id: r.get(0)?,
-                online: path.as_deref().is_some_and(|p| Path::new(p).exists()),
+                online: meta.is_some(),
+                created: meta.as_ref().and_then(file_created),
                 thumb: Some(thumb_path(thumbs_dir, &fp))
                     .filter(|p| p.exists())
                     .map(|p| p.to_string_lossy().to_string()),

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowDown, ArrowUp, ArrowUpDown, Captions, Check, ChevronRight, Folder, FolderOpen, LayoutGrid, List, Loader2, Pencil, ScanSearch, Star, Tags, Trash2, X } from "lucide-react";
+import { ArrowUp, Captions, Check, ChevronRight, Folder, FolderOpen, LayoutGrid, List, Loader2, Pencil, ScanSearch, Star, Tags, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
@@ -8,11 +8,12 @@ import type { CardItem, FolderEntry } from "../api/types";
 import { browseUrl } from "../components/Sidebar";
 import { DeleteDialog } from "../components/DeleteDialog";
 import { RenameDialog } from "../components/RenameDialog";
-import { Button, ContextMenu, EmptyState, Modal, Popover } from "../components/ui";
+import { SortMenu } from "../components/SortMenu";
+import { Button, ContextMenu, EmptyState, Modal } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
 import { dragOutHandler } from "../lib/drag";
 import { fromFile } from "../lib/format";
-import { SORT_OPTIONS, sortFolders, sortVideos } from "../lib/sort";
+import { sortFolders, sortVideos } from "../lib/sort";
 import { toastError, useUi } from "../store";
 
 function Breadcrumbs({ path }: { path: string }) {
@@ -219,60 +220,14 @@ function FolderBulkBar({
   );
 }
 
-function SortMenu() {
-  const { sortKey, sortDir, setSort } = useUi();
-  const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
-  const current = SORT_OPTIONS.find((o) => o.key === sortKey)!;
-  return (
-    <>
-      <div className="flex items-center">
-        <Button
-          variant="ghost"
-          className="rounded-r-none"
-          title="Sort by"
-          onClick={(e) => {
-            const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-            setAnchor({ x: r.left, y: r.bottom + 4 });
-          }}
-        >
-          <ArrowUpDown className="size-4" /> {current.label}
-        </Button>
-        <button
-          onClick={() => setSort(sortKey, sortDir === "asc" ? "desc" : "asc")}
-          className="rounded-r-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-          title={`${sortDir === "asc" ? current.asc : current.desc} (click to reverse)`}
-        >
-          {sortDir === "asc" ? <ArrowUp className="size-4" /> : <ArrowDown className="size-4" />}
-        </button>
-      </div>
-      {anchor && (
-        <Popover x={anchor.x} y={anchor.y} onClose={() => setAnchor(null)} className="w-52 py-1 text-sm">
-          {SORT_OPTIONS.map((o) => (
-            <button
-              key={o.key}
-              onClick={() => {
-                setSort(o.key, o.key === sortKey ? sortDir : o.defaultDir);
-                setAnchor(null);
-              }}
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-zinc-800"
-            >
-              <Check className={clsx("size-3.5 text-violet-400", o.key !== sortKey && "invisible")} />
-              <span className="flex-1 text-zinc-200">{o.label}</span>
-              <span className="text-xs text-zinc-500">{o.key === sortKey ? (sortDir === "asc" ? o.asc : o.desc) : ""}</span>
-            </button>
-          ))}
-        </Popover>
-      )}
-    </>
-  );
-}
 
 export function Browse() {
   const [params] = useSearchParams();
   const path = params.get("path") ?? "";
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { viewMode, setViewMode, sortKey, sortDir } = useUi();
+  const { viewMode, setViewMode } = useUi();
+  const { key: sortKey, dir: sortDir } = useUi((s) => s.sorts.folder);
   const [tagDialog, setTagDialog] = useState<{ folders: string[]; recursive: boolean } | null>(null);
   const [subMenu, setSubMenu] = useState<{ x: number; y: number; path: string } | null>(null);
   const [renamingSub, setRenamingSub] = useState<string | null>(null);
@@ -396,7 +351,7 @@ export function Browse() {
           >
             <Tags className="size-4" /> Tag folder
           </Button>
-          <SortMenu />
+          <SortMenu scope="folder" />
           <div className="ml-1 flex rounded-md bg-zinc-900 p-0.5">
             {(["grid", "list"] as const).map((m) => (
               <button

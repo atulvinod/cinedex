@@ -77,7 +77,7 @@ export function fromLibrary(v: LibraryVideo): CardItem {
     subtitles: [],
     source: "library",
     size: v.size,
-    created: null,
+    created: v.created,
     mtime: v.mtime,
   };
 }
