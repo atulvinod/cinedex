@@ -137,9 +137,12 @@ function FolderTile({
   onSelect,
   onOpen,
   onContextMenu,
+  flash,
 }: {
   folder: FolderEntry;
   selected: boolean;
+  /** Briefly highlighted after arriving via "Open containing folder". */
+  flash?: boolean;
   /** Some folder is selected, so a plain click selects instead of opening. */
   selecting: boolean;
   onSelect: (e: React.MouseEvent) => void;
@@ -149,6 +152,7 @@ function FolderTile({
   return (
     <div
       role="button"
+      data-key={folder.path}
       title={folder.path}
       onContextMenu={(e) => {
         e.preventDefault();
@@ -162,7 +166,8 @@ function FolderTile({
       }}
       onDoubleClick={onOpen}
       className={clsx(
-        "group flex cursor-default items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-sm",
+        "group flex cursor-default items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-sm transition-shadow duration-500",
+        flash && "ring-2 ring-violet-500 ring-offset-2 ring-offset-zinc-950",
         selected
           ? "border-violet-500/70 bg-violet-600/20 text-violet-100"
           : "border-zinc-800/80 bg-zinc-900/50 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800/60",
@@ -280,13 +285,29 @@ export function Browse() {
   });
   const { data: favorites = [] } = useQuery({ queryKey: ["favorites"], queryFn: api.listFavorites });
 
-  // Arriving via "Go to folder": highlight that file and scroll it into view, once.
+  // Arriving via "Go to folder" / "Open containing folder": highlight that video or folder
+  // and scroll it into view, once.
   const select = params.get("select")?.toLowerCase();
   const setSelection = useUi((s) => s.setSelection);
   const handledSelect = useRef<string | null>(null);
+  const [flashFolder, setFlashFolder] = useState<string | null>(null);
   useEffect(() => {
     if (!data || !select || handledSelect.current === select) return;
     const file = data.videos.find((v) => v.path.toLowerCase() === select);
+    const folder = file ? undefined : data.folders.find((f) => f.path.toLowerCase() === select);
+    if (folder) {
+      handledSelect.current = select;
+      // Folders aren't selected (that would enter selection mode); just flash the tile.
+      setFlashFolder(folder.path);
+      const t = setTimeout(() => {
+        document.querySelector(`[data-key="${CSS.escape(folder.path)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+      });
+      const clear = setTimeout(() => setFlashFolder(null), 2500);
+      return () => {
+        clearTimeout(t);
+        clearTimeout(clear);
+      };
+    }
     if (!file) return;
     handledSelect.current = select;
     const item = fromFile(file);
@@ -401,6 +422,7 @@ export function Browse() {
                 key={f.path}
                 folder={f}
                 selected={selectedFolders.includes(f.path)}
+                flash={flashFolder === f.path}
                 selecting={selectedFolders.length > 0}
                 onSelect={(e) => selectFolder(e, f)}
                 onOpen={() => navigate(browseUrl(f.path))}

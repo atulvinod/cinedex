@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Check, CheckCircle2, Film, Folder, FolderOpen, GripVertical, ListChecks, Play, Trash2, X } from "lucide-react";
+import { Check, CheckCircle2, Film, Folder, FolderOpen, FolderSearch, GripVertical, ListChecks, Play, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
@@ -47,6 +47,12 @@ function Thumbnail({ item }: { item: WatchItem }) {
   );
 }
 
+/** A containing folder exists to open: not a drive root, and the item's drive is reachable. */
+function containingAvailable(item: WatchItem): boolean {
+  if (item.folder) return parentFolder(item.folder.path) !== item.folder.path && item.folder.exists;
+  return !!item.video?.path && item.video.online;
+}
+
 function details(item: WatchItem): { title: string; meta: string; missing: boolean } {
   if (item.folder) {
     const f = item.folder;
@@ -74,6 +80,12 @@ export function WatchlistPage() {
 
   const done = items.filter((i) => i.done).length;
   const refresh = () => qc.invalidateQueries({ queryKey: ["watchlist"] });
+
+  /** The folder that holds this item, with the item highlighted once it opens. */
+  const openContaining = (item: WatchItem) => {
+    const path = item.folder?.path ?? item.video?.path;
+    if (path) navigate(browseUrl(parentFolder(path), path));
+  };
 
   const open = (item: WatchItem) => {
     if (item.folder) navigate(browseUrl(item.folder.path));
@@ -201,6 +213,17 @@ export function WatchlistPage() {
                   title={item.folder ? "Open folder" : "Play"}
                 >
                   {item.folder ? <FolderOpen className="size-4" /> : <Play className="size-4" />}
+                </button>
+                <button
+                  disabled={!containingAvailable(item)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openContaining(item);
+                  }}
+                  className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:pointer-events-none disabled:opacity-30"
+                  title="Open containing folder"
+                >
+                  <FolderSearch className="size-4" />
                 </button>
                 <button
                   onClick={(e) => {
