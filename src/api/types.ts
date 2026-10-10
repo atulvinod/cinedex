@@ -90,6 +90,8 @@ export interface CardItem {
   videoId: number | null;
   video: LibraryVideo | null;
   subtitles: SubFile[];
+  /** Folder listings know a video's paired subtitles; library views (Home, Search…) don't. */
+  source: "folder" | "library";
   size: number;
   /** Unix seconds; null for library items not seen in a folder listing. */
   created: number | null;
@@ -104,4 +106,10 @@ export interface ScanStatus {
   videosFound: number;
   newVideos: number;
   queued: number;
+}
+
+export interface RenameResult {
+  newPath: string;
+  renamedSubtitles: number;
+  failed: string[];
 }

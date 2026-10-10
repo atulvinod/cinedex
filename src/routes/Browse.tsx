@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowDown, ArrowUp, ArrowUpDown, Captions, Check, ChevronRight, Folder, FolderOpen, LayoutGrid, List, Loader2, ScanSearch, Star, Tags, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Captions, Check, ChevronRight, Folder, FolderOpen, LayoutGrid, List, Loader2, Pencil, ScanSearch, Star, Tags, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import type { CardItem, FolderEntry } from "../api/types";
 import { browseUrl } from "../components/Sidebar";
-import { Button, EmptyState, Modal, Popover } from "../components/ui";
+import { RenameDialog } from "../components/RenameDialog";
+import { Button, ContextMenu, EmptyState, Modal, Popover } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
 import { dragOutHandler } from "../lib/drag";
 import { fromFile } from "../lib/format";
@@ -272,6 +273,8 @@ export function Browse() {
   const qc = useQueryClient();
   const { viewMode, setViewMode, sortKey, sortDir } = useUi();
   const [tagDialog, setTagDialog] = useState<{ folders: string[]; recursive: boolean } | null>(null);
+  const [subMenu, setSubMenu] = useState<{ x: number; y: number; path: string } | null>(null);
+  const [renamingSub, setRenamingSub] = useState<string | null>(null);
 
   // Folder selection (Ctrl/Shift-click or checkboxes), separate from the video selection.
   const [selectedFolders, setSelectedFolders] = useState<string[]>([]);
@@ -448,6 +451,10 @@ export function Browse() {
               <div
                 key={s.path}
                 onMouseDown={dragOutHandler([s.path], s.name)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setSubMenu({ x: e.clientX, y: e.clientY, path: s.path });
+                }}
                 className="flex cursor-grab items-center gap-2.5 rounded-lg border border-zinc-800/80 bg-zinc-900/50 px-3 py-2.5 text-sm text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800/60 active:cursor-grabbing"
                 title={`${s.path}\nDrag to a player to load it`}
               >
@@ -472,6 +479,22 @@ export function Browse() {
           onClear={clearFolders}
         />
       )}
+      {subMenu && (
+        <ContextMenu
+          x={subMenu.x}
+          y={subMenu.y}
+          onClose={() => setSubMenu(null)}
+          items={[
+            { label: "Rename…", icon: <Pencil className="size-3.5" />, onClick: () => setRenamingSub(subMenu.path) },
+            {
+              label: "Show in Explorer",
+              icon: <FolderOpen className="size-3.5" />,
+              onClick: () => api.revealInExplorer(subMenu.path).catch(toastError),
+            },
+          ]}
+        />
+      )}
+      {renamingSub && <RenameDialog path={renamingSub} isVideo={false} onClose={() => setRenamingSub(null)} />}
       {tagDialog && (
         <TagFoldersDialog
           folders={tagDialog.folders}

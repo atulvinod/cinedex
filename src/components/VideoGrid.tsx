@@ -8,6 +8,7 @@ import {
   Film,
   Folder,
   FolderOpen,
+  Pencil,
   Play,
   RotateCcw,
   Tags,
@@ -21,6 +22,7 @@ import { formatDuration, formatSize, progressOf, resolutionLabel, thumbSrc } fro
 import { toastError, useUi } from "../store";
 import { useLocation, useNavigate } from "react-router-dom";
 import { browseUrl, parentFolder } from "./Sidebar";
+import { RenameDialog } from "./RenameDialog";
 import { TagChip, TagPicker } from "./TagPicker";
 import { Button, ContextMenu, type MenuItem } from "./ui";
 
@@ -52,22 +54,34 @@ interface Props {
   layout?: "grid" | "list" | "row";
 }
 
+let f2HandledAt = -1;
+
 export function VideoGrid({ items, extraMenu, layout }: Props) {
   const { viewMode, selection, anchorKey, setSelection, clearSelection } = useUi();
   const mode = layout ?? viewMode;
   const [menu, setMenu] = useState<{ x: number; y: number; item: CardItem } | null>(null);
   const [picker, setPicker] = useState<{ x: number; y: number; items: CardItem[] } | null>(null);
+  const [renaming, setRenaming] = useState<CardItem | null>(null);
+  const canRename = (item: CardItem) => !!item.path && item.video?.online !== false;
   const markWatched = useMarkWatched();
   const navigate = useNavigate();
   const location = useLocation();
   const currentFolder =
     location.pathname === "/browse" ? new URLSearchParams(location.search).get("path")?.toLowerCase() : undefined;
 
-  // Ctrl+A / Escape for the grid that's on screen.
+  // Ctrl+A / Escape / F2 for the grid that's on screen.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).tagName === "INPUT") return;
       if (e.key === "Escape") clearSelection();
+      if (e.key === "F2" && selection.size === 1 && f2HandledAt !== e.timeStamp) {
+        const item = items.find((i) => selection.has(i.key));
+        if (item && canRename(item)) {
+          // The same video can be in several grids (e.g. on Home); only one should respond.
+          f2HandledAt = e.timeStamp;
+          setRenaming(item);
+        }
+      }
       if (e.key === "a" && e.ctrlKey && mode !== "row") {
         e.preventDefault();
         setSelection(items);
@@ -75,7 +89,7 @@ export function VideoGrid({ items, extraMenu, layout }: Props) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [items, mode, setSelection, clearSelection]);
+  }, [items, mode, selection, setSelection, clearSelection]);
 
   const onClick = (e: React.MouseEvent, item: CardItem, index: number) => {
     e.stopPropagation();
@@ -146,6 +160,12 @@ export function VideoGrid({ items, extraMenu, layout }: Props) {
         onClick: () => item.path && navigate(browseUrl(parentFolder(item.path), item.path)),
       },
       {
+        label: "Rename…",
+        icon: <Pencil className="size-3.5" />,
+        disabled: multi || !canRename(item),
+        onClick: () => setRenaming(item),
+      },
+      {
         label: "Show in Explorer",
         icon: <FolderOpen className="size-3.5" />,
         disabled: multi || !item.path || item.video?.online === false,
@@ -191,6 +211,14 @@ export function VideoGrid({ items, extraMenu, layout }: Props) {
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
       {picker && <TagPicker {...picker} onClose={() => setPicker(null)} />}
+      {renaming?.path && (
+        <RenameDialog
+          path={renaming.path}
+          isVideo
+          subtitleCount={renaming.source === "folder" ? renaming.subtitles.length : undefined}
+          onClose={() => setRenaming(null)}
+        />
+      )}
     </>
   );
 }

@@ -305,6 +305,75 @@ pub async fn reveal_in_explorer(path: String) -> Result<()> {
     Ok(())
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenameResult {
+    pub new_path: String,
+    pub renamed_subtitles: usize,
+    /// Subtitles that couldn't be renamed (the video itself was).
+    pub failed: Vec<String>,
+}
+
+fn rename_error(name: &str, e: std::io::Error) -> Error {
+    // 32 = ERROR_SHARING_VIOLATION: typically the file is open in a player.
+    if e.raw_os_error() == Some(32) || e.kind() == std::io::ErrorKind::PermissionDenied {
+        Error::msg(format!("Couldn't rename \"{name}\": it's open in another program (close the player and try again)"))
+    } else {
+        Error::msg(format!("Couldn't rename \"{name}\": {e}"))
+    }
+}
+
+/// Rename a video or subtitle in place. For videos, paired subtitles can follow along,
+/// and the library record moves with the file so tags and history are kept.
+#[tauri::command]
+pub async fn rename_file(
+    state: State<'_, AppState>,
+    path: String,
+    new_name: String,
+    with_subtitles: bool,
+) -> Result<RenameResult> {
+    let path = normalize_path(&path);
+    let file = Path::new(&path);
+    let (Some(dir), Some(old_name)) = (file.parent(), file.file_name().map(|n| n.to_string_lossy().to_string())) else {
+        return Err(Error::msg("Not a file path"));
+    };
+    if !file.is_file() {
+        return Err(Error::msg(format!("\"{old_name}\" no longer exists")));
+    }
+    let new_name = new_name.trim().to_string();
+    let siblings: Vec<String> = std::fs::read_dir(dir)?
+        .flatten()
+        .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
+    let renames = crate::rename::plan(&old_name, &new_name, with_subtitles, &siblings)?;
+
+    let mut result = RenameResult { new_path: path.clone(), renamed_subtitles: 0, failed: Vec::new() };
+    for (i, (from, to)) in renames.iter().enumerate() {
+        let (from_path, to_path) = (dir.join(from), dir.join(to));
+        if let Err(e) = std::fs::rename(&from_path, &to_path) {
+            if i == 0 {
+                return Err(rename_error(from, e));
+            }
+            result.failed.push(from.clone());
+            continue;
+        }
+        if i == 0 {
+            let (old_s, new_s) = (from_path.to_string_lossy().to_string(), to_path.to_string_lossy().to_string());
+            let db = state.shared.db();
+            db.execute("UPDATE video_files SET path = ?1 WHERE path = ?2", [&new_s, &old_s])?;
+            db.execute(
+                "UPDATE videos SET last_known_path = ?1, filename = ?2 WHERE last_known_path = ?3",
+                [&new_s, to, &old_s],
+            )?;
+            result.new_path = new_s;
+        } else {
+            result.renamed_subtitles += 1;
+        }
+    }
+    Ok(result)
+}
+
 /// Open a folder itself in Explorer (as opposed to selecting it in its parent).
 #[tauri::command]
 pub async fn open_in_explorer(path: String) -> Result<()> {

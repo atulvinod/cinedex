@@ -7,6 +7,7 @@ mod library;
 mod media;
 mod player;
 mod query;
+mod rename;
 mod srt;
 mod state;
 mod tools;
@@ -49,6 +50,7 @@ pub fn run() {
             commands::fs::list_subfolders,
             commands::fs::reveal_in_explorer,
             commands::fs::open_in_explorer,
+            commands::fs::rename_file,
             commands::library::get_video,
             commands::library::index_paths,
             commands::library::set_watched,

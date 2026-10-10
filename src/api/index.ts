@@ -6,6 +6,7 @@ import type {
   FolderEntry,
   HomeData,
   LibraryVideo,
+  RenameResult,
   ScanStatus,
   Tag,
   TagWithCount,
@@ -18,6 +19,8 @@ export const api = {
   listSubfolders: (path: string) => invoke<FolderEntry[]>("list_subfolders", { path }),
   revealInExplorer: (path: string) => invoke<void>("reveal_in_explorer", { path }),
   openInExplorer: (path: string) => invoke<void>("open_in_explorer", { path }),
+  renameFile: (path: string, newName: string, withSubtitles: boolean) =>
+    invoke<RenameResult>("rename_file", { path, newName, withSubtitles }),
 
   getVideo: (id: number) => invoke<LibraryVideo | null>("get_video", { id }),
   indexPaths: (paths: string[]) => invoke<number[]>("index_paths", { paths }),
