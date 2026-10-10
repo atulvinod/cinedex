@@ -55,6 +55,7 @@ pub fn run() {
             commands::library::get_video,
             commands::library::index_paths,
             commands::library::set_watched,
+            commands::library::ensure_media,
             commands::library::list_tags,
             commands::library::create_tag,
             commands::library::update_tag,

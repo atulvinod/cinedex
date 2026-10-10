@@ -50,6 +50,13 @@ pub async fn index_paths(state: State<'_, AppState>, paths: Vec<String>) -> Resu
     .map_err(|e| Error::msg(e.to_string()))?
 }
 
+/// Generate missing thumbnails/metadata for videos shown outside a folder view.
+#[tauri::command]
+pub async fn ensure_media(state: State<'_, AppState>, video_ids: Vec<i64>) -> Result<()> {
+    state.indexer.ensure_media(video_ids, true);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn set_watched(state: State<'_, AppState>, video_ids: Vec<i64>, watched: bool) -> Result<()> {
     let mut db = state.shared.db();
@@ -183,6 +190,8 @@ pub async fn tag_folders(
     .await
     .map_err(|e| Error::msg(e.to_string()))??;
     let n = ids.len();
+    // Videos tagged this way may never have been opened; make their thumbnails in the background.
+    state.indexer.ensure_media(ids.clone(), false);
     add_tags(state, ids, tag_ids).await?;
     Ok(n)
 }

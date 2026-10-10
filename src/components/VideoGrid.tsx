@@ -62,9 +62,30 @@ interface Props {
 // The same video can be in several grids (e.g. on Home); only one should act on a key press.
 let keyHandledAt = -1;
 
+// Videos already asked for thumbnails this session, so re-renders don't resend them.
+const mediaRequested = new Set<number>();
+
+/**
+ * Library views (labels, search, home) can show videos whose folder was never opened, so they
+ * may lack a thumbnail or duration. Ask the backend to generate them; folder views do this
+ * themselves when listing.
+ */
+function useEnsureMedia(items: CardItem[]) {
+  useEffect(() => {
+    const missing = items
+      .filter((i) => i.source === "library" && i.video?.online && (!i.video.thumb || i.video.durationS == null))
+      .map((i) => i.video!.id)
+      .filter((id) => !mediaRequested.has(id));
+    if (!missing.length) return;
+    missing.forEach((id) => mediaRequested.add(id));
+    api.ensureMedia(missing).catch(() => missing.forEach((id) => mediaRequested.delete(id)));
+  }, [items]);
+}
+
 export function VideoGrid({ items, extraMenu, layout, showDrive }: Props) {
   const { viewMode, selection, anchorKey, setSelection, clearSelection } = useUi();
   const mode = layout ?? viewMode;
+  useEnsureMedia(items);
   const [menu, setMenu] = useState<{ x: number; y: number; item: CardItem } | null>(null);
   const [picker, setPicker] = useState<{ x: number; y: number; items: CardItem[] } | null>(null);
   const [renaming, setRenaming] = useState<CardItem | null>(null);

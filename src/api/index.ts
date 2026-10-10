@@ -27,6 +27,7 @@ export const api = {
   getVideo: (id: number) => invoke<LibraryVideo | null>("get_video", { id }),
   indexPaths: (paths: string[]) => invoke<number[]>("index_paths", { paths }),
   setWatched: (videoIds: number[], watched: boolean) => invoke<void>("set_watched", { videoIds, watched }),
+  ensureMedia: (videoIds: number[]) => invoke<void>("ensure_media", { videoIds }),
 
   listTags: () => invoke<TagWithCount[]>("list_tags"),
   createTag: (name: string, color?: string) => invoke<Tag>("create_tag", { name, color }),

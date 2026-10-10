@@ -51,9 +51,17 @@ pub struct ScanStatus {
     pub queued: usize,
 }
 
+/// Work for the interactive indexer thread.
+enum Request {
+    /// Index the folder on screen.
+    Folder(PathBuf),
+    /// Fill in missing metadata/thumbnails for specific videos; `now` = on screen.
+    Media { ids: Vec<i64>, now: bool },
+}
+
 /// Handle kept in app state for sending work to the background threads.
 pub struct Indexer {
-    folders: Sender<PathBuf>,
+    requests: Sender<Request>,
     scans: Sender<PathBuf>,
     pending_scans: Arc<Mutex<Vec<PathBuf>>>,
     status: Arc<Mutex<ScanStatus>>,
@@ -62,7 +70,15 @@ pub struct Indexer {
 impl Indexer {
     /// Index the folder the user is looking at (non-recursive, high priority).
     pub fn index_folder(&self, folder: PathBuf) {
-        let _ = self.folders.send(folder);
+        let _ = self.requests.send(Request::Folder(folder));
+    }
+
+    /// Generate missing thumbnails/metadata for these videos, e.g. ones shown on a label page
+    /// whose folder was never opened. `now` puts them ahead of the scan backlog.
+    pub fn ensure_media(&self, ids: Vec<i64>, now: bool) {
+        if !ids.is_empty() {
+            let _ = self.requests.send(Request::Media { ids, now });
+        }
     }
 
     /// Queue a recursive background scan, unless that tree is already queued.
@@ -94,7 +110,7 @@ struct Ctx<R: Runtime> {
 }
 
 pub fn spawn<R: Runtime>(shared: Arc<Shared>, app: AppHandle<R>) -> Indexer {
-    let (folders_tx, folders_rx) = channel::<PathBuf>();
+    let (requests_tx, requests_rx) = channel::<Request>();
     let (scans_tx, scans_rx) = channel::<PathBuf>();
     let (now_tx, now_rx) = channel::<MediaJob>();
     let (later_tx, later_rx) = channel::<MediaJob>();
@@ -114,7 +130,7 @@ pub fn spawn<R: Runtime>(shared: Arc<Shared>, app: AppHandle<R>) -> Indexer {
         let ctx = ctx.clone();
         thread::Builder::new()
             .name("indexer".into())
-            .spawn(move || folder_loop(&ctx, folders_rx))
+            .spawn(move || request_loop(&ctx, requests_rx))
             .expect("spawn indexer");
     }
     {
@@ -129,16 +145,30 @@ pub fn spawn<R: Runtime>(shared: Arc<Shared>, app: AppHandle<R>) -> Indexer {
         .spawn(move || media_loop(shared, app, now_rx, later_rx))
         .expect("spawn media worker");
 
-    Indexer { folders: folders_tx, scans: scans_tx, pending_scans, status }
+    Indexer { requests: requests_tx, scans: scans_tx, pending_scans, status }
 }
 
-fn folder_loop<R: Runtime>(ctx: &Ctx<R>, rx: Receiver<PathBuf>) {
+fn request_loop<R: Runtime>(ctx: &Ctx<R>, rx: Receiver<Request>) {
     while let Ok(first) = rx.recv() {
         // Collapse bursts of requests (e.g. rapid navigation) into unique folders.
         let mut folders: Vec<PathBuf> = Vec::new();
-        for f in std::iter::once(first).chain(rx.try_iter()) {
-            if !folders.contains(&f) {
-                folders.push(f);
+        for req in std::iter::once(first).chain(rx.try_iter()) {
+            match req {
+                Request::Folder(f) if !folders.contains(&f) => folders.push(f),
+                Request::Folder(_) => {}
+                Request::Media { ids, now } => {
+                    for id in ids {
+                        let path: Option<String> = ctx
+                            .shared
+                            .db()
+                            .query_row("SELECT last_known_path FROM videos WHERE id = ?", [id], |r| r.get(0))
+                            .ok()
+                            .flatten();
+                        if let Some(path) = path.map(PathBuf::from).filter(|p| p.is_file()) {
+                            queue_media(ctx, id, path, now);
+                        }
+                    }
+                }
             }
         }
         for folder in folders {
@@ -179,24 +209,30 @@ fn index_folder<R: Runtime>(ctx: &Ctx<R>, folder: &Path, interactive: bool) -> (
         }
     }
 
-    let queued = if interactive { &ctx.queued_now } else { &ctx.queued_later };
     for (id, path) in ids {
-        if queued.lock().unwrap_or_else(|p| p.into_inner()).contains(&id) {
-            continue;
-        }
-        let row = ctx.shared.db().query_row(
-            "SELECT fingerprint, duration_s IS NULL FROM videos WHERE id = ?",
-            [id],
-            |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?)),
-        );
-        let Ok((fingerprint, needs_probe)) = row else { continue };
-        if needs_probe || !thumb_path(&ctx.shared.thumbs_dir, &fingerprint).exists() {
-            queued.lock().unwrap_or_else(|p| p.into_inner()).insert(id);
-            let job = MediaJob { id, fingerprint, path, notify: interactive };
-            let _ = if interactive { ctx.media_now.send(job) } else { ctx.media_later.send(job) };
-        }
+        queue_media(ctx, id, path, interactive);
     }
     (files.len(), fresh)
+}
+
+/// Hand a video to the media worker if its metadata or thumbnail is missing.
+/// Each video is queued at most once per priority per session, so failures aren't retried forever.
+fn queue_media<R: Runtime>(ctx: &Ctx<R>, id: i64, path: PathBuf, interactive: bool) {
+    let queued = if interactive { &ctx.queued_now } else { &ctx.queued_later };
+    if queued.lock().unwrap_or_else(|p| p.into_inner()).contains(&id) {
+        return;
+    }
+    let row = ctx.shared.db().query_row(
+        "SELECT fingerprint, duration_s IS NULL FROM videos WHERE id = ?",
+        [id],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?)),
+    );
+    let Ok((fingerprint, needs_probe)) = row else { return };
+    if needs_probe || !thumb_path(&ctx.shared.thumbs_dir, &fingerprint).exists() {
+        queued.lock().unwrap_or_else(|p| p.into_inner()).insert(id);
+        let job = MediaJob { id, fingerprint, path, notify: interactive };
+        let _ = if interactive { ctx.media_now.send(job) } else { ctx.media_later.send(job) };
+    }
 }
 
 /// Hidden/system folders and junctions, which scans and recursive tagging don't enter.
