@@ -8,6 +8,7 @@ import type { CardItem } from "../api/types";
 import { browseUrl } from "../components/Sidebar";
 import { Button, EmptyState, Modal } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
+import { dragOutHandler } from "../lib/drag";
 import { fromFile } from "../lib/format";
 import { toastError, useUi } from "../store";
 
@@ -210,7 +211,12 @@ export function Browse() {
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">Unmatched subtitles</h2>
           <div className="flex flex-wrap gap-2">
             {data.orphanSubtitles.map((s) => (
-              <span key={s.path} className="flex items-center gap-1.5 rounded-md bg-zinc-900 px-2.5 py-1 text-xs text-zinc-400" title={s.path}>
+              <span
+                key={s.path}
+                onMouseDown={dragOutHandler([s.path], s.name)}
+                className="flex cursor-grab items-center gap-1.5 rounded-md bg-zinc-900 px-2.5 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 active:cursor-grabbing"
+                title={`${s.path}\nDrag to a player to load it`}
+              >
                 <Captions className="size-3.5" /> {s.name}
               </span>
             ))}

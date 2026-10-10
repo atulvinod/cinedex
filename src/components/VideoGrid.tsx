@@ -15,6 +15,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 import { api, resolveVideoIds } from "../api";
 import type { CardItem } from "../api/types";
+import { dragOutHandler } from "../lib/drag";
 import { formatDuration, formatSize, progressOf, resolutionLabel, thumbSrc } from "../lib/format";
 import { toastError, useUi } from "../store";
 import { TagChip, TagPicker } from "./TagPicker";
@@ -208,17 +209,35 @@ function Thumb({ item, className, children }: { item: CardItem; className?: stri
   );
 }
 
+const MAX_SUB_CHIPS = 3;
+
+/** One chip per subtitle file; each can be dragged out to a player such as VLC. */
 function SubtitleBadges({ item }: { item: CardItem }) {
   if (!item.subtitles.length) return null;
-  const langs = item.subtitles.map((s) => s.lang?.split(".")[0]?.toUpperCase()).filter(Boolean);
+  const shown = item.subtitles.slice(0, MAX_SUB_CHIPS);
+  const rest = item.subtitles.slice(MAX_SUB_CHIPS);
+  const chip = "inline-flex cursor-grab items-center gap-1 rounded bg-zinc-800 px-1.5 py-px text-[10px] font-medium text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 active:cursor-grabbing";
   return (
-    <span
-      title={item.subtitles.map((s) => s.name).join("\n")}
-      className="inline-flex items-center gap-1 rounded bg-zinc-800 px-1.5 py-px text-[10px] font-medium text-zinc-300"
-    >
-      <Captions className="size-3" />
-      {langs.length ? [...new Set(langs)].slice(0, 3).join(" · ") : "SRT"}
-    </span>
+    <>
+      {shown.map((s) => {
+        const label = s.lang?.toUpperCase() ?? "SRT";
+        return (
+          <span key={s.path} title={`${s.name}\nDrag to a player to load it`} onMouseDown={dragOutHandler([s.path], label)} className={chip}>
+            <Captions className="size-3" />
+            {label}
+          </span>
+        );
+      })}
+      {rest.length > 0 && (
+        <span
+          title={`${rest.map((s) => s.name).join("\n")}\nDrag to a player to load them`}
+          onMouseDown={dragOutHandler(rest.map((s) => s.path), `${rest.length} subtitles`)}
+          className={chip}
+        >
+          +{rest.length}
+        </span>
+      )}
+    </>
   );
 }
 
