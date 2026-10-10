@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { ArrowUp, Captions, ChevronRight, Folder, FolderOpen, LayoutGrid, List, Loader2, Star, Tags } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import type { CardItem } from "../api/types";
@@ -116,6 +116,25 @@ export function Browse() {
     enabled: !!path,
   });
   const { data: favorites = [] } = useQuery({ queryKey: ["favorites"], queryFn: api.listFavorites });
+
+  // Arriving via "Go to folder": highlight that file and scroll it into view, once.
+  const select = params.get("select")?.toLowerCase();
+  const setSelection = useUi((s) => s.setSelection);
+  const handledSelect = useRef<string | null>(null);
+  useEffect(() => {
+    if (!data || !select || handledSelect.current === select) return;
+    const file = data.videos.find((v) => v.path.toLowerCase() === select);
+    if (!file) return;
+    handledSelect.current = select;
+    const item = fromFile(file);
+    // Deferred so it lands after the app clears the selection on navigation.
+    const t = setTimeout(() => {
+      setSelection([item], item.key);
+      document.querySelector(`[data-key="${CSS.escape(item.key)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+    return () => clearTimeout(t);
+  }, [data, select, setSelection]);
+
   const isFavorite = favorites.some((f) => f.path.toLowerCase() === (data?.path ?? path).toLowerCase());
 
   const toggleFavorite = async () => {

@@ -6,6 +6,7 @@ import {
   CircleCheck,
   Captions,
   Film,
+  Folder,
   FolderOpen,
   Play,
   RotateCcw,
@@ -18,6 +19,8 @@ import type { CardItem } from "../api/types";
 import { dragOutHandler } from "../lib/drag";
 import { formatDuration, formatSize, progressOf, resolutionLabel, thumbSrc } from "../lib/format";
 import { toastError, useUi } from "../store";
+import { useLocation, useNavigate } from "react-router-dom";
+import { browseUrl, parentFolder } from "./Sidebar";
 import { TagChip, TagPicker } from "./TagPicker";
 import { Button, ContextMenu, type MenuItem } from "./ui";
 
@@ -55,6 +58,10 @@ export function VideoGrid({ items, extraMenu, layout }: Props) {
   const [menu, setMenu] = useState<{ x: number; y: number; item: CardItem } | null>(null);
   const [picker, setPicker] = useState<{ x: number; y: number; items: CardItem[] } | null>(null);
   const markWatched = useMarkWatched();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const currentFolder =
+    location.pathname === "/browse" ? new URLSearchParams(location.search).get("path")?.toLowerCase() : undefined;
 
   // Ctrl+A / Escape for the grid that's on screen.
   useEffect(() => {
@@ -131,6 +138,13 @@ export function VideoGrid({ items, extraMenu, layout }: Props) {
         onClick: () => markWatched(targets, !(watched && !multi)),
       },
       ...(multi ? [{ label: "Mark as unwatched", icon: <Circle className="size-3.5" />, onClick: () => markWatched(targets, false) }] : []),
+      {
+        label: "Go to folder",
+        icon: <Folder className="size-3.5" />,
+        disabled:
+          multi || !item.path || item.video?.online === false || parentFolder(item.path).toLowerCase() === currentFolder,
+        onClick: () => item.path && navigate(browseUrl(parentFolder(item.path), item.path)),
+      },
       {
         label: "Show in Explorer",
         icon: <FolderOpen className="size-3.5" />,
@@ -247,7 +261,7 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
   const res = resolutionLabel(v?.width ?? null, v?.height ?? null);
   const offline = v?.online === false;
   return (
-    <div onClick={onClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} className="group cursor-default">
+    <div data-key={item.key} onClick={onClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} className="group cursor-default">
       <Thumb
         item={item}
         className={clsx(
@@ -320,6 +334,7 @@ function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTag
   const progress = progressOf(v);
   return (
     <div
+      data-key={item.key}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}

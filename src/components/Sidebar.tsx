@@ -16,7 +16,16 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { Drive } from "../api/types";
 
-export const browseUrl = (path: string) => `/browse?path=${encodeURIComponent(path)}`;
+/** Folder URL; `select` highlights and scrolls to that file once the folder loads. */
+export const browseUrl = (path: string, select?: string) =>
+  `/browse?path=${encodeURIComponent(path)}${select ? `&select=${encodeURIComponent(select)}` : ""}`;
+
+/** Parent folder of a Windows file path ("D:\\a\\b.mkv" → "D:\\a", "D:\\b.mkv" → "D:\\"). */
+export function parentFolder(path: string): string {
+  const i = path.lastIndexOf("\\");
+  const parent = i < 0 ? path : path.slice(0, i);
+  return /^[A-Za-z]:$/.test(parent) ? `${parent}\\` : parent;
+}
 
 function useCurrentFolder() {
   const loc = useLocation();
