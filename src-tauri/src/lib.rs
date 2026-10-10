@@ -3,6 +3,7 @@ mod db;
 mod error;
 mod fingerprint;
 mod indexer;
+mod legacy;
 mod library;
 mod media;
 mod player;
@@ -23,6 +24,8 @@ pub fn run() {
         .plugin(tauri_plugin_drag::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
+            // Before the first open after the rename, bring over the old "Video Organizer" library.
+            legacy::import_library(&data_dir)?;
             let thumbs_dir = data_dir.join("thumbs");
             std::fs::create_dir_all(&thumbs_dir)?;
             let conn = db::open(&data_dir.join("library.db"))?;

@@ -15,7 +15,7 @@ pub struct Handle {
 }
 
 pub fn spawn(exe: &PathBuf, req: &PlayRequest) -> Result<Handle> {
-    let pipe = format!(r"\\.\pipe\video-organizer-{}", uuid::Uuid::new_v4());
+    let pipe = format!(r"\\.\pipe\cinedex-{}", uuid::Uuid::new_v4());
     let mut cmd = Command::new(exe);
     cmd.arg(format!("--input-ipc-server={pipe}"))
         .arg("--force-window=immediate")

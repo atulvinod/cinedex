@@ -1,10 +1,10 @@
 [package]
-name = "video-organizer"
+name = "cinedex"
 version = "0.1.0"
 edition = "2021"
 
 [lib]
-name = "video_organizer_lib"
+name = "cinedex_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

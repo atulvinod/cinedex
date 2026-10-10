@@ -162,7 +162,7 @@ export function Sidebar() {
           <div className="flex size-7 items-center justify-center rounded-lg bg-violet-600 text-white">
             <Folder className="size-4 fill-current" />
           </div>
-          <span className="font-semibold text-zinc-100">Video Organizer</span>
+          <span className="font-semibold text-zinc-100">Cinedex</span>
         </div>
         <nav className="flex-1 overflow-y-auto px-2 pb-4">
           <NavItem to="/" icon={<Home className="size-4" />} label="Home" />
