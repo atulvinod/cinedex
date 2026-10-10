@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, FolderOpen, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api } from "./api";
 import { useBackendEvents } from "./api/events";
@@ -105,6 +105,11 @@ function OpenFolderButton() {
   );
 }
 
+/** Top spacing for pages without a sticky toolbar. */
+function Page({ children }: { children: ReactNode }) {
+  return <div className="pt-5">{children}</div>;
+}
+
 export function App() {
   useBackendEvents();
   const loc = useLocation();
@@ -121,14 +126,15 @@ export function App() {
           <SearchBox />
           <OpenFolderButton />
         </header>
-        <main className="flex-1 overflow-y-auto px-6 pb-24 pt-5" onClick={clearSelection}>
+        {/* No top padding here: sticky toolbars pin to the padding edge, so pages add their own. */}
+        <main className="flex-1 overflow-y-auto px-6 pb-24" onClick={clearSelection}>
           <Routes>
-            <Route path="/" element={<Home />} />
+            <Route path="/" element={<Page><Home /></Page>} />
             <Route path="/browse" element={<Browse />} />
-            <Route path="/labels" element={<Labels />} />
-            <Route path="/labels/:id" element={<LabelDetail />} />
-            <Route path="/search" element={<SearchPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/labels" element={<Page><Labels /></Page>} />
+            <Route path="/labels/:id" element={<Page><LabelDetail /></Page>} />
+            <Route path="/search" element={<Page><SearchPage /></Page>} />
+            <Route path="/settings" element={<Page><SettingsPage /></Page>} />
           </Routes>
         </main>
       </div>
