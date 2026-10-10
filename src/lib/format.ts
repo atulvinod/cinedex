@@ -47,8 +47,9 @@ export function progressOf(v: LibraryVideo | null): number | null {
   return Math.min(1, v.lastPositionS / v.durationS);
 }
 
+/** URL for the custom `thumb` protocol registered in the Rust backend. */
 export function thumbSrc(v: LibraryVideo | null): string | null {
-  return v?.thumb ? convertFileSrc(v.thumb) : null;
+  return v?.thumb ? convertFileSrc(`${v.fingerprint}.jpg`, "thumb") : null;
 }
 
 export function fromFile(f: VideoFile): CardItem {

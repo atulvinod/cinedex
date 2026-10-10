@@ -14,8 +14,7 @@
       { "title": "Video Organizer", "width": 1280, "height": 800, "minWidth": 900, "minHeight": 600 }
     ],
     "security": {
-      "csp": null,
-      "assetProtocol": { "enable": true, "scope": ["$APPDATA/**"] }
+      "csp": null
     }
   },
   "bundle": {

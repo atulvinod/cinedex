@@ -191,11 +191,13 @@ interface CardProps {
 
 function Thumb({ item, className, children }: { item: CardItem; className?: string; children?: ReactNode }) {
   const src = thumbSrc(item.video);
-  const [failed, setFailed] = useState(false);
+  // Remember which URL failed, so a new URL (e.g. once the thumbnail exists) is tried again.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = !!src && failedSrc === src;
   return (
     <div className={clsx("relative overflow-hidden bg-gradient-to-br from-zinc-800 to-zinc-900", className)}>
       {src && !failed ? (
-        <img src={src} onError={() => setFailed(true)} className="size-full object-cover" draggable={false} loading="lazy" />
+        <img src={src} onError={() => setFailedSrc(src)} className="size-full object-cover" draggable={false} loading="lazy" />
       ) : (
         <div className="flex size-full items-center justify-center text-zinc-600">
           <Film className="size-8" strokeWidth={1.5} />

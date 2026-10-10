@@ -28,6 +28,13 @@ pub fn run() {
             app.manage(AppState { shared, indexer });
             Ok(())
         })
+        // Thumbnails are served as `thumb://localhost/<fingerprint>.jpg`
+        // (`http://thumb.localhost/...` on Windows), only from the thumbnail cache.
+        .register_uri_scheme_protocol("thumb", |ctx, request| {
+            let name = request.uri().path().trim_start_matches('/');
+            let state = ctx.app_handle().state::<AppState>();
+            serve_thumbnail(&state.shared.thumbs_dir, name)
+        })
         .invoke_handler(tauri::generate_handler![
             commands::fs::list_drives,
             commands::fs::list_dir,
@@ -61,4 +68,24 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+fn serve_thumbnail(thumbs_dir: &std::path::Path, name: &str) -> tauri::http::Response<Vec<u8>> {
+    use tauri::http::{header, Response, StatusCode};
+    // Only accept `<hex fingerprint>.jpg`, so nothing outside the cache can be requested.
+    let valid = name
+        .strip_suffix(".jpg")
+        .is_some_and(|fp| !fp.is_empty() && fp.chars().all(|c| c.is_ascii_hexdigit()));
+    let body = valid.then(|| std::fs::read(thumbs_dir.join(name)).ok()).flatten();
+    match body {
+        Some(bytes) => Response::builder()
+            .header(header::CONTENT_TYPE, "image/jpeg")
+            .header(header::CACHE_CONTROL, "max-age=86400")
+            .body(bytes),
+        None => Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .header(header::CACHE_CONTROL, "no-store")
+            .body(Vec::new()),
+    }
+    .expect("valid response")
 }
