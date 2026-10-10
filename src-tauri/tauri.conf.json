@@ -19,7 +19,8 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
+    "windows": { "nsis": { "installMode": "currentUser" } },
     "icon": ["icons/icon.ico", "icons/icon.png"]
   }
 }
