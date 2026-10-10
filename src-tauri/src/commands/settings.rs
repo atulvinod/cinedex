@@ -1,6 +1,7 @@
 use crate::error::{Error, Result};
 use crate::library::normalize_path;
 use crate::state::{set_setting, AppState};
+use crate::indexer::ScanStatus;
 use crate::tools::{self, ToolStatus};
 use rusqlite::params;
 use serde::Serialize;
@@ -97,6 +98,8 @@ pub async fn add_favorite(state: State<'_, AppState>, path: String) -> Result<()
         "INSERT OR IGNORE INTO favorite_folders(path, label, sort_order) VALUES (?1, ?2, ?3)",
         params![path, label, order],
     )?;
+    // Index the whole tree in the background so search covers it right away.
+    state.indexer.scan(Path::new(&path).to_path_buf());
     Ok(())
 }
 
@@ -107,4 +110,39 @@ pub async fn remove_favorite(state: State<'_, AppState>, path: String) -> Result
         .db()
         .execute("DELETE FROM favorite_folders WHERE path = ?", [normalize_path(&path)])?;
     Ok(())
+}
+
+// ---------- background scan ----------
+
+pub fn favorite_paths(conn: &rusqlite::Connection) -> rusqlite::Result<Vec<String>> {
+    let mut stmt = conn.prepare("SELECT path FROM favorite_folders ORDER BY sort_order")?;
+    let paths = stmt.query_map([], |r| r.get(0))?.collect();
+    paths
+}
+
+/// Recursively index a folder tree in the background.
+#[tauri::command]
+pub async fn scan_folder(state: State<'_, AppState>, path: String) -> Result<()> {
+    let path = normalize_path(&path);
+    if !Path::new(&path).is_dir() {
+        return Err(Error::msg(format!("Folder not found: {path}")));
+    }
+    state.indexer.scan(Path::new(&path).to_path_buf());
+    Ok(())
+}
+
+/// Rescan every favorite folder that's currently reachable.
+#[tauri::command]
+pub async fn scan_favorites(state: State<'_, AppState>) -> Result<usize> {
+    let paths = favorite_paths(&state.shared.db())?;
+    let reachable: Vec<_> = paths.iter().filter(|p| Path::new(p).is_dir()).collect();
+    for p in &reachable {
+        state.indexer.scan(Path::new(p).to_path_buf());
+    }
+    Ok(reachable.len())
+}
+
+#[tauri::command]
+pub async fn scan_status(state: State<'_, AppState>) -> Result<ScanStatus> {
+    Ok(state.indexer.status())
 }

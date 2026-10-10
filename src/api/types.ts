@@ -88,3 +88,13 @@ export interface CardItem {
   subtitles: SubFile[];
   size: number;
 }
+
+export interface ScanStatus {
+  active: boolean;
+  root: string | null;
+  currentFolder: string | null;
+  foldersScanned: number;
+  videosFound: number;
+  newVideos: number;
+  queued: number;
+}

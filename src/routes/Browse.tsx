@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowUp, Captions, ChevronRight, Folder, FolderOpen, LayoutGrid, List, Loader2, Star, Tags } from "lucide-react";
+import { ArrowUp, Captions, ChevronRight, Folder, FolderOpen, LayoutGrid, List, Loader2, ScanSearch, Star, Tags } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
@@ -175,6 +175,16 @@ export function Browse() {
           )}
           <Button variant="ghost" onClick={toggleFavorite} title={isFavorite ? "Remove from favorites" : "Add to favorites"}>
             <Star className={clsx("size-4", isFavorite && "fill-amber-400 text-amber-400")} />
+          </Button>
+          <Button
+            variant="ghost"
+            disabled={!data?.folders.length}
+            title="Index every video in all subfolders in the background, so search and labels cover them"
+            onClick={() =>
+              api.scanFolder(data?.path ?? path).then(() => useUi.getState().toast("Scanning subfolders in the background…"), toastError)
+            }
+          >
+            <ScanSearch className="size-4" /> Scan
           </Button>
           <Button variant="ghost" onClick={() => setTagFolder(true)} disabled={!items.length && !data?.folders.length}>
             <Tags className="size-4" /> Tag folder

@@ -27,6 +27,12 @@ pub fn run() {
             let conn = db::open(&data_dir.join("library.db"))?;
             let shared = Arc::new(Shared::new(conn, thumbs_dir));
             let indexer = indexer::spawn(shared.clone(), app.handle().clone());
+            // Keep favorites searchable: rescan them in the background on every start.
+            for path in commands::settings::favorite_paths(&shared.db())? {
+                if std::path::Path::new(&path).is_dir() {
+                    indexer.scan(path.into());
+                }
+            }
             app.manage(AppState { shared, indexer });
             Ok(())
         })
@@ -68,6 +74,9 @@ pub fn run() {
             commands::settings::list_favorites,
             commands::settings::add_favorite,
             commands::settings::remove_favorite,
+            commands::settings::scan_folder,
+            commands::settings::scan_favorites,
+            commands::settings::scan_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

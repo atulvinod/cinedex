@@ -1,5 +1,4 @@
 use crate::error::{Error, Result};
-use crate::indexer::IndexJob;
 use crate::library::{file_mtime, load_videos, normalize_path, LibraryVideo};
 use crate::srt::{is_subtitle, is_video, pair};
 use crate::state::AppState;
@@ -249,7 +248,7 @@ pub async fn list_dir(state: State<'_, AppState>, path: String) -> Result<DirLis
         })
         .collect();
 
-    let _ = state.indexer.send(IndexJob::Folder(dir.to_path_buf()));
+    state.indexer.index_folder(dir.to_path_buf());
 
     Ok(DirListing {
         parent: dir.parent().map(|p| p.to_string_lossy().to_string()),

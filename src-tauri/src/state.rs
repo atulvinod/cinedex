@@ -1,7 +1,6 @@
-use crate::indexer::IndexJob;
+use crate::indexer::Indexer;
 use rusqlite::{Connection, OptionalExtension};
 use std::path::PathBuf;
-use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 /// State shared between commands and background workers.
@@ -22,7 +21,7 @@ impl Shared {
 
 pub struct AppState {
     pub shared: Arc<Shared>,
-    pub indexer: Sender<IndexJob>,
+    pub indexer: Indexer,
 }
 
 pub fn get_setting(conn: &Connection, key: &str) -> Option<String> {

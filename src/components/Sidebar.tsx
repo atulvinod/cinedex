@@ -5,6 +5,7 @@ import {
   Folder,
   HardDrive,
   Home,
+  Loader2,
   Network,
   Settings,
   Star,
@@ -15,6 +16,7 @@ import { useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { Drive } from "../api/types";
+import { folderName } from "../lib/format";
 
 /** Folder URL; `select` highlights and scrolls to that file once the folder loads. */
 export const browseUrl = (path: string, select?: string) =>
@@ -109,6 +111,25 @@ function driveIcon(d: Drive) {
   return <HardDrive className={cls} />;
 }
 
+/** Progress of the background folder scan, shown while one is running. */
+function ScanIndicator() {
+  const { data: scan } = useQuery({ queryKey: ["scan-status"], queryFn: api.scanStatus, staleTime: Infinity });
+  if (!scan?.active) return null;
+  return (
+    <div className="mb-1 rounded-md bg-zinc-800/50 px-2.5 py-2 text-xs text-zinc-400" title={scan.currentFolder ?? scan.root ?? ""}>
+      <div className="flex items-center gap-2 text-zinc-300">
+        <Loader2 className="size-3.5 shrink-0 animate-spin text-violet-400" />
+        <span className="truncate">Scanning {scan.root ? folderName(scan.root) : ""}</span>
+      </div>
+      <div className="mt-1 pl-5.5 tabular-nums">
+        {scan.videosFound} videos · {scan.foldersScanned} folders
+        {scan.newVideos > 0 && ` · ${scan.newVideos} new`}
+        {scan.queued > 0 && ` · ${scan.queued} more queued`}
+      </div>
+    </div>
+  );
+}
+
 export function Sidebar() {
   const { data: drives = [] } = useQuery({ queryKey: ["drives"], queryFn: api.listDrives, refetchInterval: 15_000 });
   const { data: favorites = [] } = useQuery({ queryKey: ["favorites"], queryFn: api.listFavorites });
@@ -155,6 +176,7 @@ export function Sidebar() {
         ))}
       </nav>
       <div className="border-t border-zinc-800/80 p-2">
+        <ScanIndicator />
         <NavItem to="/settings" icon={<Settings className="size-4" />} label="Settings" />
       </div>
     </aside>

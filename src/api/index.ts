@@ -6,6 +6,7 @@ import type {
   FolderEntry,
   HomeData,
   LibraryVideo,
+  ScanStatus,
   Tag,
   TagWithCount,
   ToolStatus,
@@ -52,6 +53,10 @@ export const api = {
   listFavorites: () => invoke<Favorite[]>("list_favorites"),
   addFavorite: (path: string) => invoke<void>("add_favorite", { path }),
   removeFavorite: (path: string) => invoke<void>("remove_favorite", { path }),
+
+  scanFolder: (path: string) => invoke<void>("scan_folder", { path }),
+  scanFavorites: () => invoke<number>("scan_favorites"),
+  scanStatus: () => invoke<ScanStatus>("scan_status"),
 };
 
 /** Resolve video ids for cards, fingerprinting any files not yet in the library. */

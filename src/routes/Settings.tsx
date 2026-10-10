@@ -30,6 +30,7 @@ export function SettingsPage() {
   const toast = useUi((s) => s.toast);
   const { data: settings } = useQuery({ queryKey: ["settings"], queryFn: api.getSettings });
   const { data: tools = [] } = useQuery({ queryKey: ["tools"], queryFn: api.toolStatus });
+  const { data: scan } = useQuery({ queryKey: ["scan-status"], queryFn: api.scanStatus, staleTime: Infinity });
   const { data: cacheSize = 0 } = useQuery({ queryKey: ["cache-size"], queryFn: api.thumbnailCacheSize });
   const [paths, setPaths] = useState<Record<string, string>>({});
 
@@ -112,6 +113,33 @@ export function SettingsPage() {
             className="w-48 accent-violet-500"
           />
           <span className="text-sm tabular-nums text-zinc-400">{Math.round(threshold * 100)}%</span>
+        </div>
+      </Section>
+
+      <Section
+        title="Library scan"
+        description="Favorite folders and all their subfolders are indexed in the background at startup and when you add them, so search and labels cover videos you haven't opened yet."
+      >
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-sm text-zinc-400">
+            {scan?.active
+              ? `Scanning ${scan.root ?? ""} — ${scan.videosFound} videos so far`
+              : scan?.root
+                ? `Last scan found ${scan.videosFound} videos (${scan.newVideos} new)`
+                : "No scan has run yet this session."}
+          </span>
+          <Button
+            onClick={async () => {
+              try {
+                const n = await api.scanFavorites();
+                toast(n ? `Scanning ${n} favorite folder${n === 1 ? "" : "s"}…` : "No favorite folders to scan. Star a folder first.");
+              } catch (e) {
+                toastError(e);
+              }
+            }}
+          >
+            Scan favorites now
+          </Button>
         </div>
       </Section>
 
