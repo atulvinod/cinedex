@@ -1,5 +1,6 @@
 use crate::error::{Error, Result};
 use crate::library::{ensure_indexed, load_video, load_videos, normalize_path, LibraryVideo, Tag};
+use crate::indexer::is_hidden_dir;
 use crate::query;
 use crate::srt::is_video;
 use crate::state::AppState;
@@ -158,20 +159,26 @@ pub async fn remove_tags(state: State<'_, AppState>, video_ids: Vec<i64>, tag_id
     Ok(())
 }
 
-/// Tag every video directly inside `folder` (or the whole subtree when `recursive`).
+/// Tag every video directly inside each folder (or their whole subtrees when `recursive`).
+/// Returns how many distinct videos were tagged.
 #[tauri::command]
-pub async fn tag_folder(
+pub async fn tag_folders(
     state: State<'_, AppState>,
-    folder: String,
+    folders: Vec<String>,
     tag_ids: Vec<i64>,
     recursive: bool,
 ) -> Result<usize> {
     let shared = state.shared.clone();
-    let root = PathBuf::from(normalize_path(&folder));
     let ids = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<i64>> {
         let mut files = Vec::new();
-        collect_videos(&root, recursive, &mut files);
-        Ok(files.iter().filter_map(|f| ensure_indexed(&shared, f).ok()).collect())
+        for folder in &folders {
+            collect_videos(&PathBuf::from(normalize_path(folder)), recursive, &mut files);
+        }
+        // Overlapping selections (a folder and its parent) and duplicate copies count once.
+        let mut ids: Vec<i64> = files.iter().filter_map(|f| ensure_indexed(&shared, f).ok()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        Ok(ids)
     })
     .await
     .map_err(|e| Error::msg(e.to_string()))??;
@@ -184,7 +191,7 @@ fn collect_videos(dir: &Path, recursive: bool, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for e in entries.flatten() {
         let Ok(t) = e.file_type() else { continue };
-        if t.is_dir() && recursive {
+        if t.is_dir() && recursive && !is_hidden_dir(&e) {
             collect_videos(&e.path(), true, out);
         } else if t.is_file() && is_video(&e.file_name().to_string_lossy()) {
             out.push(e.path());

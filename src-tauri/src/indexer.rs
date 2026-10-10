@@ -199,7 +199,8 @@ fn index_folder<R: Runtime>(ctx: &Ctx<R>, folder: &Path, interactive: bool) -> (
     (files.len(), fresh)
 }
 
-fn is_hidden_dir(entry: &std::fs::DirEntry) -> bool {
+/// Hidden/system folders and junctions, which scans and recursive tagging don't enter.
+pub fn is_hidden_dir(entry: &std::fs::DirEntry) -> bool {
     let name = entry.file_name().to_string_lossy().to_string();
     if name.starts_with('.') || name.starts_with('$') || name == "System Volume Information" {
         return true;

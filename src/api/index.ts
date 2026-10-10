@@ -31,8 +31,8 @@ export const api = {
   mergeTags: (source: number, target: number) => invoke<void>("merge_tags", { source, target }),
   addTags: (videoIds: number[], tagIds: number[]) => invoke<void>("add_tags", { videoIds, tagIds }),
   removeTags: (videoIds: number[], tagIds: number[]) => invoke<void>("remove_tags", { videoIds, tagIds }),
-  tagFolder: (folder: string, tagIds: number[], recursive: boolean) =>
-    invoke<number>("tag_folder", { folder, tagIds, recursive }),
+  tagFolders: (folders: string[], tagIds: number[], recursive: boolean) =>
+    invoke<number>("tag_folders", { folders, tagIds, recursive }),
   videosByTag: (tagId: number) => invoke<LibraryVideo[]>("videos_by_tag", { tagId }),
 
   search: (query: string) => invoke<LibraryVideo[]>("search", { query }),

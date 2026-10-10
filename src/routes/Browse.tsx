@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowDown, ArrowUp, ArrowUpDown, Captions, Check, ChevronRight, Folder, FolderOpen, LayoutGrid, List, Loader2, ScanSearch, Star, Tags } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Captions, Check, ChevronRight, Folder, FolderOpen, LayoutGrid, List, Loader2, ScanSearch, Star, Tags, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import type { CardItem } from "../api/types";
+import type { CardItem, FolderEntry } from "../api/types";
 import { browseUrl } from "../components/Sidebar";
 import { Button, EmptyState, Modal, Popover } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
@@ -36,10 +36,20 @@ function Breadcrumbs({ path }: { path: string }) {
   );
 }
 
-function TagFolderDialog({ folder, onClose }: { folder: string; onClose: () => void }) {
+function TagFoldersDialog({
+  folders,
+  defaultRecursive,
+  onDone,
+  onClose,
+}: {
+  folders: string[];
+  defaultRecursive: boolean;
+  onDone?: () => void;
+  onClose: () => void;
+}) {
   const qc = useQueryClient();
   const toast = useUi((s) => s.toast);
-  const [recursive, setRecursive] = useState(false);
+  const [recursive, setRecursive] = useState(defaultRecursive);
   const [busy, setBusy] = useState(false);
   const { data: tags = [] } = useQuery({ queryKey: ["tags"], queryFn: api.listTags });
   const [chosen, setChosen] = useState<number[]>([]);
@@ -50,9 +60,10 @@ function TagFolderDialog({ folder, onClose }: { folder: string; onClose: () => v
     try {
       let ids = chosen;
       if (newName.trim()) ids = [...ids, (await api.createTag(newName.trim())).id];
-      const n = await api.tagFolder(folder, ids, recursive);
-      toast(`Tagged ${n} video${n === 1 ? "" : "s"}`);
+      const n = await api.tagFolders(folders, ids, recursive);
+      toast(n ? `Tagged ${n} video${n === 1 ? "" : "s"}` : "No videos found to tag");
       qc.invalidateQueries();
+      onDone?.();
       onClose();
     } catch (e) {
       toastError(e);
@@ -62,9 +73,16 @@ function TagFolderDialog({ folder, onClose }: { folder: string; onClose: () => v
   };
 
   return (
-    <Modal title="Tag every video in this folder" onClose={onClose}>
-      <div className="mb-3 truncate text-xs text-zinc-500" title={folder}>
-        {folder}
+    <Modal
+      title={folders.length === 1 ? "Tag every video in this folder" : `Tag every video in ${folders.length} folders`}
+      onClose={onClose}
+    >
+      <div className="mb-3 max-h-20 overflow-y-auto text-xs text-zinc-500">
+        {folders.map((f) => (
+          <div key={f} className="truncate" title={f}>
+            {f}
+          </div>
+        ))}
       </div>
       <div className="mb-3 flex max-h-48 flex-wrap gap-1.5 overflow-y-auto">
         {tags.map((t) => {
@@ -96,10 +114,106 @@ function TagFolderDialog({ folder, onClose }: { folder: string; onClose: () => v
           Cancel
         </Button>
         <Button variant="primary" disabled={busy || (!chosen.length && !newName.trim())} onClick={run}>
-          {busy && <Loader2 className="size-4 animate-spin" />} Apply tags
+          {busy && <Loader2 className="size-4 animate-spin" />} {busy ? "Tagging…" : "Apply tags"}
         </Button>
       </div>
     </Modal>
+  );
+}
+
+function FolderTile({
+  folder,
+  selected,
+  selecting,
+  onSelect,
+  onOpen,
+}: {
+  folder: FolderEntry;
+  selected: boolean;
+  /** Some folder is selected, so a plain click selects instead of opening. */
+  selecting: boolean;
+  onSelect: (e: React.MouseEvent) => void;
+  onOpen: () => void;
+}) {
+  return (
+    <div
+      role="button"
+      title={folder.path}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (e.ctrlKey || e.shiftKey || selecting) onSelect(e);
+        else onOpen();
+      }}
+      onDoubleClick={onOpen}
+      className={clsx(
+        "group flex cursor-default items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-sm",
+        selected
+          ? "border-violet-500/70 bg-violet-600/20 text-violet-100"
+          : "border-zinc-800/80 bg-zinc-900/50 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800/60",
+      )}
+    >
+      {/* Folder icon, swapped for a checkbox on hover or while selecting. */}
+      <span className="relative size-5 shrink-0">
+        <Folder
+          className={clsx(
+            "size-5 fill-amber-400/20 text-amber-400/80 transition-opacity",
+            selected || selecting ? "opacity-0" : "group-hover:opacity-0",
+          )}
+        />
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelect(e);
+          }}
+          onDoubleClick={(e) => e.stopPropagation()}
+          title={selected ? "Deselect" : "Select"}
+          className={clsx(
+            "absolute inset-0 flex items-center justify-center rounded border transition-opacity",
+            selected ? "border-violet-500 bg-violet-600 text-white" : "border-zinc-500 bg-zinc-900 hover:border-zinc-300",
+            selected || selecting ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+          )}
+        >
+          {selected && <Check className="size-3.5" />}
+        </button>
+      </span>
+      <span className="truncate">{folder.name}</span>
+    </div>
+  );
+}
+
+function FolderBulkBar({
+  count,
+  total,
+  onSelectAll,
+  onTag,
+  onClear,
+}: {
+  count: number;
+  total: number;
+  onSelectAll: () => void;
+  onTag: () => void;
+  onClear: () => void;
+}) {
+  return (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className="fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900/95 p-1.5 pl-4 shadow-2xl shadow-black/60 backdrop-blur"
+    >
+      <span className="mr-2 text-sm font-medium text-zinc-200">
+        {count} folder{count === 1 ? "" : "s"} selected
+      </span>
+      {count < total && (
+        <Button variant="ghost" onClick={onSelectAll}>
+          Select all
+        </Button>
+      )}
+      <Button variant="primary" onClick={onTag}>
+        <Tags className="size-4" /> Tag videos…
+      </Button>
+      <button onClick={onClear} className="ml-1 rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100" title="Clear selection (Esc)">
+        <X className="size-4" />
+      </button>
+    </div>
   );
 }
 
@@ -157,7 +271,26 @@ export function Browse() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { viewMode, setViewMode, sortKey, sortDir } = useUi();
-  const [tagFolder, setTagFolder] = useState(false);
+  const [tagDialog, setTagDialog] = useState<{ folders: string[]; recursive: boolean } | null>(null);
+
+  // Folder selection (Ctrl/Shift-click or checkboxes), separate from the video selection.
+  const [selectedFolders, setSelectedFolders] = useState<string[]>([]);
+  const folderAnchor = useRef<string | null>(null);
+  const videoSelectionSize = useUi((s) => s.selection.size);
+  const clearFolders = () => {
+    setSelectedFolders([]);
+    folderAnchor.current = null;
+  };
+  // Reset when navigating, and keep only one kind of selection active at a time.
+  useEffect(clearFolders, [path]);
+  useEffect(() => {
+    if (videoSelectionSize > 0) clearFolders();
+  }, [videoSelectionSize]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && clearFolders();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const { data, error, isLoading } = useQuery({
     queryKey: ["dir", path],
@@ -203,11 +336,24 @@ export function Browse() {
   const folders = sortFolders(data?.folders ?? [], sortKey, sortDir);
   const indexing = data?.videos.some((v) => !v.video);
 
+  const selectFolder = (e: React.MouseEvent, folder: FolderEntry) => {
+    useUi.getState().clearSelection();
+    const anchorIdx = folders.findIndex((f) => f.path === folderAnchor.current);
+    if (e.shiftKey && anchorIdx >= 0) {
+      const idx = folders.findIndex((f) => f.path === folder.path);
+      const [from, to] = anchorIdx < idx ? [anchorIdx, idx] : [idx, anchorIdx];
+      const range = folders.slice(from, to + 1).map((f) => f.path);
+      setSelectedFolders((cur) => [...new Set([...(e.ctrlKey ? cur : []), ...range])]);
+      return;
+    }
+    folderAnchor.current = folder.path;
+    setSelectedFolders((cur) => (cur.includes(folder.path) ? cur.filter((p) => p !== folder.path) : [...cur, folder.path]));
+  };
+
   return (
-    <div>
+    <div onClick={clearFolders}>
       {/* Sticky toolbar, flush with the top; spans <main>'s side padding so content scrolls cleanly underneath. */}
       <div className="sticky top-0 z-20 -mx-6 mb-5 flex items-center justify-between gap-4 border-b border-zinc-800/70 bg-zinc-950/90 px-6 py-2.5 backdrop-blur">
-
         <div className="flex min-w-0 items-center gap-2">
           <button
             disabled={!data?.parent}
@@ -238,7 +384,11 @@ export function Browse() {
           >
             <ScanSearch className="size-4" /> Scan
           </Button>
-          <Button variant="ghost" onClick={() => setTagFolder(true)} disabled={!items.length && !data?.folders.length}>
+          <Button
+            variant="ghost"
+            onClick={() => setTagDialog({ folders: [data?.path ?? path], recursive: false })}
+            disabled={!items.length && !data?.folders.length}
+          >
             <Tags className="size-4" /> Tag folder
           </Button>
           <SortMenu />
@@ -261,19 +411,19 @@ export function Browse() {
 
       {data && data.folders.length > 0 && (
         <section className="mb-7">
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">Folders</h2>
+          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
+            Folders <span className="text-zinc-600">· {folders.length}</span>
+          </h2>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
             {folders.map((f) => (
-              <button
+              <FolderTile
                 key={f.path}
-                onDoubleClick={() => navigate(browseUrl(f.path))}
-                onClick={() => navigate(browseUrl(f.path))}
-                className="flex items-center gap-2.5 rounded-lg border border-zinc-800/80 bg-zinc-900/50 px-3 py-2.5 text-left text-sm text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800/60"
-                title={f.path}
-              >
-                <Folder className="size-5 shrink-0 fill-amber-400/20 text-amber-400/80" />
-                <span className="truncate">{f.name}</span>
-              </button>
+                folder={f}
+                selected={selectedFolders.includes(f.path)}
+                selecting={selectedFolders.length > 0}
+                onSelect={(e) => selectFolder(e, f)}
+                onOpen={() => navigate(browseUrl(f.path))}
+              />
             ))}
           </div>
         </section>
@@ -313,7 +463,23 @@ export function Browse() {
         <EmptyState icon={<FolderOpen className="size-10" />} title="No videos or folders here" />
       )}
 
-      {tagFolder && <TagFolderDialog folder={data?.path ?? path} onClose={() => setTagFolder(false)} />}
+      {selectedFolders.length > 0 && (
+        <FolderBulkBar
+          count={selectedFolders.length}
+          total={folders.length}
+          onSelectAll={() => setSelectedFolders(folders.map((f) => f.path))}
+          onTag={() => setTagDialog({ folders: selectedFolders, recursive: true })}
+          onClear={clearFolders}
+        />
+      )}
+      {tagDialog && (
+        <TagFoldersDialog
+          folders={tagDialog.folders}
+          defaultRecursive={tagDialog.recursive}
+          onDone={clearFolders}
+          onClose={() => setTagDialog(null)}
+        />
+      )}
     </div>
   );
 }

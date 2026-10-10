@@ -59,7 +59,7 @@ pub fn run() {
             commands::library::merge_tags,
             commands::library::add_tags,
             commands::library::remove_tags,
-            commands::library::tag_folder,
+            commands::library::tag_folders,
             commands::library::videos_by_tag,
             commands::library::search,
             commands::library::get_home,
