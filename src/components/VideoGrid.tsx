@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
   CheckCircle2,
@@ -8,6 +8,7 @@ import {
   Film,
   Folder,
   FolderOpen,
+  HardDrive,
   Pencil,
   Play,
   RotateCcw,
@@ -54,12 +55,14 @@ interface Props {
   /** Extra context-menu entries for a specific view (e.g. "Remove from history"). */
   extraMenu?: (item: CardItem) => MenuItem[];
   layout?: "grid" | "list" | "row";
+  /** Show which drive each video is on (for views that mix drives, like a label's page). */
+  showDrive?: boolean;
 }
 
 // The same video can be in several grids (e.g. on Home); only one should act on a key press.
 let keyHandledAt = -1;
 
-export function VideoGrid({ items, extraMenu, layout }: Props) {
+export function VideoGrid({ items, extraMenu, layout, showDrive }: Props) {
   const { viewMode, selection, anchorKey, setSelection, clearSelection } = useUi();
   const mode = layout ?? viewMode;
   const [menu, setMenu] = useState<{ x: number; y: number; item: CardItem } | null>(null);
@@ -197,6 +200,7 @@ export function VideoGrid({ items, extraMenu, layout }: Props) {
   const cards = items.map((item, i) => {
     const props = {
       item,
+      showDrive,
       selected: selection.has(item.key),
       onClick: (e: React.MouseEvent) => onClick(e, item, i),
       onDoubleClick: () => playItem(item),
@@ -243,6 +247,26 @@ export function VideoGrid({ items, extraMenu, layout }: Props) {
   );
 }
 
+/** Drive the video lives on, e.g. "Media (D:)"; just the letter if that drive isn't connected. */
+function DriveBadge({ path }: { path: string | null }) {
+  const { data: drives = [] } = useQuery({ queryKey: ["drives"], queryFn: api.listDrives, staleTime: 15_000 });
+  const letter = path?.match(/^[A-Za-z]:/)?.[0]?.toUpperCase();
+  if (!letter) return null;
+  const drive = drives.find((d) => d.path.toUpperCase().startsWith(letter));
+  return (
+    <span
+      title={drive ? `On ${drive.label} (${letter})` : `On drive ${letter} (not connected)`}
+      className={clsx(
+        "inline-flex max-w-full items-center gap-1 rounded bg-zinc-800 px-1.5 py-px text-[10px] font-medium",
+        drive ? "text-zinc-300" : "text-zinc-500",
+      )}
+    >
+      <HardDrive className="size-3 shrink-0" />
+      <span className="truncate">{drive ? `${drive.label} (${letter})` : letter}</span>
+    </span>
+  );
+}
+
 interface CardProps {
   item: CardItem;
   selected: boolean;
@@ -250,6 +274,7 @@ interface CardProps {
   onDoubleClick: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
   onTagsClick: (e: React.MouseEvent) => void;
+  showDrive?: boolean;
 }
 
 function Thumb({ item, className, children }: { item: CardItem; className?: string; children?: ReactNode }) {
@@ -303,7 +328,7 @@ function SubtitleBadges({ item }: { item: CardItem }) {
   );
 }
 
-function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTagsClick }: CardProps) {
+function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTagsClick, showDrive }: CardProps) {
   const v = item.video;
   const progress = progressOf(v);
   const res = resolutionLabel(v?.width ?? null, v?.height ?? null);
@@ -361,6 +386,7 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
           {item.name}
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-1">
+          {showDrive && <DriveBadge path={item.path} />}
           <SubtitleBadges item={item} />
           {v?.tags.slice(0, 3).map((t) => <TagChip key={t.id} tag={t} small />)}
           {(v?.tags.length ?? 0) > 3 && <span className="text-[10px] text-zinc-500">+{v!.tags.length - 3}</span>}
@@ -377,7 +403,7 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
   );
 }
 
-function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTagsClick }: CardProps) {
+function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTagsClick, showDrive }: CardProps) {
   const v = item.video;
   const progress = progressOf(v);
   return (
@@ -405,6 +431,7 @@ function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTag
             {item.name}
           </div>
           <div className="mt-0.5 flex items-center gap-1">
+            {showDrive && <DriveBadge path={item.path} />}
             <SubtitleBadges item={item} />
           </div>
         </div>

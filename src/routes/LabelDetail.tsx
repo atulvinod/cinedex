@@ -46,6 +46,7 @@ export function LabelDetail() {
       )}
       <VideoGrid
         items={videos.map(fromLibrary)}
+        showDrive
         extraMenu={(item) => [
           {
             label: `Remove "${tag?.name}" label`,
