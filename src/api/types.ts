@@ -58,7 +58,7 @@ export interface DirListing {
   parent: string | null;
   folders: FolderEntry[];
   videos: VideoFile[];
-  orphanSubtitles: SubFile[];
+  subtitles: SubFile[];
 }
 
 export interface HomeData {

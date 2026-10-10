@@ -225,25 +225,28 @@ export function Browse() {
         </section>
       )}
 
-      {data && data.orphanSubtitles.length > 0 && (
+      {data && data.subtitles.length > 0 && (
         <section>
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">Unmatched subtitles</h2>
-          <div className="flex flex-wrap gap-2">
-            {data.orphanSubtitles.map((s) => (
-              <span
+          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
+            Subtitles <span className="text-zinc-600">· {data.subtitles.length}</span>
+          </h2>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
+            {data.subtitles.map((s) => (
+              <div
                 key={s.path}
                 onMouseDown={dragOutHandler([s.path], s.name)}
-                className="flex cursor-grab items-center gap-1.5 rounded-md bg-zinc-900 px-2.5 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 active:cursor-grabbing"
+                className="flex cursor-grab items-center gap-2.5 rounded-lg border border-zinc-800/80 bg-zinc-900/50 px-3 py-2.5 text-sm text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800/60 active:cursor-grabbing"
                 title={`${s.path}\nDrag to a player to load it`}
               >
-                <Captions className="size-3.5" /> {s.name}
-              </span>
+                <Captions className="size-5 shrink-0 text-sky-400/80" />
+                <span className="truncate">{s.name}</span>
+              </div>
             ))}
           </div>
         </section>
       )}
 
-      {data && !data.folders.length && !items.length && !data.orphanSubtitles.length && (
+      {data && !data.folders.length && !items.length && !data.subtitles.length && (
         <EmptyState icon={<FolderOpen className="size-10" />} title="No videos or folders here" />
       )}
 

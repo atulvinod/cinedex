@@ -52,7 +52,8 @@ pub struct DirListing {
     pub parent: Option<String>,
     pub folders: Vec<FolderEntry>,
     pub videos: Vec<VideoFile>,
-    pub orphan_subtitles: Vec<SubFile>,
+    /// Every subtitle file in the folder, matched to a video or not.
+    pub subtitles: Vec<SubFile>,
 }
 
 #[tauri::command]
@@ -196,12 +197,15 @@ pub async fn list_dir(state: State<'_, AppState>, path: String) -> Result<DirLis
     // Pair subtitles with videos.
     let names: Vec<String> = video_entries.iter().map(|v| v.0.clone()).collect();
     let mut subs_by_video: HashMap<usize, Vec<SubFile>> = HashMap::new();
-    let mut orphan_subtitles = Vec::new();
+    let mut subtitles = Vec::new();
     for name in sub_names {
         let sub = |lang| SubFile { path: dir.join(&name).to_string_lossy().to_string(), name: name.clone(), lang };
         match pair(&names, &name) {
-            Some((i, lang)) => subs_by_video.entry(i).or_default().push(sub(lang)),
-            None => orphan_subtitles.push(sub(None)),
+            Some((i, lang)) => {
+                subs_by_video.entry(i).or_default().push(sub(lang.clone()));
+                subtitles.push(sub(lang));
+            }
+            None => subtitles.push(sub(None)),
         }
     }
 
@@ -252,7 +256,7 @@ pub async fn list_dir(state: State<'_, AppState>, path: String) -> Result<DirLis
         path: dir_str,
         folders,
         videos,
-        orphan_subtitles,
+        subtitles,
     })
 }
 
