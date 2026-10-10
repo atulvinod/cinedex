@@ -121,3 +121,18 @@ export interface DeleteResult {
   subtitlesDeleted: number;
   failed: string[];
 }
+
+export interface WatchFolder {
+  path: string;
+  name: string;
+  exists: boolean;
+  videoCount: number;
+}
+
+export interface WatchItem {
+  id: number;
+  done: boolean;
+  addedAt: string;
+  video: LibraryVideo | null;
+  folder: WatchFolder | null;
+}

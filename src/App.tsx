@@ -12,6 +12,7 @@ import { LabelDetail } from "./routes/LabelDetail";
 import { Labels } from "./routes/Labels";
 import { SearchPage } from "./routes/Search";
 import { SettingsPage } from "./routes/Settings";
+import { WatchlistPage } from "./routes/Watchlist";
 import { toastError, useUi } from "./store";
 
 function SearchBox() {
@@ -167,6 +168,7 @@ export function App() {
             <Route path="/browse" element={<Browse />} />
             <Route path="/labels" element={<Page><Labels /></Page>} />
             <Route path="/labels/:id" element={<Page><LabelDetail /></Page>} />
+            <Route path="/watchlist" element={<Page><WatchlistPage /></Page>} />
             <Route path="/search" element={<Page><SearchPage /></Page>} />
             <Route path="/settings" element={<Page><SettingsPage /></Page>} />
           </Routes>

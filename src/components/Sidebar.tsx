@@ -5,6 +5,7 @@ import {
   Folder,
   HardDrive,
   Home,
+  ListChecks,
   Loader2,
   Network,
   Settings,
@@ -17,6 +18,7 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { Drive } from "../api/types";
 import { folderName } from "../lib/format";
+import { useWatchlist } from "../lib/watchlist";
 import { useUi } from "../store";
 
 /** Folder URL; `select` highlights and scrolls to that file once the folder loads. */
@@ -37,7 +39,7 @@ function useCurrentFolder() {
   return loc.pathname === "/browse" ? new URLSearchParams(loc.search).get("path") : null;
 }
 
-function NavItem({ to, icon, label }: { to: string; icon: React.ReactNode; label: string }) {
+function NavItem({ to, icon, label, badge }: { to: string; icon: React.ReactNode; label: string; badge?: number }) {
   return (
     <NavLink
       to={to}
@@ -50,7 +52,10 @@ function NavItem({ to, icon, label }: { to: string; icon: React.ReactNode; label
       }
     >
       {icon}
-      {label}
+      <span className="flex-1">{label}</span>
+      {!!badge && (
+        <span className="rounded-full bg-violet-600/30 px-1.5 text-[11px] font-medium tabular-nums text-violet-200">{badge}</span>
+      )}
     </NavLink>
   );
 }
@@ -137,6 +142,7 @@ export function Sidebar() {
   const { data: drives = [] } = useQuery({ queryKey: ["drives"], queryFn: api.listDrives, refetchInterval: 15_000 });
   const { data: favorites = [] } = useQuery({ queryKey: ["favorites"], queryFn: api.listFavorites });
   const { data: tags = [] } = useQuery({ queryKey: ["tags"], queryFn: api.listTags });
+  const { data: watchlist = [] } = useWatchlist();
   // Most-used labels first; ties alphabetical.
   const topLabels = [...tags]
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
@@ -167,6 +173,12 @@ export function Sidebar() {
         <nav className="flex-1 overflow-y-auto px-2 pb-4">
           <NavItem to="/" icon={<Home className="size-4" />} label="Home" />
           <NavItem to="/labels" icon={<Tags className="size-4" />} label="Labels" />
+          <NavItem
+            to="/watchlist"
+            icon={<ListChecks className="size-4" />}
+            label="Today's watchlist"
+            badge={watchlist.filter((i) => !i.done).length}
+          />
 
           {favorites.length > 0 && (
             <>

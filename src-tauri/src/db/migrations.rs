@@ -67,6 +67,16 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX idx_video_files_video ON video_files(video_id);
     INSERT OR IGNORE INTO video_files(path, video_id, size, mtime)
         SELECT last_known_path, id, size, mtime FROM videos WHERE last_known_path IS NOT NULL;",
+    // v3: today's watchlist, an ordered to-do list of videos and folders.
+    "CREATE TABLE watchlist (
+        id          INTEGER PRIMARY KEY,
+        video_id    INTEGER UNIQUE REFERENCES videos(id) ON DELETE CASCADE,
+        folder_path TEXT UNIQUE COLLATE NOCASE,
+        position    INTEGER NOT NULL,
+        done        INTEGER NOT NULL DEFAULT 0,
+        added_at    TEXT NOT NULL,
+        CHECK ((video_id IS NULL) != (folder_path IS NULL))
+    );",
 ];
 
 pub fn run(conn: &Connection) -> rusqlite::Result<()> {

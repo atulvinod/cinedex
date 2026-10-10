@@ -9,6 +9,8 @@ import {
   Folder,
   FolderOpen,
   HardDrive,
+  ListPlus,
+  ListX,
   Pencil,
   Play,
   RotateCcw,
@@ -20,6 +22,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, resolveVideoIds } from "../api";
 import type { CardItem } from "../api/types";
 import { dragOutHandler } from "../lib/drag";
+import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
 import { formatDuration, formatSize, progressOf, resolutionLabel, thumbSrc } from "../lib/format";
 import { toastError, useUi } from "../store";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -92,6 +95,9 @@ export function VideoGrid({ items, extraMenu, layout, showDrive }: Props) {
   const [deleting, setDeleting] = useState<string[] | null>(null);
   const canModify = (item: CardItem) => !!item.path && item.video?.online !== false;
   const markWatched = useMarkWatched();
+  const addToWatchlist = useAddToWatchlist();
+  const removeFromWatchlist = useRemoveFromWatchlist();
+  const watchlist = useWatchlistMembership();
   const navigate = useNavigate();
   const location = useLocation();
   const currentFolder =
@@ -181,6 +187,17 @@ export function VideoGrid({ items, extraMenu, layout, showDrive }: Props) {
         icon: <Tags className="size-3.5" />,
         onClick: () => setPicker({ x: menu?.x ?? 0, y: menu?.y ?? 0, items: targets }),
       },
+      !multi && item.videoId != null && watchlist.videoIds.has(item.videoId)
+        ? {
+            label: "Remove from watchlist",
+            icon: <ListX className="size-3.5" />,
+            onClick: () => removeFromWatchlist({ videoIds: [item.videoId!] }),
+          }
+        : {
+            label: multi ? `Add ${targets.length} to watchlist` : "Add to watchlist",
+            icon: <ListPlus className="size-3.5" />,
+            onClick: () => addToWatchlist({ videos: targets }),
+          },
       {
         label: watched && !multi ? "Mark as unwatched" : "Mark as watched",
         icon: watched && !multi ? <Circle className="size-3.5" /> : <CircleCheck className="size-3.5" />,
@@ -476,6 +493,7 @@ export function BulkBar() {
   const { selection, clearSelection } = useUi();
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null);
   const markWatched = useMarkWatched();
+  const addToWatchlist = useAddToWatchlist();
   if (selection.size === 0) return null;
   const items = [...selection.values()];
   return (
@@ -487,6 +505,9 @@ export function BulkBar() {
         <span className="mr-2 text-sm font-medium text-zinc-200">{items.length} selected</span>
         <Button variant="ghost" onClick={(e) => setPicker({ x: e.clientX - 120, y: e.clientY - 340 })}>
           <Tags className="size-4" /> Tags
+        </Button>
+        <Button variant="ghost" onClick={() => addToWatchlist({ videos: items })} title="Add to today's watchlist">
+          <ListPlus className="size-4" /> Watchlist
         </Button>
         <Button variant="ghost" onClick={() => markWatched(items, true)}>
           <CircleCheck className="size-4" /> Watched

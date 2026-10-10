@@ -11,6 +11,7 @@ import type {
   ScanStatus,
   Tag,
   TagWithCount,
+  WatchItem,
   ToolStatus,
 } from "./types";
 
@@ -63,6 +64,14 @@ export const api = {
   scanFolder: (path: string) => invoke<void>("scan_folder", { path }),
   scanFavorites: () => invoke<number>("scan_favorites"),
   scanStatus: () => invoke<ScanStatus>("scan_status"),
+
+  listWatchlist: () => invoke<WatchItem[]>("list_watchlist"),
+  addToWatchlist: (videoIds: number[], folders: string[]) => invoke<number>("add_to_watchlist", { videoIds, folders }),
+  removeFromWatchlist: (sel: { ids?: number[]; videoIds?: number[]; folders?: string[] }) =>
+    invoke<void>("remove_from_watchlist", { ids: sel.ids ?? [], videoIds: sel.videoIds ?? [], folders: sel.folders ?? [] }),
+  setWatchlistDone: (id: number, done: boolean) => invoke<void>("set_watchlist_done", { id, done }),
+  reorderWatchlist: (ids: number[]) => invoke<void>("reorder_watchlist", { ids }),
+  clearWatchlist: (onlyDone: boolean) => invoke<void>("clear_watchlist", { onlyDone }),
 };
 
 /** Resolve video ids for cards, fingerprinting any files not yet in the library. */

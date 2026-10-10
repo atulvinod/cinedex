@@ -1,0 +1,233 @@
+import { useQueryClient } from "@tanstack/react-query";
+import clsx from "clsx";
+import { Check, CheckCircle2, Film, Folder, FolderOpen, GripVertical, ListChecks, Play, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { api } from "../api";
+import type { WatchItem } from "../api/types";
+import { browseUrl, parentFolder } from "../components/Sidebar";
+import { Button, ConfirmDialog, EmptyState, PageHeader } from "../components/ui";
+import { playItem } from "../components/VideoGrid";
+import { folderName, formatDuration, fromLibrary, progressOf, thumbSrc } from "../lib/format";
+import { useRemoveFromWatchlist, useWatchlist } from "../lib/watchlist";
+import { toastError } from "../store";
+
+function Thumbnail({ item }: { item: WatchItem }) {
+  const [failed, setFailed] = useState(false);
+  const v = item.video;
+  const src = thumbSrc(v);
+  const progress = progressOf(v);
+  return (
+    <div className="relative aspect-video w-36 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-zinc-800 to-zinc-900">
+      {item.folder ? (
+        <div className="flex size-full flex-col items-center justify-center gap-1 text-amber-400/80">
+          <Folder className="size-8 fill-amber-400/20" strokeWidth={1.5} />
+          <span className="text-[10px] font-medium text-zinc-400">
+            {item.folder.videoCount} video{item.folder.videoCount === 1 ? "" : "s"}
+          </span>
+        </div>
+      ) : src && !failed ? (
+        <img src={src} onError={() => setFailed(true)} className="size-full object-cover" draggable={false} />
+      ) : (
+        <div className="flex size-full items-center justify-center text-zinc-600">
+          <Film className="size-7" strokeWidth={1.5} />
+        </div>
+      )}
+      {v?.durationS != null && (
+        <span className="absolute bottom-1.5 right-1 rounded bg-black/75 px-1 py-px text-[10px] font-medium tabular-nums text-zinc-100">
+          {formatDuration(v.durationS)}
+        </span>
+      )}
+      {progress != null && progress > 0.01 && (
+        <div className="absolute inset-x-0 bottom-0 h-1 bg-black/60">
+          <div className="h-full bg-violet-500" style={{ width: `${progress * 100}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function details(item: WatchItem): { title: string; meta: string; missing: boolean } {
+  if (item.folder) {
+    const f = item.folder;
+    return { title: f.name, meta: f.exists ? parentFolder(f.path) : `${f.path} — folder not found`, missing: !f.exists };
+  }
+  const v = item.video!;
+  const parts: string[] = [];
+  if (v.isWatched) parts.push("Watched");
+  else if (v.lastPositionS && v.lastPositionS > 10) parts.push(`Resume at ${formatDuration(v.lastPositionS)}`);
+  if (v.path) parts.push(folderName(parentFolder(v.path)));
+  if (v.path) parts.push(v.path.slice(0, 2).toUpperCase());
+  if (!v.online) parts.push("offline");
+  return { title: v.filename, meta: parts.join(" · "), missing: !v.online };
+}
+
+export function WatchlistPage() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const { data: items = [], isLoading } = useWatchlist();
+  const remove = useRemoveFromWatchlist();
+  const [confirmClear, setConfirmClear] = useState(false);
+  // Drag-to-reorder: the dragged item and the gap it would drop into.
+  const [dragId, setDragId] = useState<number | null>(null);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
+
+  const done = items.filter((i) => i.done).length;
+  const refresh = () => qc.invalidateQueries({ queryKey: ["watchlist"] });
+
+  const open = (item: WatchItem) => {
+    if (item.folder) navigate(browseUrl(item.folder.path));
+    else if (item.video) playItem(fromLibrary(item.video));
+  };
+
+  const toggleDone = async (item: WatchItem) => {
+    qc.setQueryData<WatchItem[]>(["watchlist"], (old) => old?.map((i) => (i.id === item.id ? { ...i, done: !i.done } : i)));
+    await api.setWatchlistDone(item.id, !item.done).catch(toastError);
+    refresh();
+  };
+
+  const drop = async () => {
+    if (dragId == null || dropIndex == null) return;
+    const from = items.findIndex((i) => i.id === dragId);
+    const next = items.filter((i) => i.id !== dragId);
+    next.splice(dropIndex > from ? dropIndex - 1 : dropIndex, 0, items[from]);
+    setDragId(null);
+    setDropIndex(null);
+    // Show the new order immediately; the backend follows.
+    qc.setQueryData(["watchlist"], next);
+    await api.reorderWatchlist(next.map((i) => i.id)).catch(toastError);
+    refresh();
+  };
+
+  return (
+    <div className="max-w-4xl">
+      <PageHeader
+        title="Today's watchlist"
+        subtitle={items.length ? `${items.length - done} to watch${done ? ` · ${done} done` : ""}` : undefined}
+        actions={
+          items.length > 0 && (
+            <>
+              {done > 0 && (
+                <Button variant="ghost" onClick={() => api.clearWatchlist(true).then(refresh, toastError)}>
+                  <CheckCircle2 className="size-4" /> Clear completed
+                </Button>
+              )}
+              <Button variant="ghost" onClick={() => setConfirmClear(true)}>
+                <Trash2 className="size-4" /> Clear all
+              </Button>
+            </>
+          )
+        }
+      />
+
+      {!isLoading && !items.length && (
+        <EmptyState icon={<ListChecks className="size-10" />} title="Nothing on today's watchlist">
+          Right-click a video or folder and choose <span className="text-zinc-300">Add to watchlist</span>, or use the watchlist button
+          in a folder's toolbar.
+        </EmptyState>
+      )}
+
+      <ul
+        className="space-y-1.5"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          drop();
+        }}
+      >
+        {items.map((item, index) => {
+          const { title, meta, missing } = details(item);
+          return (
+            <li
+              key={item.id}
+              draggable
+              onDragStart={(e) => {
+                setDragId(item.id);
+                e.dataTransfer.effectAllowed = "move";
+              }}
+              onDragEnd={() => {
+                setDragId(null);
+                setDropIndex(null);
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                const r = e.currentTarget.getBoundingClientRect();
+                setDropIndex(e.clientY < r.top + r.height / 2 ? index : index + 1);
+              }}
+              onClick={() => open(item)}
+              className={clsx(
+                "group relative flex cursor-default items-center gap-3 rounded-lg border border-zinc-800/80 bg-zinc-900/50 p-2 pr-3 hover:border-zinc-700 hover:bg-zinc-900",
+                dragId === item.id && "opacity-40",
+              )}
+            >
+              {/* Insertion marker while dragging. */}
+              {dragId != null && dropIndex === index && <div className="absolute inset-x-0 -top-1 h-0.5 rounded bg-violet-500" />}
+              {dragId != null && dropIndex === items.length && index === items.length - 1 && (
+                <div className="absolute inset-x-0 -bottom-1 h-0.5 rounded bg-violet-500" />
+              )}
+
+              <GripVertical className="size-4 shrink-0 cursor-grab text-zinc-600 group-hover:text-zinc-400" />
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleDone(item);
+                }}
+                title={item.done ? "Mark as not done" : "Mark as done"}
+                className={clsx(
+                  "flex size-5 shrink-0 items-center justify-center rounded-full border",
+                  item.done ? "border-emerald-500 bg-emerald-500 text-white" : "border-zinc-500 hover:border-zinc-300",
+                )}
+              >
+                {item.done && <Check className="size-3.5" />}
+              </button>
+              <div className={clsx("flex min-w-0 flex-1 items-center gap-3", (item.done || missing) && "opacity-50")}>
+                <Thumbnail item={item} />
+                <div className="min-w-0">
+                  <div className={clsx("truncate text-sm font-medium text-zinc-100", item.done && "line-through")} title={title}>
+                    {title}
+                  </div>
+                  <div className="mt-1 truncate text-xs text-zinc-500" title={meta}>
+                    {meta}
+                  </div>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1 opacity-0 transition group-hover:opacity-100">
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    open(item);
+                  }}
+                  className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                  title={item.folder ? "Open folder" : "Play"}
+                >
+                  {item.folder ? <FolderOpen className="size-4" /> : <Play className="size-4" />}
+                </button>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    remove({ ids: [item.id] });
+                  }}
+                  className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-300"
+                  title="Remove from watchlist"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      {confirmClear && (
+        <ConfirmDialog
+          title="Clear today's watchlist?"
+          message="Removes every item from the list. The videos and folders themselves aren't touched."
+          confirmLabel="Clear all"
+          danger
+          onConfirm={() => api.clearWatchlist(false).then(refresh, toastError)}
+          onClose={() => setConfirmClear(false)}
+        />
+      )}
+    </div>
+  );
+}

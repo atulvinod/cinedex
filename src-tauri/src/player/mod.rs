@@ -76,6 +76,8 @@ impl Session {
             }
             if self.crossed_threshold {
                 let _ = db.execute("UPDATE videos SET is_watched = 1 WHERE id = ?", [self.video_id]);
+                // Watching it ticks it off today's watchlist.
+                let _ = db.execute("UPDATE watchlist SET done = 1 WHERE video_id = ?", [self.video_id]);
             }
         }
         let _ = self.app.emit("history-changed", HistoryChanged { video_id: self.video_id, finished });

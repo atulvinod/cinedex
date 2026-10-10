@@ -84,6 +84,12 @@ pub fn run() {
             commands::settings::scan_folder,
             commands::settings::scan_favorites,
             commands::settings::scan_status,
+            commands::watchlist::list_watchlist,
+            commands::watchlist::add_to_watchlist,
+            commands::watchlist::remove_from_watchlist,
+            commands::watchlist::set_watchlist_done,
+            commands::watchlist::reorder_watchlist,
+            commands::watchlist::clear_watchlist,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

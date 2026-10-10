@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowUp, Captions, Check, ChevronRight, Folder, FolderOpen, LayoutGrid, List, Loader2, Pencil, ScanSearch, Star, Tags, Trash2, X } from "lucide-react";
+import { ArrowUp, Captions, Check, ChevronRight, Folder, FolderOpen, LayoutGrid, List, ListChecks, ListPlus, ListX, Loader2, Pencil, ScanSearch, Star, Tags, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
@@ -14,6 +14,7 @@ import { VideoGrid } from "../components/VideoGrid";
 import { dragOutHandler } from "../lib/drag";
 import { fromFile } from "../lib/format";
 import { sortFolders, sortVideos } from "../lib/sort";
+import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
 import { toastError, useUi } from "../store";
 
 function Breadcrumbs({ path }: { path: string }) {
@@ -134,6 +135,7 @@ function FolderTile({
   selecting,
   onSelect,
   onOpen,
+  onContextMenu,
 }: {
   folder: FolderEntry;
   selected: boolean;
@@ -141,11 +143,17 @@ function FolderTile({
   selecting: boolean;
   onSelect: (e: React.MouseEvent) => void;
   onOpen: () => void;
+  onContextMenu: (e: React.MouseEvent) => void;
 }) {
   return (
     <div
       role="button"
       title={folder.path}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onContextMenu(e);
+      }}
       onClick={(e) => {
         e.stopPropagation();
         if (e.ctrlKey || e.shiftKey || selecting) onSelect(e);
@@ -193,12 +201,14 @@ function FolderBulkBar({
   total,
   onSelectAll,
   onTag,
+  onWatchlist,
   onClear,
 }: {
   count: number;
   total: number;
   onSelectAll: () => void;
   onTag: () => void;
+  onWatchlist: () => void;
   onClear: () => void;
 }) {
   return (
@@ -214,6 +224,9 @@ function FolderBulkBar({
           Select all
         </Button>
       )}
+      <Button variant="ghost" onClick={onWatchlist} title="Add to today's watchlist">
+        <ListPlus className="size-4" /> Watchlist
+      </Button>
       <Button variant="primary" onClick={onTag}>
         <Tags className="size-4" /> Tag videos…
       </Button>
@@ -234,6 +247,10 @@ export function Browse() {
   const { key: sortKey, dir: sortDir } = useUi((s) => s.sorts.folder);
   const [tagDialog, setTagDialog] = useState<{ folders: string[]; recursive: boolean } | null>(null);
   const [subMenu, setSubMenu] = useState<{ x: number; y: number; path: string } | null>(null);
+  const [folderMenu, setFolderMenu] = useState<{ x: number; y: number; path: string } | null>(null);
+  const addToWatchlist = useAddToWatchlist();
+  const removeFromWatchlist = useRemoveFromWatchlist();
+  const watchlist = useWatchlistMembership();
   const [renamingSub, setRenamingSub] = useState<string | null>(null);
   const [deletingSub, setDeletingSub] = useState<string | null>(null);
 
@@ -281,6 +298,8 @@ export function Browse() {
     return () => clearTimeout(t);
   }, [data, select, setSelection]);
 
+  const currentFolder = data?.path ?? path;
+  const inWatchlist = watchlist.folders.has(currentFolder.toLowerCase());
   const isFavorite = favorites.some((f) => f.path.toLowerCase() === (data?.path ?? path).toLowerCase());
 
   const toggleFavorite = async () => {
@@ -340,6 +359,15 @@ export function Browse() {
           </Button>
           <Button
             variant="ghost"
+            onClick={() =>
+              inWatchlist ? removeFromWatchlist({ folders: [currentFolder] }) : addToWatchlist({ folders: [currentFolder] })
+            }
+            title={inWatchlist ? "Remove this folder from today's watchlist" : "Add this folder to today's watchlist"}
+          >
+            {inWatchlist ? <ListChecks className="size-4 text-violet-400" /> : <ListPlus className="size-4" />}
+          </Button>
+          <Button
+            variant="ghost"
             disabled={!data?.folders.length}
             title="Index every video in all subfolders in the background, so search and labels cover them"
             onClick={() =>
@@ -387,6 +415,7 @@ export function Browse() {
                 selecting={selectedFolders.length > 0}
                 onSelect={(e) => selectFolder(e, f)}
                 onOpen={() => navigate(browseUrl(f.path))}
+                onContextMenu={(e) => setFolderMenu({ x: e.clientX, y: e.clientY, path: f.path })}
               />
             ))}
           </div>
@@ -437,9 +466,50 @@ export function Browse() {
           total={folders.length}
           onSelectAll={() => setSelectedFolders(folders.map((f) => f.path))}
           onTag={() => setTagDialog({ folders: selectedFolders, recursive: true })}
+          onWatchlist={() => addToWatchlist({ folders: selectedFolders })}
           onClear={clearFolders}
         />
       )}
+      {folderMenu &&
+        (() => {
+          // Right-clicking one of several selected folders acts on the whole selection.
+          const targets =
+            selectedFolders.length > 1 && selectedFolders.includes(folderMenu.path) ? selectedFolders : [folderMenu.path];
+          const multi = targets.length > 1;
+          const listed = !multi && watchlist.folders.has(folderMenu.path.toLowerCase());
+          return (
+            <ContextMenu
+              x={folderMenu.x}
+              y={folderMenu.y}
+              onClose={() => setFolderMenu(null)}
+              items={[
+                { label: "Open", icon: <FolderOpen className="size-3.5" />, disabled: multi, onClick: () => navigate(browseUrl(folderMenu.path)) },
+                listed
+                  ? {
+                      label: "Remove from watchlist",
+                      icon: <ListX className="size-3.5" />,
+                      onClick: () => removeFromWatchlist({ folders: targets }),
+                    }
+                  : {
+                      label: multi ? `Add ${targets.length} folders to watchlist` : "Add to watchlist",
+                      icon: <ListPlus className="size-3.5" />,
+                      onClick: () => addToWatchlist({ folders: targets }),
+                    },
+                {
+                  label: multi ? `Tag videos in ${targets.length} folders…` : "Tag videos…",
+                  icon: <Tags className="size-3.5" />,
+                  onClick: () => setTagDialog({ folders: targets, recursive: true }),
+                },
+                {
+                  label: "Show in Explorer",
+                  icon: <Folder className="size-3.5" />,
+                  disabled: multi,
+                  onClick: () => api.revealInExplorer(folderMenu.path).catch(toastError),
+                },
+              ]}
+            />
+          );
+        })()}
       {subMenu && (
         <ContextMenu
           x={subMenu.x}
