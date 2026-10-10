@@ -16,6 +16,7 @@ export const api = {
   listDir: (path: string) => invoke<DirListing>("list_dir", { path }),
   listSubfolders: (path: string) => invoke<FolderEntry[]>("list_subfolders", { path }),
   revealInExplorer: (path: string) => invoke<void>("reveal_in_explorer", { path }),
+  openInExplorer: (path: string) => invoke<void>("open_in_explorer", { path }),
 
   getVideo: (id: number) => invoke<LibraryVideo | null>("get_video", { id }),
   indexPaths: (paths: string[]) => invoke<number[]>("index_paths", { paths }),

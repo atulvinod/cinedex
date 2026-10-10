@@ -281,6 +281,18 @@ pub async fn reveal_in_explorer(path: String) -> Result<()> {
     Ok(())
 }
 
+/// Open a folder itself in Explorer (as opposed to selecting it in its parent).
+#[tauri::command]
+pub async fn open_in_explorer(path: String) -> Result<()> {
+    let path = normalize_path(&path);
+    if !Path::new(&path).is_dir() {
+        return Err(Error::msg(format!("Folder not found: {path}")));
+    }
+    #[cfg(windows)]
+    std::process::Command::new("explorer").arg(&path).spawn()?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::natural_cmp;

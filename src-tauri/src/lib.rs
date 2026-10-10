@@ -42,6 +42,7 @@ pub fn run() {
             commands::fs::list_dir,
             commands::fs::list_subfolders,
             commands::fs::reveal_in_explorer,
+            commands::fs::open_in_explorer,
             commands::library::get_video,
             commands::library::index_paths,
             commands::library::set_watched,

@@ -1,6 +1,7 @@
-import { ArrowLeft, ArrowRight, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, FolderOpen, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { api } from "./api";
 import { useBackendEvents } from "./api/events";
 import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/ui";
@@ -11,7 +12,7 @@ import { LabelDetail } from "./routes/LabelDetail";
 import { Labels } from "./routes/Labels";
 import { SearchPage } from "./routes/Search";
 import { SettingsPage } from "./routes/Settings";
-import { useUi } from "./store";
+import { toastError, useUi } from "./store";
 
 function SearchBox() {
   const navigate = useNavigate();
@@ -87,6 +88,23 @@ function HistoryButtons() {
   );
 }
 
+/** Opens the folder being browsed in Windows Explorer; only shown on folder screens. */
+function OpenFolderButton() {
+  const loc = useLocation();
+  const folder = loc.pathname === "/browse" ? new URLSearchParams(loc.search).get("path") : null;
+  if (!folder) return null;
+  return (
+    <button
+      onClick={() => api.openInExplorer(folder).catch(toastError)}
+      className="ml-auto flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+      title={`Open ${folder} in File Explorer`}
+    >
+      <FolderOpen className="size-4" />
+      Open in Explorer
+    </button>
+  );
+}
+
 export function App() {
   useBackendEvents();
   const loc = useLocation();
@@ -101,6 +119,7 @@ export function App() {
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-800/80 px-6">
           <HistoryButtons />
           <SearchBox />
+          <OpenFolderButton />
         </header>
         <main className="flex-1 overflow-y-auto px-6 pb-24 pt-5" onClick={clearSelection}>
           <Routes>
