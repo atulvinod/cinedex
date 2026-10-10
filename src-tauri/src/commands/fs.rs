@@ -22,6 +22,27 @@ pub struct Drive {
 pub struct FolderEntry {
     pub name: String,
     pub path: String,
+    pub created: Option<i64>,
+    pub mtime: Option<i64>,
+}
+
+impl FolderEntry {
+    fn new(dir: &Path, name: String, meta: &std::fs::Metadata) -> Self {
+        FolderEntry {
+            path: dir.join(&name).to_string_lossy().to_string(),
+            name,
+            created: file_created(meta),
+            mtime: file_mtime(meta),
+        }
+    }
+}
+
+/// Creation time in Unix seconds (when the file arrived on this disk, on Windows).
+fn file_created(meta: &std::fs::Metadata) -> Option<i64> {
+    meta.created()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
 }
 
 #[derive(Serialize, Clone)]
@@ -39,6 +60,7 @@ pub struct VideoFile {
     pub path: String,
     pub size: i64,
     pub mtime: Option<i64>,
+    pub created: Option<i64>,
     pub subtitles: Vec<SubFile>,
     /// Library record, once the file has been fingerprinted.
     pub video: Option<LibraryVideo>,
@@ -173,7 +195,7 @@ pub async fn list_dir(state: State<'_, AppState>, path: String) -> Result<DirLis
     }
 
     let mut folders = Vec::new();
-    let mut video_entries: Vec<(String, i64, Option<i64>)> = Vec::new();
+    let mut video_entries: Vec<(String, i64, Option<i64>, Option<i64>)> = Vec::new();
     let mut sub_names: Vec<String> = Vec::new();
     for entry in std::fs::read_dir(dir)?.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
@@ -182,9 +204,9 @@ pub async fn list_dir(state: State<'_, AppState>, path: String) -> Result<DirLis
             continue;
         }
         if meta.is_dir() {
-            folders.push(FolderEntry { path: dir.join(&name).to_string_lossy().to_string(), name });
+            folders.push(FolderEntry::new(dir, name, &meta));
         } else if is_video(&name) {
-            video_entries.push((name, meta.len() as i64, file_mtime(&meta)));
+            video_entries.push((name, meta.len() as i64, file_mtime(&meta), file_created(&meta)));
         } else if is_subtitle(&name) {
             sub_names.push(name);
         }
@@ -238,13 +260,13 @@ pub async fn list_dir(state: State<'_, AppState>, path: String) -> Result<DirLis
         .into_iter()
         .zip(paths)
         .enumerate()
-        .map(|(i, ((name, size, mtime), path))| {
+        .map(|(i, ((name, size, mtime, created), path))| {
             // Only trust the record if the file hasn't changed since it was hashed.
             let video = file_ids
                 .get(&path)
                 .filter(|(_, s, m)| *s == size && *m == mtime)
                 .and_then(|(id, _, _)| by_id.get(id).cloned());
-            VideoFile { name, path, size, mtime, subtitles: subs_by_video.remove(&i).unwrap_or_default(), video }
+            VideoFile { name, path, size, mtime, created, subtitles: subs_by_video.remove(&i).unwrap_or_default(), video }
         })
         .collect();
 
@@ -269,8 +291,7 @@ pub async fn list_subfolders(path: String) -> Result<Vec<FolderEntry>> {
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().to_string();
             let meta = e.metadata().ok()?;
-            (meta.is_dir() && !is_hidden(&meta, &name))
-                .then(|| FolderEntry { path: dir.join(&name).to_string_lossy().to_string(), name })
+            (meta.is_dir() && !is_hidden(&meta, &name)).then(|| FolderEntry::new(dir, name, &meta))
         })
         .collect();
     folders.sort_by(|a, b| natural_cmp(&a.name, &b.name));

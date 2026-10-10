@@ -36,6 +36,9 @@ export interface Drive {
 export interface FolderEntry {
   name: string;
   path: string;
+  /** Unix seconds. */
+  created: number | null;
+  mtime: number | null;
 }
 
 export interface SubFile {
@@ -49,6 +52,7 @@ export interface VideoFile {
   path: string;
   size: number;
   mtime: number | null;
+  created: number | null;
   subtitles: SubFile[];
   video: LibraryVideo | null;
 }
@@ -87,6 +91,9 @@ export interface CardItem {
   video: LibraryVideo | null;
   subtitles: SubFile[];
   size: number;
+  /** Unix seconds; null for library items not seen in a folder listing. */
+  created: number | null;
+  mtime: number | null;
 }
 
 export interface ScanStatus {

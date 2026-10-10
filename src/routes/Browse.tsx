@@ -1,15 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowUp, Captions, ChevronRight, Folder, FolderOpen, LayoutGrid, List, Loader2, ScanSearch, Star, Tags } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Captions, Check, ChevronRight, Folder, FolderOpen, LayoutGrid, List, Loader2, ScanSearch, Star, Tags } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import type { CardItem } from "../api/types";
 import { browseUrl } from "../components/Sidebar";
-import { Button, EmptyState, Modal } from "../components/ui";
+import { Button, EmptyState, Modal, Popover } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
 import { dragOutHandler } from "../lib/drag";
 import { fromFile } from "../lib/format";
+import { SORT_OPTIONS, sortFolders, sortVideos } from "../lib/sort";
 import { toastError, useUi } from "../store";
 
 function Breadcrumbs({ path }: { path: string }) {
@@ -102,12 +103,60 @@ function TagFolderDialog({ folder, onClose }: { folder: string; onClose: () => v
   );
 }
 
+function SortMenu() {
+  const { sortKey, sortDir, setSort } = useUi();
+  const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
+  const current = SORT_OPTIONS.find((o) => o.key === sortKey)!;
+  return (
+    <>
+      <div className="flex items-center">
+        <Button
+          variant="ghost"
+          className="rounded-r-none"
+          title="Sort by"
+          onClick={(e) => {
+            const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            setAnchor({ x: r.left, y: r.bottom + 4 });
+          }}
+        >
+          <ArrowUpDown className="size-4" /> {current.label}
+        </Button>
+        <button
+          onClick={() => setSort(sortKey, sortDir === "asc" ? "desc" : "asc")}
+          className="rounded-r-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+          title={`${sortDir === "asc" ? current.asc : current.desc} (click to reverse)`}
+        >
+          {sortDir === "asc" ? <ArrowUp className="size-4" /> : <ArrowDown className="size-4" />}
+        </button>
+      </div>
+      {anchor && (
+        <Popover x={anchor.x} y={anchor.y} onClose={() => setAnchor(null)} className="w-52 py-1 text-sm">
+          {SORT_OPTIONS.map((o) => (
+            <button
+              key={o.key}
+              onClick={() => {
+                setSort(o.key, o.key === sortKey ? sortDir : o.defaultDir);
+                setAnchor(null);
+              }}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-zinc-800"
+            >
+              <Check className={clsx("size-3.5 text-violet-400", o.key !== sortKey && "invisible")} />
+              <span className="flex-1 text-zinc-200">{o.label}</span>
+              <span className="text-xs text-zinc-500">{o.key === sortKey ? (sortDir === "asc" ? o.asc : o.desc) : ""}</span>
+            </button>
+          ))}
+        </Popover>
+      )}
+    </>
+  );
+}
+
 export function Browse() {
   const [params] = useSearchParams();
   const path = params.get("path") ?? "";
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { viewMode, setViewMode } = useUi();
+  const { viewMode, setViewMode, sortKey, sortDir } = useUi();
   const [tagFolder, setTagFolder] = useState(false);
 
   const { data, error, isLoading } = useQuery({
@@ -150,7 +199,8 @@ export function Browse() {
   if (!path) return <EmptyState icon={<FolderOpen className="size-10" />} title="Pick a drive or folder in the sidebar" />;
   if (error) return <EmptyState icon={<FolderOpen className="size-10" />} title="Can't open this folder">{String(error)}</EmptyState>;
 
-  const items: CardItem[] = data?.videos.map(fromFile) ?? [];
+  const items: CardItem[] = sortVideos(data?.videos.map(fromFile) ?? [], sortKey, sortDir);
+  const folders = sortFolders(data?.folders ?? [], sortKey, sortDir);
   const indexing = data?.videos.some((v) => !v.video);
 
   return (
@@ -189,6 +239,7 @@ export function Browse() {
           <Button variant="ghost" onClick={() => setTagFolder(true)} disabled={!items.length && !data?.folders.length}>
             <Tags className="size-4" /> Tag folder
           </Button>
+          <SortMenu />
           <div className="ml-1 flex rounded-md bg-zinc-900 p-0.5">
             {(["grid", "list"] as const).map((m) => (
               <button
@@ -210,7 +261,7 @@ export function Browse() {
         <section className="mb-7">
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">Folders</h2>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
-            {data.folders.map((f) => (
+            {folders.map((f) => (
               <button
                 key={f.path}
                 onDoubleClick={() => navigate(browseUrl(f.path))}

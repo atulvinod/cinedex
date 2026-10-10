@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { CardItem } from "./api/types";
+import { SORT_OPTIONS, type SortDir, type SortKey } from "./lib/sort";
 
 function readViewMode(): "grid" | "list" {
   try {
@@ -7,6 +8,17 @@ function readViewMode(): "grid" | "list" {
   } catch {
     return "grid";
   }
+}
+
+function readSort(): { sortKey: SortKey; sortDir: SortDir } {
+  try {
+    const key = localStorage.getItem("sortKey") as SortKey | null;
+    const dir = localStorage.getItem("sortDir");
+    if (key && SORT_OPTIONS.some((o) => o.key === key) && (dir === "asc" || dir === "desc")) return { sortKey: key, sortDir: dir };
+  } catch {
+    /* storage unavailable */
+  }
+  return { sortKey: "name", sortDir: "asc" };
 }
 
 interface Toast {
@@ -18,6 +30,11 @@ interface Toast {
 interface UiState {
   viewMode: "grid" | "list";
   setViewMode: (m: "grid" | "list") => void;
+
+  /** Folder view sort, remembered across folders and restarts. */
+  sortKey: SortKey;
+  sortDir: SortDir;
+  setSort: (key: SortKey, dir: SortDir) => void;
 
   /** Selected cards, keyed by CardItem.key, scoped to the current view. */
   selection: Map<string, CardItem>;
@@ -41,6 +58,17 @@ export const useUi = create<UiState>((set, get) => ({
       /* storage unavailable */
     }
     set({ viewMode });
+  },
+
+  ...readSort(),
+  setSort: (sortKey, sortDir) => {
+    try {
+      localStorage.setItem("sortKey", sortKey);
+      localStorage.setItem("sortDir", sortDir);
+    } catch {
+      /* storage unavailable */
+    }
+    set({ sortKey, sortDir });
   },
 
   selection: new Map(),

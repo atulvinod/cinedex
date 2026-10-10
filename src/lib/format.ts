@@ -61,6 +61,8 @@ export function fromFile(f: VideoFile): CardItem {
     video: f.video,
     subtitles: f.subtitles,
     size: f.size,
+    created: f.created,
+    mtime: f.mtime,
   };
 }
 
@@ -73,6 +75,8 @@ export function fromLibrary(v: LibraryVideo): CardItem {
     video: v,
     subtitles: [],
     size: v.size,
+    created: null,
+    mtime: v.mtime,
   };
 }
 
