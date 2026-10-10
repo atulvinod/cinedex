@@ -25,6 +25,17 @@ pub fn validate_name(name: &str) -> Result<()> {
     Ok(())
 }
 
+/// Names of the subtitles in `siblings` that pair with the video `video` (same folder).
+pub fn paired_subtitles(video: &str, siblings: &[String]) -> Vec<String> {
+    let videos: Vec<String> = siblings.iter().filter(|n| is_video(n)).cloned().collect();
+    let Some(me) = videos.iter().position(|v| v == video) else { return Vec::new() };
+    siblings
+        .iter()
+        .filter(|n| is_subtitle(n) && matches!(pair(&videos, n), Some((i, _)) if i == me))
+        .cloned()
+        .collect()
+}
+
 /// The renames to perform, main file first, as (old name, new name) within one folder.
 ///
 /// `siblings` are the file names currently in the folder. When `with_subtitles` is set and
@@ -42,16 +53,11 @@ pub fn plan(old: &str, new: &str, with_subtitles: bool, siblings: &[String]) -> 
 
     let mut renames = vec![(old.to_string(), new.to_string())];
     if video && with_subtitles {
-        let videos: Vec<String> = siblings.iter().filter(|n| is_video(n)).cloned().collect();
-        if let Some(me) = videos.iter().position(|v| v == old) {
-            let (old_stem, new_stem) = (stem(old), stem(new));
-            for sub in siblings.iter().filter(|n| is_subtitle(n)) {
-                if matches!(pair(&videos, sub), Some((i, _)) if i == me) {
-                    // Pairing is case-insensitive, so cut by character count, not by text.
-                    let rest: String = sub.chars().skip(old_stem.chars().count()).collect();
-                    renames.push((sub.clone(), format!("{new_stem}{rest}")));
-                }
-            }
+        let (old_stem, new_stem) = (stem(old), stem(new));
+        for sub in paired_subtitles(old, siblings) {
+            // Pairing is case-insensitive, so cut by character count, not by text.
+            let rest: String = sub.chars().skip(old_stem.chars().count()).collect();
+            renames.push((sub, format!("{new_stem}{rest}")));
         }
     }
 
@@ -99,6 +105,8 @@ mod tests {
             ]
         );
         assert_eq!(plan("Movie.mkv", "Film.mkv", false, &dir).unwrap().len(), 1);
+        assert_eq!(paired_subtitles("Movie2.mkv", &dir), vec!["Movie2.srt".to_string()]);
+        assert!(paired_subtitles("Missing.mkv", &dir).is_empty());
     }
 
     #[test]

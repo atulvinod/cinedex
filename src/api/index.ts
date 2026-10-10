@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  DeleteResult,
   DirListing,
   Drive,
   Favorite,
@@ -21,6 +22,7 @@ export const api = {
   openInExplorer: (path: string) => invoke<void>("open_in_explorer", { path }),
   renameFile: (path: string, newName: string, withSubtitles: boolean) =>
     invoke<RenameResult>("rename_file", { path, newName, withSubtitles }),
+  deleteFiles: (paths: string[], withSubtitles: boolean) => invoke<DeleteResult>("delete_files", { paths, withSubtitles }),
 
   getVideo: (id: number) => invoke<LibraryVideo | null>("get_video", { id }),
   indexPaths: (paths: string[]) => invoke<number[]>("index_paths", { paths }),

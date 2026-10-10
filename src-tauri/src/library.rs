@@ -112,6 +112,39 @@ pub fn upsert_video(
     Ok(id)
 }
 
+/// Forget a file that was deleted. When no other copy of the video is known, the video's
+/// record goes too (with its tags, history and thumbnail); otherwise it points at a copy.
+/// Returns true if the video record was removed.
+pub fn forget_path(conn: &Connection, thumbs_dir: &Path, path: &str) -> Result<bool> {
+    let video_id: Option<i64> = conn
+        .query_row("SELECT video_id FROM video_files WHERE path = ?", [path], |r| r.get(0))
+        .optional()?;
+    conn.execute("DELETE FROM video_files WHERE path = ?", [path])?;
+    let Some(id) = video_id else { return Ok(false) };
+    let other: Option<String> = conn
+        .query_row("SELECT path FROM video_files WHERE video_id = ? LIMIT 1", [id], |r| r.get(0))
+        .optional()?;
+    match other {
+        Some(other) => {
+            conn.execute(
+                "UPDATE videos SET last_known_path = ?1 WHERE id = ?2 AND last_known_path = ?3",
+                params![other, id, path],
+            )?;
+            Ok(false)
+        }
+        None => {
+            let fp: Option<String> = conn
+                .query_row("SELECT fingerprint FROM videos WHERE id = ?", [id], |r| r.get(0))
+                .optional()?;
+            conn.execute("DELETE FROM videos WHERE id = ?", [id])?;
+            if let Some(fp) = fp {
+                let _ = std::fs::remove_file(thumb_path(thumbs_dir, &fp));
+            }
+            Ok(true)
+        }
+    }
+}
+
 /// Make sure the file at `path` has a library record, hashing it if needed.
 pub fn ensure_indexed(shared: &Shared, path: &Path) -> Result<i64> {
     let meta = std::fs::metadata(path)?;
@@ -231,6 +264,41 @@ mod tests {
         assert_eq!(cached_id(&conn, "D:\\a.mkv", 10, Some(1)).unwrap(), Some(a));
         assert_eq!(cached_id(&conn, "E:\\copy.mkv", 10, Some(1)).unwrap(), Some(a));
         assert_eq!(cached_id(&conn, "E:\\copy.mkv", 11, Some(1)).unwrap(), None);
+    }
+
+    #[test]
+    fn forgetting_paths_keeps_records_until_the_last_copy_is_gone() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let thumbs = tempfile::tempdir().unwrap();
+        let id = upsert_video(&conn, "fp", 10, Some(1), "D:\\a.mkv", "a.mkv").unwrap();
+        upsert_video(&conn, "fp", 10, Some(1), "E:\\copy.mkv", "copy.mkv").unwrap();
+        conn.execute_batch(&format!(
+            "INSERT INTO tags(id,name,color) VALUES (1,'x','#fff'); INSERT INTO video_tags VALUES ({id},1);
+             INSERT INTO watch_history(video_id, started_at) VALUES ({id}, 't');"
+        ))
+        .unwrap();
+        std::fs::write(thumb_path(thumbs.path(), "fp"), b"jpg").unwrap();
+
+        assert!(!forget_path(&conn, thumbs.path(), "E:\\copy.mkv").unwrap(), "a copy remains");
+        assert!(forget_path(&conn, thumbs.path(), "D:\\a.mkv").unwrap(), "last copy deleted");
+        let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(count("SELECT COUNT(*) FROM videos"), 0);
+        assert_eq!(count("SELECT COUNT(*) FROM video_tags"), 0);
+        assert_eq!(count("SELECT COUNT(*) FROM watch_history"), 0);
+        assert_eq!(count("SELECT COUNT(*) FROM tags"), 1, "the tag itself stays");
+        assert!(!thumb_path(thumbs.path(), "fp").exists());
+        assert!(!forget_path(&conn, thumbs.path(), "Z:\\unknown.mkv").unwrap());
+    }
+
+    #[test]
+    fn last_known_path_moves_to_a_remaining_copy() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let thumbs = tempfile::tempdir().unwrap();
+        let id = upsert_video(&conn, "fp", 10, Some(1), "E:\\copy.mkv", "copy.mkv").unwrap();
+        upsert_video(&conn, "fp", 10, Some(1), "D:\\a.mkv", "a.mkv").unwrap();
+        forget_path(&conn, thumbs.path(), "D:\\a.mkv").unwrap();
+        let p: String = conn.query_row("SELECT last_known_path FROM videos WHERE id = ?", [id], |r| r.get(0)).unwrap();
+        assert_eq!(p, "E:\\copy.mkv");
     }
 
     #[test]

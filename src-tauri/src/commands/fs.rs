@@ -374,6 +374,71 @@ pub async fn rename_file(
     Ok(result)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteResult {
+    pub deleted: usize,
+    pub subtitles_deleted: usize,
+    /// Names of files that couldn't be moved to the Recycle Bin (e.g. open in a player).
+    pub failed: Vec<String>,
+}
+
+/// Move files to the Recycle Bin, optionally with each video's paired subtitles,
+/// and drop deleted videos from the library.
+#[tauri::command]
+pub async fn delete_files(state: State<'_, AppState>, paths: Vec<String>, with_subtitles: bool) -> Result<DeleteResult> {
+    let shared = state.shared.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<DeleteResult> {
+        let name_of = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let mut result = DeleteResult { deleted: 0, subtitles_deleted: 0, failed: Vec::new() };
+
+        // (path, is an extra subtitle pulled in by its video)
+        let mut targets: Vec<(std::path::PathBuf, bool)> = Vec::new();
+        let mut siblings_by_dir: HashMap<std::path::PathBuf, Vec<String>> = HashMap::new();
+        for p in &paths {
+            let path = std::path::PathBuf::from(normalize_path(p));
+            if !path.is_file() {
+                result.failed.push(name_of(&path));
+                continue;
+            }
+            let name = name_of(&path);
+            targets.push((path.clone(), false));
+            if with_subtitles && is_video(&name) {
+                let Some(dir) = path.parent() else { continue };
+                let siblings = siblings_by_dir.entry(dir.to_path_buf()).or_insert_with(|| {
+                    std::fs::read_dir(dir)
+                        .map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect())
+                        .unwrap_or_default()
+                });
+                for sub in crate::rename::paired_subtitles(&name, siblings) {
+                    let sub_path = dir.join(sub);
+                    if !targets.iter().any(|(t, _)| t == &sub_path) {
+                        targets.push((sub_path, true));
+                    }
+                }
+            }
+        }
+
+        for (path, extra_sub) in targets {
+            if trash::delete(&path).is_err() {
+                result.failed.push(name_of(&path));
+                continue;
+            }
+            if extra_sub {
+                result.subtitles_deleted += 1;
+            } else {
+                result.deleted += 1;
+            }
+            if is_video(&name_of(&path)) {
+                crate::library::forget_path(&shared.db(), &shared.thumbs_dir, &path.to_string_lossy())?;
+            }
+        }
+        Ok(result)
+    })
+    .await
+    .map_err(|e| Error::msg(e.to_string()))?
+}
+
 /// Open a folder itself in Explorer (as opposed to selecting it in its parent).
 #[tauri::command]
 pub async fn open_in_explorer(path: String) -> Result<()> {

@@ -113,3 +113,9 @@ export interface RenameResult {
   renamedSubtitles: number;
   failed: string[];
 }
+
+export interface DeleteResult {
+  deleted: number;
+  subtitlesDeleted: number;
+  failed: string[];
+}

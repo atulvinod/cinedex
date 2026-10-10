@@ -51,6 +51,7 @@ pub fn run() {
             commands::fs::reveal_in_explorer,
             commands::fs::open_in_explorer,
             commands::fs::rename_file,
+            commands::fs::delete_files,
             commands::library::get_video,
             commands::library::index_paths,
             commands::library::set_watched,

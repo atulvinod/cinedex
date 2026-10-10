@@ -12,6 +12,7 @@ import {
   Play,
   RotateCcw,
   Tags,
+  Trash2,
   X,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -22,6 +23,7 @@ import { formatDuration, formatSize, progressOf, resolutionLabel, thumbSrc } fro
 import { toastError, useUi } from "../store";
 import { useLocation, useNavigate } from "react-router-dom";
 import { browseUrl, parentFolder } from "./Sidebar";
+import { DeleteDialog } from "./DeleteDialog";
 import { RenameDialog } from "./RenameDialog";
 import { TagChip, TagPicker } from "./TagPicker";
 import { Button, ContextMenu, type MenuItem } from "./ui";
@@ -54,7 +56,8 @@ interface Props {
   layout?: "grid" | "list" | "row";
 }
 
-let f2HandledAt = -1;
+// The same video can be in several grids (e.g. on Home); only one should act on a key press.
+let keyHandledAt = -1;
 
 export function VideoGrid({ items, extraMenu, layout }: Props) {
   const { viewMode, selection, anchorKey, setSelection, clearSelection } = useUi();
@@ -62,7 +65,8 @@ export function VideoGrid({ items, extraMenu, layout }: Props) {
   const [menu, setMenu] = useState<{ x: number; y: number; item: CardItem } | null>(null);
   const [picker, setPicker] = useState<{ x: number; y: number; items: CardItem[] } | null>(null);
   const [renaming, setRenaming] = useState<CardItem | null>(null);
-  const canRename = (item: CardItem) => !!item.path && item.video?.online !== false;
+  const [deleting, setDeleting] = useState<string[] | null>(null);
+  const canModify = (item: CardItem) => !!item.path && item.video?.online !== false;
   const markWatched = useMarkWatched();
   const navigate = useNavigate();
   const location = useLocation();
@@ -74,11 +78,18 @@ export function VideoGrid({ items, extraMenu, layout }: Props) {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).tagName === "INPUT") return;
       if (e.key === "Escape") clearSelection();
-      if (e.key === "F2" && selection.size === 1 && f2HandledAt !== e.timeStamp) {
+      if (e.key === "Delete" && selection.size > 0 && keyHandledAt !== e.timeStamp) {
+        // The whole selection, which on Home can span several grids.
+        const targets = [...selection.values()].filter(canModify);
+        if (targets.length) {
+          keyHandledAt = e.timeStamp;
+          setDeleting(targets.map((i) => i.path!));
+        }
+      }
+      if (e.key === "F2" && selection.size === 1 && keyHandledAt !== e.timeStamp) {
         const item = items.find((i) => selection.has(i.key));
-        if (item && canRename(item)) {
-          // The same video can be in several grids (e.g. on Home); only one should respond.
-          f2HandledAt = e.timeStamp;
+        if (item && canModify(item)) {
+          keyHandledAt = e.timeStamp;
           setRenaming(item);
         }
       }
@@ -162,7 +173,7 @@ export function VideoGrid({ items, extraMenu, layout }: Props) {
       {
         label: "Rename…",
         icon: <Pencil className="size-3.5" />,
-        disabled: multi || !canRename(item),
+        disabled: multi || !canModify(item),
         onClick: () => setRenaming(item),
       },
       {
@@ -170,6 +181,14 @@ export function VideoGrid({ items, extraMenu, layout }: Props) {
         icon: <FolderOpen className="size-3.5" />,
         disabled: multi || !item.path || item.video?.online === false,
         onClick: () => item.path && api.revealInExplorer(item.path).catch(toastError),
+      },
+      { separator: true, label: "" },
+      {
+        label: multi ? `Delete ${targets.length} files…` : "Delete…",
+        icon: <Trash2 className="size-3.5" />,
+        danger: true,
+        disabled: !targets.some(canModify),
+        onClick: () => setDeleting(targets.filter(canModify).map((t) => t.path!)),
       },
       ...(extraMenu ? [{ separator: true, label: "" }, ...extraMenu(item)] : []),
     ];
@@ -211,6 +230,7 @@ export function VideoGrid({ items, extraMenu, layout }: Props) {
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
       {picker && <TagPicker {...picker} onClose={() => setPicker(null)} />}
+      {deleting && <DeleteDialog paths={deleting} hasVideos onClose={() => setDeleting(null)} />}
       {renaming?.path && (
         <RenameDialog
           path={renaming.path}
