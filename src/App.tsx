@@ -1,4 +1,4 @@
-import { Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useBackendEvents } from "./api/events";
@@ -54,6 +54,39 @@ function SearchBox() {
   );
 }
 
+/** Back/forward through in-app navigation; also wired to the mouse's side buttons. */
+function HistoryButtons() {
+  const navigate = useNavigate();
+  const loc = useLocation();
+  // React Router stores this entry's position in the history stack as `idx`.
+  const idx: number = window.history.state?.idx ?? 0;
+  const canBack = idx > 0;
+  const canForward = idx < window.history.length - 1;
+
+  useEffect(() => {
+    const onMouseUp = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return;
+      // Stop the webview's own back/forward so we don't move two steps.
+      e.preventDefault();
+      navigate(e.button === 3 ? -1 : 1);
+    };
+    window.addEventListener("mouseup", onMouseUp);
+    return () => window.removeEventListener("mouseup", onMouseUp);
+  }, [navigate]);
+
+  const btn = "rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:pointer-events-none disabled:opacity-30";
+  return (
+    <div className="flex shrink-0 items-center gap-0.5" key={loc.key}>
+      <button className={btn} disabled={!canBack} onClick={() => navigate(-1)} title="Back">
+        <ArrowLeft className="size-4" />
+      </button>
+      <button className={btn} disabled={!canForward} onClick={() => navigate(1)} title="Forward">
+        <ArrowRight className="size-4" />
+      </button>
+    </div>
+  );
+}
+
 export function App() {
   useBackendEvents();
   const loc = useLocation();
@@ -65,7 +98,8 @@ export function App() {
     <div className="flex h-full">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center border-b border-zinc-800/80 px-6">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-800/80 px-6">
+          <HistoryButtons />
           <SearchBox />
         </header>
         <main className="flex-1 overflow-y-auto px-6 pb-24 pt-5" onClick={clearSelection}>
