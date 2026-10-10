@@ -1,0 +1,241 @@
+use crate::error::Result;
+use crate::fingerprint::fingerprint;
+use crate::state::Shared;
+use chrono::Utc;
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension, ToSql};
+use serde::Serialize;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tag {
+    pub id: i64,
+    pub name: String,
+    pub color: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryVideo {
+    pub id: i64,
+    pub fingerprint: String,
+    pub filename: String,
+    pub path: Option<String>,
+    pub online: bool,
+    pub size: i64,
+    pub mtime: Option<i64>,
+    pub duration_s: Option<f64>,
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub codec: Option<String>,
+    pub is_watched: bool,
+    pub last_position_s: Option<f64>,
+    pub last_watched_at: Option<String>,
+    pub tags: Vec<Tag>,
+    pub thumb: Option<String>,
+}
+
+pub fn now() -> String {
+    Utc::now().to_rfc3339()
+}
+
+pub fn file_mtime(meta: &std::fs::Metadata) -> Option<i64> {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+}
+
+pub fn thumb_path(thumbs_dir: &Path, fingerprint: &str) -> PathBuf {
+    thumbs_dir.join(format!("{fingerprint}.jpg"))
+}
+
+/// Normalise frontend-supplied paths so they compare equal to `read_dir` output.
+pub fn normalize_path(p: &str) -> String {
+    let mut s = p.replace('/', "\\");
+    if s.len() == 2 && s.ends_with(':') {
+        s.push('\\');
+    }
+    if s.get(1..2) == Some(":") {
+        s = s[0..1].to_ascii_uppercase() + &s[1..];
+    }
+    s
+}
+
+/// Returns the video id if `path` is already known with the same size and mtime,
+/// letting us skip re-hashing on every folder visit.
+pub fn cached_id(conn: &Connection, path: &str, size: i64, mtime: Option<i64>) -> Result<Option<i64>> {
+    Ok(conn
+        .query_row(
+            "SELECT video_id FROM video_files WHERE path = ?1 AND size = ?2 AND mtime IS ?3",
+            params![path, size, mtime],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
+/// Insert or update a video by fingerprint and record where it currently lives.
+/// Identical copies at different paths map to the same video.
+pub fn upsert_video(
+    conn: &Connection,
+    fp: &str,
+    size: i64,
+    mtime: Option<i64>,
+    path: &str,
+    filename: &str,
+) -> Result<i64> {
+    let ts = now();
+    // Any other record that claimed this path is stale (the file was replaced).
+    conn.execute(
+        "UPDATE videos SET last_known_path = NULL WHERE last_known_path = ?1 AND fingerprint != ?2",
+        params![path, fp],
+    )?;
+    let id = conn.query_row(
+        "INSERT INTO videos(fingerprint, size, mtime, last_known_path, filename, first_seen, last_seen)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
+         ON CONFLICT(fingerprint) DO UPDATE SET
+             mtime = excluded.mtime,
+             last_known_path = excluded.last_known_path,
+             filename = excluded.filename,
+             last_seen = excluded.last_seen
+         RETURNING id",
+        params![fp, size, mtime, path, filename, ts],
+        |r| r.get(0),
+    )?;
+    conn.execute(
+        "INSERT INTO video_files(path, video_id, size, mtime) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(path) DO UPDATE SET video_id = excluded.video_id, size = excluded.size, mtime = excluded.mtime",
+        params![path, id, size, mtime],
+    )?;
+    Ok(id)
+}
+
+/// Make sure the file at `path` has a library record, hashing it if needed.
+pub fn ensure_indexed(shared: &Shared, path: &Path) -> Result<i64> {
+    let meta = std::fs::metadata(path)?;
+    let size = meta.len() as i64;
+    let mtime = file_mtime(&meta);
+    let path_str = path.to_string_lossy().to_string();
+    if let Some(id) = cached_id(&shared.db(), &path_str, size, mtime)? {
+        return Ok(id);
+    }
+    let (fp, _) = fingerprint(path)?;
+    let filename = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    upsert_video(&shared.db(), &fp, size, mtime, &path_str, &filename)
+}
+
+const VIDEO_SELECT: &str = "
+    SELECT v.id, v.fingerprint, v.filename, v.last_known_path, v.size, v.mtime, v.duration_s,
+           v.width, v.height, v.codec, v.is_watched,
+           (SELECT h.position_s FROM watch_history h WHERE h.video_id = v.id
+              ORDER BY h.started_at DESC, h.id DESC LIMIT 1),
+           (SELECT MAX(COALESCE(h.ended_at, h.started_at)) FROM watch_history h WHERE h.video_id = v.id)
+    FROM videos v";
+
+/// Load videos matching `where_sql` (which may reference `v.`) along with their tags.
+pub fn load_videos(
+    conn: &Connection,
+    thumbs_dir: &Path,
+    where_sql: &str,
+    params: &[&dyn ToSql],
+    order_sql: &str,
+) -> Result<Vec<LibraryVideo>> {
+    let sql = format!("{VIDEO_SELECT} WHERE {where_sql} {order_sql}");
+    let mut stmt = conn.prepare(&sql)?;
+    let mut videos: Vec<LibraryVideo> = stmt
+        .query_map(params_from_iter(params.iter()), |r| {
+            let path: Option<String> = r.get(3)?;
+            let fp: String = r.get(1)?;
+            Ok(LibraryVideo {
+                id: r.get(0)?,
+                online: path.as_deref().is_some_and(|p| Path::new(p).exists()),
+                thumb: Some(thumb_path(thumbs_dir, &fp))
+                    .filter(|p| p.exists())
+                    .map(|p| p.to_string_lossy().to_string()),
+                fingerprint: fp,
+                filename: r.get(2)?,
+                path,
+                size: r.get(4)?,
+                mtime: r.get(5)?,
+                duration_s: r.get(6)?,
+                width: r.get(7)?,
+                height: r.get(8)?,
+                codec: r.get(9)?,
+                is_watched: r.get::<_, i64>(10)? != 0,
+                last_position_s: r.get(11)?,
+                last_watched_at: r.get(12)?,
+                tags: Vec::new(),
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+
+    if !videos.is_empty() {
+        // Ids are integers we just read, so inlining them is safe.
+        let ids: Vec<String> = videos.iter().map(|v| v.id.to_string()).collect();
+        let sql = format!(
+            "SELECT vt.video_id, t.id, t.name, t.color FROM video_tags vt
+             JOIN tags t ON t.id = vt.tag_id
+             WHERE vt.video_id IN ({}) ORDER BY t.name COLLATE NOCASE",
+            ids.join(",")
+        );
+        let mut by_video: HashMap<i64, Vec<Tag>> = HashMap::new();
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map([], |r| {
+            Ok((r.get::<_, i64>(0)?, Tag { id: r.get(1)?, name: r.get(2)?, color: r.get(3)? }))
+        })?;
+        for row in rows {
+            let (vid, tag) = row?;
+            by_video.entry(vid).or_default().push(tag);
+        }
+        for v in &mut videos {
+            v.tags = by_video.remove(&v.id).unwrap_or_default();
+        }
+    }
+    Ok(videos)
+}
+
+pub fn load_video(conn: &Connection, thumbs_dir: &Path, id: i64) -> Result<Option<LibraryVideo>> {
+    Ok(load_videos(conn, thumbs_dir, "v.id = ?", &[&id], "")?.into_iter().next())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upsert_follows_renames_and_clears_stale_paths() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let a = upsert_video(&conn, "fp1", 10, Some(1), "D:\\a.mkv", "a.mkv").unwrap();
+        let b = upsert_video(&conn, "fp1", 10, Some(1), "D:\\moved\\b.mkv", "b.mkv").unwrap();
+        assert_eq!(a, b);
+        // A different file now sits at fp1's path.
+        let c = upsert_video(&conn, "fp2", 10, Some(1), "D:\\moved\\b.mkv", "b.mkv").unwrap();
+        assert_ne!(c, a);
+        let p: Option<String> = conn
+            .query_row("SELECT last_known_path FROM videos WHERE id = ?", [a], |r| r.get(0))
+            .unwrap();
+        assert_eq!(p, None);
+    }
+
+    #[test]
+    fn duplicate_copies_share_a_record_and_both_stay_cached() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let a = upsert_video(&conn, "fp", 10, Some(1), "D:\\a.mkv", "a.mkv").unwrap();
+        let b = upsert_video(&conn, "fp", 10, Some(1), "E:\\copy.mkv", "copy.mkv").unwrap();
+        assert_eq!(a, b);
+        assert_eq!(cached_id(&conn, "D:\\a.mkv", 10, Some(1)).unwrap(), Some(a));
+        assert_eq!(cached_id(&conn, "E:\\copy.mkv", 10, Some(1)).unwrap(), Some(a));
+        assert_eq!(cached_id(&conn, "E:\\copy.mkv", 11, Some(1)).unwrap(), None);
+    }
+
+    #[test]
+    fn normalizes_paths() {
+        assert_eq!(normalize_path("d:"), "D:\\");
+        assert_eq!(normalize_path("d:/Movies/x"), "D:\\Movies\\x");
+    }
+}

@@ -1,0 +1,62 @@
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  DirListing,
+  Drive,
+  Favorite,
+  FolderEntry,
+  HomeData,
+  LibraryVideo,
+  Tag,
+  TagWithCount,
+  ToolStatus,
+} from "./types";
+
+export const api = {
+  listDrives: () => invoke<Drive[]>("list_drives"),
+  listDir: (path: string) => invoke<DirListing>("list_dir", { path }),
+  listSubfolders: (path: string) => invoke<FolderEntry[]>("list_subfolders", { path }),
+  revealInExplorer: (path: string) => invoke<void>("reveal_in_explorer", { path }),
+
+  getVideo: (id: number) => invoke<LibraryVideo | null>("get_video", { id }),
+  indexPaths: (paths: string[]) => invoke<number[]>("index_paths", { paths }),
+  setWatched: (videoIds: number[], watched: boolean) => invoke<void>("set_watched", { videoIds, watched }),
+
+  listTags: () => invoke<TagWithCount[]>("list_tags"),
+  createTag: (name: string, color?: string) => invoke<Tag>("create_tag", { name, color }),
+  updateTag: (id: number, changes: { name?: string; color?: string }) =>
+    invoke<void>("update_tag", { id, ...changes }),
+  deleteTag: (id: number) => invoke<void>("delete_tag", { id }),
+  mergeTags: (source: number, target: number) => invoke<void>("merge_tags", { source, target }),
+  addTags: (videoIds: number[], tagIds: number[]) => invoke<void>("add_tags", { videoIds, tagIds }),
+  removeTags: (videoIds: number[], tagIds: number[]) => invoke<void>("remove_tags", { videoIds, tagIds }),
+  tagFolder: (folder: string, tagIds: number[], recursive: boolean) =>
+    invoke<number>("tag_folder", { folder, tagIds, recursive }),
+  videosByTag: (tagId: number) => invoke<LibraryVideo[]>("videos_by_tag", { tagId }),
+
+  search: (query: string) => invoke<LibraryVideo[]>("search", { query }),
+
+  getHome: () => invoke<HomeData>("get_home"),
+  removeFromHistory: (videoId: number) => invoke<void>("remove_from_history", { videoId }),
+  clearHistory: () => invoke<void>("clear_history"),
+
+  play: (args: { path?: string; videoId?: number; subtitle?: string; fromStart?: boolean }) =>
+    invoke<void>("play", args),
+
+  getSettings: () => invoke<Record<string, string>>("get_settings"),
+  setSettings: (values: Record<string, string>) => invoke<void>("set_settings", { values }),
+  toolStatus: () => invoke<ToolStatus[]>("tool_status"),
+  thumbnailCacheSize: () => invoke<number>("thumbnail_cache_size"),
+  clearThumbnailCache: () => invoke<void>("clear_thumbnail_cache"),
+
+  listFavorites: () => invoke<Favorite[]>("list_favorites"),
+  addFavorite: (path: string) => invoke<void>("add_favorite", { path }),
+  removeFavorite: (path: string) => invoke<void>("remove_favorite", { path }),
+};
+
+/** Resolve video ids for cards, fingerprinting any files not yet in the library. */
+export async function resolveVideoIds(items: { videoId: number | null; path: string | null }[]) {
+  const known = items.filter((i) => i.videoId != null).map((i) => i.videoId!);
+  const missing = items.filter((i) => i.videoId == null && i.path).map((i) => i.path!);
+  const fresh = missing.length ? await api.indexPaths(missing) : [];
+  return [...known, ...fresh];
+}

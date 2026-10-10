@@ -1,0 +1,255 @@
+use crate::error::{Error, Result};
+use crate::library::{ensure_indexed, load_video, load_videos, normalize_path, LibraryVideo, Tag};
+use crate::query;
+use crate::srt::is_video;
+use crate::state::AppState;
+use rusqlite::{params, ToSql};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use tauri::State;
+
+const TAG_COLORS: &[&str] = &[
+    "#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6", "#3b82f6", "#8b5cf6", "#ec4899",
+];
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagWithCount {
+    pub id: i64,
+    pub name: String,
+    pub color: String,
+    pub count: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeData {
+    pub continue_watching: Vec<LibraryVideo>,
+    pub recent: Vec<LibraryVideo>,
+}
+
+// ---------- videos ----------
+
+#[tauri::command]
+pub async fn get_video(state: State<'_, AppState>, id: i64) -> Result<Option<LibraryVideo>> {
+    load_video(&state.shared.db(), &state.shared.thumbs_dir, id)
+}
+
+/// Fingerprint the given files (if needed) and return their library ids.
+#[tauri::command]
+pub async fn index_paths(state: State<'_, AppState>, paths: Vec<String>) -> Result<Vec<i64>> {
+    let shared = state.shared.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        paths
+            .iter()
+            .map(|p| ensure_indexed(&shared, Path::new(&normalize_path(p))))
+            .collect::<Result<Vec<_>>>()
+    })
+    .await
+    .map_err(|e| Error::msg(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn set_watched(state: State<'_, AppState>, video_ids: Vec<i64>, watched: bool) -> Result<()> {
+    let mut db = state.shared.db();
+    let tx = db.transaction()?;
+    for id in video_ids {
+        tx.execute("UPDATE videos SET is_watched = ?1 WHERE id = ?2", params![watched, id])?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+// ---------- tags ----------
+
+#[tauri::command]
+pub async fn list_tags(state: State<'_, AppState>) -> Result<Vec<TagWithCount>> {
+    let db = state.shared.db();
+    let mut stmt = db.prepare(
+        "SELECT t.id, t.name, t.color, COUNT(vt.video_id) FROM tags t
+         LEFT JOIN video_tags vt ON vt.tag_id = t.id
+         GROUP BY t.id ORDER BY t.name COLLATE NOCASE",
+    )?;
+    let tags = stmt
+        .query_map([], |r| {
+            Ok(TagWithCount { id: r.get(0)?, name: r.get(1)?, color: r.get(2)?, count: r.get(3)? })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(tags)
+}
+
+#[tauri::command]
+pub async fn create_tag(state: State<'_, AppState>, name: String, color: Option<String>) -> Result<Tag> {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err(Error::msg("Tag name can't be empty"));
+    }
+    let db = state.shared.db();
+    if let Ok(tag) = db.query_row("SELECT id, name, color FROM tags WHERE name = ?", [&name], |r| {
+        Ok(Tag { id: r.get(0)?, name: r.get(1)?, color: r.get(2)? })
+    }) {
+        return Ok(tag);
+    }
+    let count: i64 = db.query_row("SELECT COUNT(*) FROM tags", [], |r| r.get(0))?;
+    let color = color.unwrap_or_else(|| TAG_COLORS[count as usize % TAG_COLORS.len()].to_string());
+    db.execute("INSERT INTO tags(name, color) VALUES (?1, ?2)", params![name, color])?;
+    Ok(Tag { id: db.last_insert_rowid(), name, color })
+}
+
+#[tauri::command]
+pub async fn update_tag(state: State<'_, AppState>, id: i64, name: Option<String>, color: Option<String>) -> Result<()> {
+    let db = state.shared.db();
+    if let Some(name) = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()) {
+        db.execute("UPDATE tags SET name = ?1 WHERE id = ?2", params![name, id])
+            .map_err(|_| Error::msg(format!("A tag named \"{name}\" already exists")))?;
+    }
+    if let Some(color) = color {
+        db.execute("UPDATE tags SET color = ?1 WHERE id = ?2", params![color, id])?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn delete_tag(state: State<'_, AppState>, id: i64) -> Result<()> {
+    state.shared.db().execute("DELETE FROM tags WHERE id = ?", [id])?;
+    Ok(())
+}
+
+/// Move every video from `source` onto `target`, then delete `source`.
+#[tauri::command]
+pub async fn merge_tags(state: State<'_, AppState>, source: i64, target: i64) -> Result<()> {
+    if source == target {
+        return Ok(());
+    }
+    let mut db = state.shared.db();
+    let tx = db.transaction()?;
+    tx.execute(
+        "INSERT OR IGNORE INTO video_tags(video_id, tag_id) SELECT video_id, ?2 FROM video_tags WHERE tag_id = ?1",
+        params![source, target],
+    )?;
+    tx.execute("DELETE FROM tags WHERE id = ?", [source])?;
+    tx.commit()?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn add_tags(state: State<'_, AppState>, video_ids: Vec<i64>, tag_ids: Vec<i64>) -> Result<()> {
+    let mut db = state.shared.db();
+    let tx = db.transaction()?;
+    for v in &video_ids {
+        for t in &tag_ids {
+            tx.execute("INSERT OR IGNORE INTO video_tags(video_id, tag_id) VALUES (?1, ?2)", params![v, t])?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn remove_tags(state: State<'_, AppState>, video_ids: Vec<i64>, tag_ids: Vec<i64>) -> Result<()> {
+    let mut db = state.shared.db();
+    let tx = db.transaction()?;
+    for v in &video_ids {
+        for t in &tag_ids {
+            tx.execute("DELETE FROM video_tags WHERE video_id = ?1 AND tag_id = ?2", params![v, t])?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Tag every video directly inside `folder` (or the whole subtree when `recursive`).
+#[tauri::command]
+pub async fn tag_folder(
+    state: State<'_, AppState>,
+    folder: String,
+    tag_ids: Vec<i64>,
+    recursive: bool,
+) -> Result<usize> {
+    let shared = state.shared.clone();
+    let root = PathBuf::from(normalize_path(&folder));
+    let ids = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<i64>> {
+        let mut files = Vec::new();
+        collect_videos(&root, recursive, &mut files);
+        Ok(files.iter().filter_map(|f| ensure_indexed(&shared, f).ok()).collect())
+    })
+    .await
+    .map_err(|e| Error::msg(e.to_string()))??;
+    let n = ids.len();
+    add_tags(state, ids, tag_ids).await?;
+    Ok(n)
+}
+
+fn collect_videos(dir: &Path, recursive: bool, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let Ok(t) = e.file_type() else { continue };
+        if t.is_dir() && recursive {
+            collect_videos(&e.path(), true, out);
+        } else if t.is_file() && is_video(&e.file_name().to_string_lossy()) {
+            out.push(e.path());
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn videos_by_tag(state: State<'_, AppState>, tag_id: i64) -> Result<Vec<LibraryVideo>> {
+    load_videos(
+        &state.shared.db(),
+        &state.shared.thumbs_dir,
+        "EXISTS (SELECT 1 FROM video_tags vt WHERE vt.video_id = v.id AND vt.tag_id = ?)",
+        &[&tag_id],
+        "ORDER BY v.filename COLLATE NOCASE",
+    )
+}
+
+// ---------- search ----------
+
+#[tauri::command]
+pub async fn search(state: State<'_, AppState>, query: String) -> Result<Vec<LibraryVideo>> {
+    let c = query::compile(&query);
+    let params: Vec<&dyn ToSql> = c.params.iter().map(|p| p as &dyn ToSql).collect();
+    load_videos(
+        &state.shared.db(),
+        &state.shared.thumbs_dir,
+        &c.where_sql,
+        &params,
+        "ORDER BY v.filename COLLATE NOCASE LIMIT 1000",
+    )
+}
+
+// ---------- history ----------
+
+#[tauri::command]
+pub async fn get_home(state: State<'_, AppState>) -> Result<HomeData> {
+    let db = state.shared.db();
+    let thumbs = &state.shared.thumbs_dir;
+    let watched_sql = "EXISTS (SELECT 1 FROM watch_history h WHERE h.video_id = v.id)";
+    let order = "ORDER BY (SELECT MAX(COALESCE(h.ended_at, h.started_at)) FROM watch_history h \
+                 WHERE h.video_id = v.id) DESC LIMIT 200";
+    let recent = load_videos(&db, thumbs, watched_sql, &[], order)?;
+    let threshold = crate::state::watched_threshold(&db);
+    let continue_watching = recent
+        .iter()
+        .filter(|v| {
+            !v.is_watched
+                && v.last_position_s.is_some_and(|p| p > 10.0)
+                && v.duration_s.map_or(true, |d| v.last_position_s.unwrap_or(0.0) / d < threshold)
+        })
+        .take(20)
+        .cloned()
+        .collect();
+    Ok(HomeData { continue_watching, recent })
+}
+
+#[tauri::command]
+pub async fn remove_from_history(state: State<'_, AppState>, video_id: i64) -> Result<()> {
+    state.shared.db().execute("DELETE FROM watch_history WHERE video_id = ?", [video_id])?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn clear_history(state: State<'_, AppState>) -> Result<()> {
+    state.shared.db().execute("DELETE FROM watch_history", [])?;
+    Ok(())
+}

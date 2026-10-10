@@ -1,0 +1,377 @@
+import { useQueryClient } from "@tanstack/react-query";
+import clsx from "clsx";
+import {
+  CheckCircle2,
+  Circle,
+  CircleCheck,
+  Captions,
+  Film,
+  FolderOpen,
+  Play,
+  RotateCcw,
+  Tags,
+  X,
+} from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { api, resolveVideoIds } from "../api";
+import type { CardItem } from "../api/types";
+import { formatDuration, formatSize, progressOf, resolutionLabel, thumbSrc } from "../lib/format";
+import { toastError, useUi } from "../store";
+import { TagChip, TagPicker } from "./TagPicker";
+import { Button, ContextMenu, type MenuItem } from "./ui";
+
+export async function playItem(item: CardItem, opts: { subtitle?: string; fromStart?: boolean } = {}) {
+  try {
+    // Send the exact path when we have one (it may be a duplicate copy), plus the id if known.
+    await api.play({ path: item.path ?? undefined, videoId: item.videoId ?? undefined, ...opts });
+  } catch (e) {
+    toastError(e);
+  }
+}
+
+function useMarkWatched() {
+  const qc = useQueryClient();
+  return async (items: CardItem[], watched: boolean) => {
+    try {
+      await api.setWatched(await resolveVideoIds(items), watched);
+      qc.invalidateQueries();
+    } catch (e) {
+      toastError(e);
+    }
+  };
+}
+
+interface Props {
+  items: CardItem[];
+  /** Extra context-menu entries for a specific view (e.g. "Remove from history"). */
+  extraMenu?: (item: CardItem) => MenuItem[];
+  layout?: "grid" | "list" | "row";
+}
+
+export function VideoGrid({ items, extraMenu, layout }: Props) {
+  const { viewMode, selection, anchorKey, setSelection, clearSelection } = useUi();
+  const mode = layout ?? viewMode;
+  const [menu, setMenu] = useState<{ x: number; y: number; item: CardItem } | null>(null);
+  const [picker, setPicker] = useState<{ x: number; y: number; items: CardItem[] } | null>(null);
+  const markWatched = useMarkWatched();
+
+  // Ctrl+A / Escape for the grid that's on screen.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).tagName === "INPUT") return;
+      if (e.key === "Escape") clearSelection();
+      if (e.key === "a" && e.ctrlKey && mode !== "row") {
+        e.preventDefault();
+        setSelection(items);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [items, mode, setSelection, clearSelection]);
+
+  const onClick = (e: React.MouseEvent, item: CardItem, index: number) => {
+    e.stopPropagation();
+    if (e.shiftKey && anchorKey) {
+      const a = items.findIndex((i) => i.key === anchorKey);
+      if (a >= 0) {
+        const [from, to] = a < index ? [a, index] : [index, a];
+        const range = items.slice(from, to + 1);
+        setSelection(e.ctrlKey ? [...selection.values(), ...range] : range, anchorKey);
+        return;
+      }
+    }
+    if (e.ctrlKey) {
+      const next = new Map(selection);
+      if (next.has(item.key)) next.delete(item.key);
+      else next.set(item.key, item);
+      setSelection([...next.values()], item.key);
+      return;
+    }
+    setSelection([item], item.key);
+  };
+
+  const onContextMenu = (e: React.MouseEvent, item: CardItem) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!selection.has(item.key)) setSelection([item], item.key);
+    setMenu({ x: e.clientX, y: e.clientY, item });
+  };
+
+  const menuItems = (item: CardItem): MenuItem[] => {
+    const targets = selection.has(item.key) && selection.size > 1 ? [...selection.values()] : [item];
+    const multi = targets.length > 1;
+    const watched = item.video?.isWatched;
+    return [
+      { label: "Play", icon: <Play className="size-3.5" />, onClick: () => playItem(item), disabled: multi },
+      ...(item.video?.lastPositionS
+        ? [{ label: "Play from start", icon: <RotateCcw className="size-3.5" />, onClick: () => playItem(item, { fromStart: true }), disabled: multi }]
+        : []),
+      ...(item.subtitles.length > 1 && !multi
+        ? [
+            {
+              label: "Play with subtitle",
+              icon: <Captions className="size-3.5" />,
+              submenu: item.subtitles.map((s) => ({
+                label: s.lang ? `${s.lang.toUpperCase()} — ${s.name}` : s.name,
+                onClick: () => playItem(item, { subtitle: s.path }),
+              })),
+            },
+          ]
+        : []),
+      { separator: true, label: "" },
+      {
+        label: multi ? `Edit tags (${targets.length})…` : "Edit tags…",
+        icon: <Tags className="size-3.5" />,
+        onClick: () => setPicker({ x: menu?.x ?? 0, y: menu?.y ?? 0, items: targets }),
+      },
+      {
+        label: watched && !multi ? "Mark as unwatched" : "Mark as watched",
+        icon: watched && !multi ? <Circle className="size-3.5" /> : <CircleCheck className="size-3.5" />,
+        onClick: () => markWatched(targets, !(watched && !multi)),
+      },
+      ...(multi ? [{ label: "Mark as unwatched", icon: <Circle className="size-3.5" />, onClick: () => markWatched(targets, false) }] : []),
+      {
+        label: "Show in Explorer",
+        icon: <FolderOpen className="size-3.5" />,
+        disabled: multi || !item.path || item.video?.online === false,
+        onClick: () => item.path && api.revealInExplorer(item.path).catch(toastError),
+      },
+      ...(extraMenu ? [{ separator: true, label: "" }, ...extraMenu(item)] : []),
+    ];
+  };
+
+  const cards = items.map((item, i) => {
+    const props = {
+      item,
+      selected: selection.has(item.key),
+      onClick: (e: React.MouseEvent) => onClick(e, item, i),
+      onDoubleClick: () => playItem(item),
+      onContextMenu: (e: React.MouseEvent) => onContextMenu(e, item),
+      onTagsClick: (e: React.MouseEvent) => {
+        e.stopPropagation();
+        setPicker({ x: e.clientX, y: e.clientY, items: selection.has(item.key) ? [...selection.values()] : [item] });
+      },
+    };
+    return mode === "list" ? <VideoRow key={item.key} {...props} /> : <VideoCard key={item.key} {...props} />;
+  });
+
+  return (
+    <>
+      {mode === "list" ? (
+        <div className="overflow-hidden rounded-lg border border-zinc-800/80">
+          <div className="grid grid-cols-[1fr_5rem_4.5rem_5rem_minmax(6rem,14rem)_2rem] gap-3 border-b border-zinc-800 bg-zinc-900/60 px-3 py-2 text-xs font-medium text-zinc-500">
+            <span>Name</span>
+            <span className="text-right">Duration</span>
+            <span>Quality</span>
+            <span className="text-right">Size</span>
+            <span>Tags</span>
+            <span />
+          </div>
+          {cards}
+        </div>
+      ) : mode === "row" ? (
+        <div className="-mx-1 flex gap-4 overflow-x-auto px-1 pb-3 [&>*]:w-64 [&>*]:shrink-0">{cards}</div>
+      ) : (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-4 gap-y-5">{cards}</div>
+      )}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
+      {picker && <TagPicker {...picker} onClose={() => setPicker(null)} />}
+    </>
+  );
+}
+
+interface CardProps {
+  item: CardItem;
+  selected: boolean;
+  onClick: (e: React.MouseEvent) => void;
+  onDoubleClick: () => void;
+  onContextMenu: (e: React.MouseEvent) => void;
+  onTagsClick: (e: React.MouseEvent) => void;
+}
+
+function Thumb({ item, className, children }: { item: CardItem; className?: string; children?: ReactNode }) {
+  const src = thumbSrc(item.video);
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className={clsx("relative overflow-hidden bg-gradient-to-br from-zinc-800 to-zinc-900", className)}>
+      {src && !failed ? (
+        <img src={src} onError={() => setFailed(true)} className="size-full object-cover" draggable={false} loading="lazy" />
+      ) : (
+        <div className="flex size-full items-center justify-center text-zinc-600">
+          <Film className="size-8" strokeWidth={1.5} />
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+function SubtitleBadges({ item }: { item: CardItem }) {
+  if (!item.subtitles.length) return null;
+  const langs = item.subtitles.map((s) => s.lang?.split(".")[0]?.toUpperCase()).filter(Boolean);
+  return (
+    <span
+      title={item.subtitles.map((s) => s.name).join("\n")}
+      className="inline-flex items-center gap-1 rounded bg-zinc-800 px-1.5 py-px text-[10px] font-medium text-zinc-300"
+    >
+      <Captions className="size-3" />
+      {langs.length ? [...new Set(langs)].slice(0, 3).join(" · ") : "SRT"}
+    </span>
+  );
+}
+
+function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTagsClick }: CardProps) {
+  const v = item.video;
+  const progress = progressOf(v);
+  const res = resolutionLabel(v?.width ?? null, v?.height ?? null);
+  const offline = v?.online === false;
+  return (
+    <div onClick={onClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} className="group cursor-default">
+      <Thumb
+        item={item}
+        className={clsx(
+          "aspect-video rounded-lg ring-2 transition",
+          selected ? "ring-violet-500" : "ring-transparent group-hover:ring-zinc-700",
+          offline && "opacity-40 grayscale",
+        )}
+      >
+        {res && (
+          <span className="absolute left-1.5 top-1.5 rounded bg-black/70 px-1.5 py-px text-[10px] font-semibold text-zinc-200">
+            {res}
+          </span>
+        )}
+        {v?.isWatched && (
+          <span className="absolute right-1.5 top-1.5 rounded-full bg-black/60 text-emerald-400" title="Watched">
+            <CheckCircle2 className="size-5" />
+          </span>
+        )}
+        {v?.durationS != null && (
+          <span className="absolute bottom-2 right-1.5 rounded bg-black/75 px-1.5 py-px text-[11px] font-medium tabular-nums text-zinc-100">
+            {formatDuration(v.durationS)}
+          </span>
+        )}
+        {offline && (
+          <span className="absolute inset-0 flex items-center justify-center text-xs font-semibold uppercase tracking-wider text-zinc-300">
+            Offline
+          </span>
+        )}
+        {!offline && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              playItem(item);
+            }}
+            className="absolute inset-0 m-auto flex size-12 items-center justify-center rounded-full bg-violet-600/90 text-white opacity-0 shadow-lg transition group-hover:opacity-100 hover:scale-105"
+            title={progress && progress < 0.9 ? "Resume" : "Play"}
+          >
+            <Play className="ml-0.5 size-5 fill-current" />
+          </button>
+        )}
+        {progress != null && progress > 0.01 && (
+          <div className="absolute inset-x-0 bottom-0 h-1 bg-black/60">
+            <div className="h-full bg-violet-500" style={{ width: `${progress * 100}%` }} />
+          </div>
+        )}
+      </Thumb>
+      <div className="mt-2 px-0.5">
+        <div className={clsx("line-clamp-2 text-sm leading-snug", selected ? "text-violet-200" : "text-zinc-200")} title={item.name}>
+          {item.name}
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+          <SubtitleBadges item={item} />
+          {v?.tags.slice(0, 3).map((t) => <TagChip key={t.id} tag={t} small />)}
+          {(v?.tags.length ?? 0) > 3 && <span className="text-[10px] text-zinc-500">+{v!.tags.length - 3}</span>}
+          <button
+            onClick={onTagsClick}
+            className="rounded px-1 text-[10px] text-zinc-500 opacity-0 transition hover:bg-zinc-800 hover:text-zinc-200 group-hover:opacity-100"
+            title="Edit tags"
+          >
+            <Tags className="inline size-3" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTagsClick }: CardProps) {
+  const v = item.video;
+  const progress = progressOf(v);
+  return (
+    <div
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
+      onContextMenu={onContextMenu}
+      className={clsx(
+        "group grid cursor-default grid-cols-[1fr_5rem_4.5rem_5rem_minmax(6rem,14rem)_2rem] items-center gap-3 border-b border-zinc-800/60 px-3 py-1.5 text-sm last:border-0",
+        selected ? "bg-violet-600/20" : "hover:bg-zinc-900",
+        v?.online === false && "opacity-50",
+      )}
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <Thumb item={item} className="aspect-video w-20 shrink-0 rounded">
+          {progress != null && progress > 0.01 && (
+            <div className="absolute inset-x-0 bottom-0 h-0.5 bg-black/60">
+              <div className="h-full bg-violet-500" style={{ width: `${progress * 100}%` }} />
+            </div>
+          )}
+        </Thumb>
+        <div className="min-w-0">
+          <div className="truncate text-zinc-200" title={item.name}>
+            {item.name}
+          </div>
+          <div className="mt-0.5 flex items-center gap-1">
+            <SubtitleBadges item={item} />
+          </div>
+        </div>
+      </div>
+      <span className="text-right tabular-nums text-zinc-400">{formatDuration(v?.durationS)}</span>
+      <span className="text-zinc-400">{resolutionLabel(v?.width ?? null, v?.height ?? null)}</span>
+      <span className="text-right tabular-nums text-zinc-500">{formatSize(item.size)}</span>
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
+        {v?.tags.map((t) => <TagChip key={t.id} tag={t} small />)}
+        <button onClick={onTagsClick} className="text-zinc-600 opacity-0 hover:text-zinc-200 group-hover:opacity-100" title="Edit tags">
+          <Tags className="size-3.5" />
+        </button>
+      </div>
+      <span className="flex justify-center text-emerald-400">{v?.isWatched && <CheckCircle2 className="size-4" />}</span>
+    </div>
+  );
+}
+
+/** Floating actions for the current multi-selection. */
+export function BulkBar() {
+  const { selection, clearSelection } = useUi();
+  const [picker, setPicker] = useState<{ x: number; y: number } | null>(null);
+  const markWatched = useMarkWatched();
+  if (selection.size === 0) return null;
+  const items = [...selection.values()];
+  return (
+    <>
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900/95 p-1.5 pl-4 shadow-2xl shadow-black/60 backdrop-blur"
+      >
+        <span className="mr-2 text-sm font-medium text-zinc-200">{items.length} selected</span>
+        <Button variant="ghost" onClick={(e) => setPicker({ x: e.clientX - 120, y: e.clientY - 340 })}>
+          <Tags className="size-4" /> Tags
+        </Button>
+        <Button variant="ghost" onClick={() => markWatched(items, true)}>
+          <CircleCheck className="size-4" /> Watched
+        </Button>
+        <Button variant="ghost" onClick={() => markWatched(items, false)}>
+          <Circle className="size-4" /> Unwatched
+        </Button>
+        {items.length === 1 && (
+          <Button variant="primary" onClick={() => playItem(items[0])}>
+            <Play className="size-4 fill-current" /> Play
+          </Button>
+        )}
+        <button onClick={clearSelection} className="ml-1 rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100" title="Clear selection (Esc)">
+          <X className="size-4" />
+        </button>
+      </div>
+      {picker && <TagPicker items={items} x={picker.x} y={picker.y} onClose={() => setPicker(null)} />}
+    </>
+  );
+}

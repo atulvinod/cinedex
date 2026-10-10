@@ -1,0 +1,295 @@
+use crate::error::{Error, Result};
+use crate::indexer::IndexJob;
+use crate::library::{file_mtime, load_videos, normalize_path, LibraryVideo};
+use crate::srt::{is_subtitle, is_video, pair};
+use crate::state::AppState;
+use rusqlite::ToSql;
+use serde::Serialize;
+use std::cmp::Ordering;
+use std::collections::HashMap;
+use std::path::Path;
+use tauri::State;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Drive {
+    pub path: String,
+    pub label: String,
+    pub kind: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderEntry {
+    pub name: String,
+    pub path: String,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct SubFile {
+    pub name: String,
+    pub path: String,
+    pub lang: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoFile {
+    pub name: String,
+    pub path: String,
+    pub size: i64,
+    pub mtime: Option<i64>,
+    pub subtitles: Vec<SubFile>,
+    /// Library record, once the file has been fingerprinted.
+    pub video: Option<LibraryVideo>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DirListing {
+    pub path: String,
+    pub parent: Option<String>,
+    pub folders: Vec<FolderEntry>,
+    pub videos: Vec<VideoFile>,
+    pub orphan_subtitles: Vec<SubFile>,
+}
+
+#[tauri::command]
+pub async fn list_drives() -> Result<Vec<Drive>> {
+    Ok(drives())
+}
+
+#[cfg(windows)]
+fn drives() -> Vec<Drive> {
+    use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
+    let mask = unsafe { GetLogicalDrives() };
+    let mut out = Vec::new();
+    for i in 0..26u32 {
+        if mask & (1 << i) == 0 {
+            continue;
+        }
+        let letter = (b'A' + i as u8) as char;
+        let root = format!("{letter}:\\");
+        let wide: Vec<u16> = root.encode_utf16().chain(std::iter::once(0)).collect();
+        let kind = match unsafe { GetDriveTypeW(wide.as_ptr()) } {
+            2 => "removable",
+            3 => "fixed",
+            4 => "network",
+            5 => "optical",
+            6 => "ram",
+            _ => continue,
+        };
+        let mut name = [0u16; 261];
+        // Fails for empty card readers / optical drives; skip those.
+        let ok = unsafe {
+            GetVolumeInformationW(
+                wide.as_ptr(),
+                name.as_mut_ptr(),
+                name.len() as u32,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if ok == 0 {
+            continue;
+        }
+        let len = name.iter().position(|&c| c == 0).unwrap_or(0);
+        let label = String::from_utf16_lossy(&name[..len]);
+        out.push(Drive {
+            label: if label.is_empty() { "Local Disk".into() } else { label },
+            path: root,
+            kind: kind.into(),
+        });
+    }
+    out
+}
+
+#[cfg(not(windows))]
+fn drives() -> Vec<Drive> {
+    vec![Drive { path: "/".into(), label: "Root".into(), kind: "fixed".into() }]
+}
+
+fn is_hidden(meta: &std::fs::Metadata, name: &str) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const HIDDEN: u32 = 0x2;
+        const SYSTEM: u32 = 0x4;
+        if meta.file_attributes() & (HIDDEN | SYSTEM) != 0 {
+            return true;
+        }
+    }
+    let _ = meta;
+    name.starts_with('.') || name.starts_with('$')
+}
+
+/// Case-insensitive natural ordering, so "Episode 2" sorts before "Episode 10".
+pub fn natural_cmp(a: &str, b: &str) -> Ordering {
+    let (mut a, mut b) = (a.chars().peekable(), b.chars().peekable());
+    loop {
+        match (a.peek().copied(), b.peek().copied()) {
+            (None, None) => return Ordering::Equal,
+            (None, _) => return Ordering::Less,
+            (_, None) => return Ordering::Greater,
+            (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
+                let mut na = String::new();
+                while let Some(c) = a.peek().copied().filter(char::is_ascii_digit) {
+                    na.push(c);
+                    a.next();
+                }
+                let mut nb = String::new();
+                while let Some(c) = b.peek().copied().filter(char::is_ascii_digit) {
+                    nb.push(c);
+                    b.next();
+                }
+                let (ta, tb) = (na.trim_start_matches('0'), nb.trim_start_matches('0'));
+                let ord = ta.len().cmp(&tb.len()).then_with(|| ta.cmp(tb));
+                if ord != Ordering::Equal {
+                    return ord;
+                }
+            }
+            (Some(x), Some(y)) => {
+                let ord = x.to_lowercase().cmp(y.to_lowercase());
+                if ord != Ordering::Equal {
+                    return ord;
+                }
+                a.next();
+                b.next();
+            }
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn list_dir(state: State<'_, AppState>, path: String) -> Result<DirListing> {
+    let dir_str = normalize_path(&path);
+    let dir = Path::new(&dir_str);
+    if !dir.is_dir() {
+        return Err(Error::msg(format!("Folder not found: {dir_str}")));
+    }
+
+    let mut folders = Vec::new();
+    let mut video_entries: Vec<(String, i64, Option<i64>)> = Vec::new();
+    let mut sub_names: Vec<String> = Vec::new();
+    for entry in std::fs::read_dir(dir)?.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let Ok(meta) = entry.metadata() else { continue };
+        if is_hidden(&meta, &name) {
+            continue;
+        }
+        if meta.is_dir() {
+            folders.push(FolderEntry { path: dir.join(&name).to_string_lossy().to_string(), name });
+        } else if is_video(&name) {
+            video_entries.push((name, meta.len() as i64, file_mtime(&meta)));
+        } else if is_subtitle(&name) {
+            sub_names.push(name);
+        }
+    }
+    folders.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+    video_entries.sort_by(|a, b| natural_cmp(&a.0, &b.0));
+    sub_names.sort_by(|a, b| natural_cmp(a, b));
+
+    // Pair subtitles with videos.
+    let names: Vec<String> = video_entries.iter().map(|v| v.0.clone()).collect();
+    let mut subs_by_video: HashMap<usize, Vec<SubFile>> = HashMap::new();
+    let mut orphan_subtitles = Vec::new();
+    for name in sub_names {
+        let sub = |lang| SubFile { path: dir.join(&name).to_string_lossy().to_string(), name: name.clone(), lang };
+        match pair(&names, &name) {
+            Some((i, lang)) => subs_by_video.entry(i).or_default().push(sub(lang)),
+            None => orphan_subtitles.push(sub(None)),
+        }
+    }
+
+    // Attach library records already known for these paths.
+    let paths: Vec<String> = names.iter().map(|n| dir.join(n).to_string_lossy().to_string()).collect();
+    let mut file_ids: HashMap<String, (i64, i64, Option<i64>)> = HashMap::new();
+    let mut by_id: HashMap<i64, LibraryVideo> = HashMap::new();
+    if !paths.is_empty() {
+        let placeholders = vec!["?"; paths.len()].join(",");
+        let params: Vec<&dyn ToSql> = paths.iter().map(|p| p as &dyn ToSql).collect();
+        let db = state.shared.db();
+        let mut stmt = db.prepare(&format!(
+            "SELECT path, video_id, size, mtime FROM video_files WHERE path IN ({placeholders})"
+        ))?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(params.iter()), |r| {
+            Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?)))
+        })?;
+        for row in rows {
+            let (p, info) = row?;
+            file_ids.insert(p, info);
+        }
+        if !file_ids.is_empty() {
+            let ids: Vec<String> = file_ids.values().map(|(id, _, _)| id.to_string()).collect();
+            for v in load_videos(&db, &state.shared.thumbs_dir, &format!("v.id IN ({})", ids.join(",")), &[], "")? {
+                by_id.insert(v.id, v);
+            }
+        }
+    }
+
+    let videos = video_entries
+        .into_iter()
+        .zip(paths)
+        .enumerate()
+        .map(|(i, ((name, size, mtime), path))| {
+            // Only trust the record if the file hasn't changed since it was hashed.
+            let video = file_ids
+                .get(&path)
+                .filter(|(_, s, m)| *s == size && *m == mtime)
+                .and_then(|(id, _, _)| by_id.get(id).cloned());
+            VideoFile { name, path, size, mtime, subtitles: subs_by_video.remove(&i).unwrap_or_default(), video }
+        })
+        .collect();
+
+    let _ = state.indexer.send(IndexJob::Folder(dir.to_path_buf()));
+
+    Ok(DirListing {
+        parent: dir.parent().map(|p| p.to_string_lossy().to_string()),
+        path: dir_str,
+        folders,
+        videos,
+        orphan_subtitles,
+    })
+}
+
+/// Subfolders only, for the sidebar tree.
+#[tauri::command]
+pub async fn list_subfolders(path: String) -> Result<Vec<FolderEntry>> {
+    let dir_str = normalize_path(&path);
+    let dir = Path::new(&dir_str);
+    let mut folders: Vec<FolderEntry> = std::fs::read_dir(dir)?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            let meta = e.metadata().ok()?;
+            (meta.is_dir() && !is_hidden(&meta, &name))
+                .then(|| FolderEntry { path: dir.join(&name).to_string_lossy().to_string(), name })
+        })
+        .collect();
+    folders.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+    Ok(folders)
+}
+
+#[tauri::command]
+pub async fn reveal_in_explorer(path: String) -> Result<()> {
+    #[cfg(windows)]
+    std::process::Command::new("explorer").arg(format!("/select,{}", normalize_path(&path))).spawn()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::natural_cmp;
+    use std::cmp::Ordering::*;
+
+    #[test]
+    fn natural_ordering() {
+        assert_eq!(natural_cmp("Episode 2", "Episode 10"), Less);
+        assert_eq!(natural_cmp("ep02", "ep2"), Equal);
+        assert_eq!(natural_cmp("b", "A"), Greater);
+    }
+}

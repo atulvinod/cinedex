@@ -1,0 +1,153 @@
+import { useQuery } from "@tanstack/react-query";
+import clsx from "clsx";
+import {
+  ChevronRight,
+  Folder,
+  HardDrive,
+  Home,
+  Network,
+  Settings,
+  Star,
+  Tags,
+  Usb,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { api } from "../api";
+import type { Drive } from "../api/types";
+
+export const browseUrl = (path: string) => `/browse?path=${encodeURIComponent(path)}`;
+
+function useCurrentFolder() {
+  const loc = useLocation();
+  return loc.pathname === "/browse" ? new URLSearchParams(loc.search).get("path") : null;
+}
+
+function NavItem({ to, icon, label }: { to: string; icon: React.ReactNode; label: string }) {
+  return (
+    <NavLink
+      to={to}
+      end
+      className={({ isActive }) =>
+        clsx(
+          "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
+          isActive ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
+        )
+      }
+    >
+      {icon}
+      {label}
+    </NavLink>
+  );
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return <div className="mb-1 mt-5 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">{children}</div>;
+}
+
+function FolderNode({ name, path, depth, icon }: { name: string; path: string; depth: number; icon?: React.ReactNode }) {
+  const current = useCurrentFolder();
+  const navigate = useNavigate();
+  const isAncestor = !!current && current.toLowerCase().startsWith(path.toLowerCase().replace(/\\?$/, "\\"));
+  const [expanded, setOpen] = useState(isAncestor);
+  // Reveal the current folder in the tree when navigating from elsewhere.
+  useEffect(() => {
+    if (isAncestor) setOpen(true);
+  }, [isAncestor, current]);
+  const { data: children } = useQuery({
+    queryKey: ["subfolders", path],
+    queryFn: () => api.listSubfolders(path),
+    enabled: expanded,
+    staleTime: 30_000,
+  });
+  const active = current?.toLowerCase() === path.toLowerCase();
+
+  return (
+    <div>
+      <div
+        onClick={() => navigate(browseUrl(path))}
+        className={clsx(
+          "group flex cursor-default items-center gap-1 rounded-md py-1 pr-2 text-sm",
+          active ? "bg-violet-600/25 text-violet-100" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
+        )}
+        style={{ paddingLeft: 4 + depth * 14 }}
+        title={path}
+      >
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen(!expanded);
+          }}
+          className={clsx(
+            "rounded p-0.5 text-zinc-500 hover:text-zinc-200",
+            children && children.length === 0 && "invisible",
+          )}
+        >
+          <ChevronRight className={clsx("size-3.5 transition-transform", expanded && "rotate-90")} />
+        </button>
+        {icon ?? <Folder className="size-4 shrink-0 text-zinc-500" />}
+        <span className="truncate">{name}</span>
+      </div>
+      {expanded && children?.map((c) => <FolderNode key={c.path} name={c.name} path={c.path} depth={depth + 1} />)}
+    </div>
+  );
+}
+
+function driveIcon(d: Drive) {
+  const cls = "size-4 shrink-0 text-zinc-500";
+  if (d.kind === "removable") return <Usb className={cls} />;
+  if (d.kind === "network") return <Network className={cls} />;
+  return <HardDrive className={cls} />;
+}
+
+export function Sidebar() {
+  const { data: drives = [] } = useQuery({ queryKey: ["drives"], queryFn: api.listDrives, refetchInterval: 15_000 });
+  const { data: favorites = [] } = useQuery({ queryKey: ["favorites"], queryFn: api.listFavorites });
+  const navigate = useNavigate();
+  const current = useCurrentFolder();
+
+  return (
+    <aside className="flex w-64 shrink-0 flex-col border-r border-zinc-800/80 bg-zinc-900/40">
+      <div className="flex h-14 items-center gap-2 px-4">
+        <div className="flex size-7 items-center justify-center rounded-lg bg-violet-600 text-white">
+          <Folder className="size-4 fill-current" />
+        </div>
+        <span className="font-semibold text-zinc-100">Video Organizer</span>
+      </div>
+      <nav className="flex-1 overflow-y-auto px-2 pb-4">
+        <NavItem to="/" icon={<Home className="size-4" />} label="Home" />
+        <NavItem to="/labels" icon={<Tags className="size-4" />} label="Labels" />
+
+        {favorites.length > 0 && (
+          <>
+            <SectionTitle>Favorites</SectionTitle>
+            {favorites.map((f) => (
+              <div
+                key={f.id}
+                onClick={() => navigate(browseUrl(f.path))}
+                title={f.path}
+                className={clsx(
+                  "flex cursor-default items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
+                  current?.toLowerCase() === f.path.toLowerCase()
+                    ? "bg-violet-600/25 text-violet-100"
+                    : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
+                )}
+              >
+                <Star className="size-4 shrink-0 fill-amber-400/80 text-amber-400/80" />
+                <span className="truncate">{f.label}</span>
+              </div>
+            ))}
+          </>
+        )}
+
+        <SectionTitle>Drives</SectionTitle>
+        {drives.map((d) => (
+          <FolderNode key={d.path} name={`${d.label} (${d.path.slice(0, 2)})`} path={d.path} depth={0} icon={driveIcon(d)} />
+        ))}
+      </nav>
+      <div className="border-t border-zinc-800/80 p-2">
+        <NavItem to="/settings" icon={<Settings className="size-4" />} label="Settings" />
+      </div>
+    </aside>
+  );
+}

@@ -1,0 +1,90 @@
+export interface Tag {
+  id: number;
+  name: string;
+  color: string;
+}
+
+export interface TagWithCount extends Tag {
+  count: number;
+}
+
+export interface LibraryVideo {
+  id: number;
+  fingerprint: string;
+  filename: string;
+  path: string | null;
+  online: boolean;
+  size: number;
+  mtime: number | null;
+  durationS: number | null;
+  width: number | null;
+  height: number | null;
+  codec: string | null;
+  isWatched: boolean;
+  lastPositionS: number | null;
+  lastWatchedAt: string | null;
+  tags: Tag[];
+  thumb: string | null;
+}
+
+export interface Drive {
+  path: string;
+  label: string;
+  kind: "removable" | "fixed" | "network" | "optical" | "ram";
+}
+
+export interface FolderEntry {
+  name: string;
+  path: string;
+}
+
+export interface SubFile {
+  name: string;
+  path: string;
+  lang: string | null;
+}
+
+export interface VideoFile {
+  name: string;
+  path: string;
+  size: number;
+  mtime: number | null;
+  subtitles: SubFile[];
+  video: LibraryVideo | null;
+}
+
+export interface DirListing {
+  path: string;
+  parent: string | null;
+  folders: FolderEntry[];
+  videos: VideoFile[];
+  orphanSubtitles: SubFile[];
+}
+
+export interface HomeData {
+  continueWatching: LibraryVideo[];
+  recent: LibraryVideo[];
+}
+
+export interface ToolStatus {
+  name: string;
+  path: string | null;
+  configured: string | null;
+}
+
+export interface Favorite {
+  id: number;
+  path: string;
+  label: string;
+}
+
+/** What the UI cards render — a folder file (maybe not indexed yet) or a library video. */
+export interface CardItem {
+  key: string;
+  name: string;
+  path: string | null;
+  videoId: number | null;
+  video: LibraryVideo | null;
+  subtitles: SubFile[];
+  size: number;
+}

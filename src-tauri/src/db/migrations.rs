@@ -1,0 +1,92 @@
+use rusqlite::Connection;
+
+/// Each entry is applied once, in order; `PRAGMA user_version` tracks progress.
+const MIGRATIONS: &[&str] = &[
+    // v1: initial schema
+    "CREATE TABLE videos (
+        id              INTEGER PRIMARY KEY,
+        fingerprint     TEXT NOT NULL UNIQUE,
+        size            INTEGER NOT NULL,
+        mtime           INTEGER,
+        duration_s      REAL,
+        width           INTEGER,
+        height          INTEGER,
+        codec           TEXT,
+        last_known_path TEXT,
+        filename        TEXT NOT NULL,
+        first_seen      TEXT NOT NULL,
+        last_seen       TEXT NOT NULL,
+        is_watched      INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX idx_videos_path ON videos(last_known_path);
+    CREATE INDEX idx_videos_filename ON videos(filename);
+
+    CREATE TABLE tags (
+        id    INTEGER PRIMARY KEY,
+        name  TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        color TEXT NOT NULL
+    );
+
+    CREATE TABLE video_tags (
+        video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+        tag_id   INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+        PRIMARY KEY (video_id, tag_id)
+    );
+    CREATE INDEX idx_video_tags_tag ON video_tags(tag_id);
+
+    CREATE TABLE watch_history (
+        id          INTEGER PRIMARY KEY,
+        video_id    INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+        started_at  TEXT NOT NULL,
+        ended_at    TEXT,
+        position_s  REAL NOT NULL DEFAULT 0,
+        duration_s  REAL
+    );
+    CREATE INDEX idx_history_video ON watch_history(video_id);
+    CREATE INDEX idx_history_started ON watch_history(started_at);
+
+    CREATE TABLE favorite_folders (
+        id         INTEGER PRIMARY KEY,
+        path       TEXT NOT NULL UNIQUE,
+        label      TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE settings (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );",
+    // v2: every on-disk path known for a video, so duplicate copies share one record
+    // without fighting over `last_known_path`.
+    "CREATE TABLE video_files (
+        path     TEXT PRIMARY KEY,
+        video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+        size     INTEGER NOT NULL,
+        mtime    INTEGER
+    );
+    CREATE INDEX idx_video_files_video ON video_files(video_id);
+    INSERT OR IGNORE INTO video_files(path, video_id, size, mtime)
+        SELECT last_known_path, id, size, mtime FROM videos WHERE last_known_path IS NOT NULL;",
+];
+
+pub fn run(conn: &Connection) -> rusqlite::Result<()> {
+    let current: usize = conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? as usize;
+    for (i, sql) in MIGRATIONS.iter().enumerate().skip(current) {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(sql)?;
+        tx.execute_batch(&format!("PRAGMA user_version = {}", i + 1))?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn migrations_apply_and_are_idempotent() {
+        let conn = super::super::open_in_memory().unwrap();
+        super::run(&conn).unwrap();
+        let v: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(v as usize, super::MIGRATIONS.len());
+    }
+}
