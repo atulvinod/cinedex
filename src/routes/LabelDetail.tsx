@@ -78,6 +78,7 @@ export function LabelDetail() {
       <VideoGrid
         items={sortVideos(videos.map(fromLibrary), sort.key, sort.dir)}
         showLocation
+        hideTagId={id}
         extraMenu={(item) => [
           {
             label: `Remove "${tag?.name}" label`,

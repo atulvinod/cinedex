@@ -60,6 +60,8 @@ interface Props {
   layout?: "grid" | "list" | "row";
   /** Show where each video lives, drive and folder (for views that mix folders, like a label's page). */
   showLocation?: boolean;
+  /** Don't show this label's chip on the cards (e.g. on that label's own page). */
+  hideTagId?: number;
 }
 
 // The same video can be in several grids (e.g. on Home); only one should act on a key press.
@@ -85,7 +87,7 @@ function useEnsureMedia(items: CardItem[]) {
   }, [items]);
 }
 
-export function VideoGrid({ items, extraMenu, layout, showLocation }: Props) {
+export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }: Props) {
   const { viewMode, selection, anchorKey, setSelection, clearSelection } = useUi();
   const mode = layout ?? viewMode;
   useEnsureMedia(items);
@@ -239,6 +241,7 @@ export function VideoGrid({ items, extraMenu, layout, showLocation }: Props) {
     const props = {
       item,
       showLocation,
+      hideTagId,
       selected: selection.has(item.key),
       onClick: (e: React.MouseEvent) => onClick(e, item, i),
       onDoubleClick: () => playItem(item),
@@ -337,6 +340,10 @@ function LocationBadges({ item }: { item: CardItem }) {
   );
 }
 
+function visibleTags(item: CardItem, hideTagId?: number) {
+  return (item.video?.tags ?? []).filter((t) => t.id !== hideTagId);
+}
+
 interface CardProps {
   item: CardItem;
   selected: boolean;
@@ -345,6 +352,7 @@ interface CardProps {
   onContextMenu: (e: React.MouseEvent) => void;
   onTagsClick: (e: React.MouseEvent) => void;
   showLocation?: boolean;
+  hideTagId?: number;
 }
 
 function Thumb({ item, className, children }: { item: CardItem; className?: string; children?: ReactNode }) {
@@ -398,8 +406,9 @@ function SubtitleBadges({ item }: { item: CardItem }) {
   );
 }
 
-function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTagsClick, showLocation }: CardProps) {
+function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTagsClick, showLocation, hideTagId }: CardProps) {
   const v = item.video;
+  const tags = visibleTags(item, hideTagId);
   const progress = progressOf(v);
   const res = resolutionLabel(v?.width ?? null, v?.height ?? null);
   const offline = v?.online === false;
@@ -458,8 +467,8 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
         <div className="mt-1.5 flex flex-wrap items-center gap-1">
           {showLocation && <LocationBadges item={item} />}
           <SubtitleBadges item={item} />
-          {v?.tags.slice(0, 3).map((t) => <TagChip key={t.id} tag={t} small />)}
-          {(v?.tags.length ?? 0) > 3 && <span className="text-[10px] text-zinc-500">+{v!.tags.length - 3}</span>}
+          {tags.slice(0, 3).map((t) => <TagChip key={t.id} tag={t} small />)}
+          {tags.length > 3 && <span className="text-[10px] text-zinc-500">+{tags.length - 3}</span>}
           <button
             onClick={onTagsClick}
             className="rounded px-1 text-[10px] text-zinc-500 opacity-0 transition hover:bg-zinc-800 hover:text-zinc-200 group-hover:opacity-100"
@@ -473,8 +482,9 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
   );
 }
 
-function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTagsClick, showLocation }: CardProps) {
+function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTagsClick, showLocation, hideTagId }: CardProps) {
   const v = item.video;
+  const tags = visibleTags(item, hideTagId);
   const progress = progressOf(v);
   return (
     <div
@@ -510,7 +520,7 @@ function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTag
       <span className="text-zinc-400">{resolutionLabel(v?.width ?? null, v?.height ?? null)}</span>
       <span className="text-right tabular-nums text-zinc-500">{formatSize(item.size)}</span>
       <div className="flex min-w-0 flex-wrap items-center gap-1">
-        {v?.tags.map((t) => <TagChip key={t.id} tag={t} small />)}
+        {tags.map((t) => <TagChip key={t.id} tag={t} small />)}
         <button onClick={onTagsClick} className="text-zinc-600 opacity-0 hover:text-zinc-200 group-hover:opacity-100" title="Edit tags">
           <Tags className="size-3.5" />
         </button>
