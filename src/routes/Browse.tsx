@@ -18,6 +18,10 @@ import { toastError, useUi } from "../store";
 
 function Breadcrumbs({ path }: { path: string }) {
   const parts = path.split("\\").filter(Boolean);
+  const { data: drives = [] } = useQuery({ queryKey: ["drives"], queryFn: api.listDrives, staleTime: 15_000 });
+  // Show the drive's name on the first segment, e.g. "Media (D:)".
+  const drive = drives.find((d) => d.path.slice(0, 2).toUpperCase() === parts[0]?.toUpperCase());
+  const label = (p: string, i: number) => (i === 0 && drive ? `${drive.label} (${p.toUpperCase()})` : p);
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-0.5 text-sm">
       {parts.map((p, i) => {
@@ -30,7 +34,7 @@ function Breadcrumbs({ path }: { path: string }) {
               to={browseUrl(target)}
               className={clsx("rounded px-1.5 py-0.5", last ? "font-semibold text-zinc-100" : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100")}
             >
-              {p}
+              {label(p, i)}
             </Link>
           </span>
         );
