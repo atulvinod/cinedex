@@ -1,5 +1,6 @@
 //! Launch an external player and track playback position into `watch_history`.
 mod mpv;
+mod potplayer;
 mod vlc;
 
 use crate::error::{Error, Result};
@@ -87,11 +88,26 @@ impl Session {
 
 #[derive(Clone, Copy)]
 enum Player {
+    PotPlayer,
     Mpv,
     Vlc,
 }
 
+impl Player {
+    fn tool(self) -> Tool {
+        match self {
+            Player::PotPlayer => Tool::PotPlayer,
+            Player::Mpv => Tool::Mpv,
+            Player::Vlc => Tool::Vlc,
+        }
+    }
+}
+
+/// Order tried for "auto": PotPlayer first, VLC as its fallback, then mpv.
+const AUTO_ORDER: [Player; 3] = [Player::PotPlayer, Player::Vlc, Player::Mpv];
+
 enum Running {
+    PotPlayer(potplayer::Handle),
     Mpv(mpv::Handle),
     Vlc(vlc::Handle),
 }
@@ -100,15 +116,15 @@ pub fn launch(shared: Arc<Shared>, app: AppHandle, req: PlayRequest) -> Result<(
     let (player, exe, threshold) = {
         let db = shared.db();
         let preferred = get_setting(&db, "preferred_player").unwrap_or_else(|| "auto".into());
-        let mpv = resolve(&db, Tool::Mpv);
-        let vlc = resolve(&db, Tool::Vlc);
-        let pick = match preferred.as_str() {
-            "vlc" => vlc.map(|p| (Player::Vlc, p)).or(mpv.map(|p| (Player::Mpv, p))),
-            _ => mpv.map(|p| (Player::Mpv, p)).or(vlc.map(|p| (Player::Vlc, p))),
-        };
-        let (player, exe) = pick.ok_or_else(|| {
-            Error::msg("No player found. Install mpv or VLC, or set its path in Settings.")
-        })?;
+        // An explicit preference goes first; the rest follow in auto order.
+        let first = AUTO_ORDER.into_iter().find(|p| p.tool().name() == preferred);
+        let (player, exe) = first
+            .into_iter()
+            .chain(AUTO_ORDER)
+            .find_map(|p| resolve(&db, p.tool()).map(|exe| (p, exe)))
+            .ok_or_else(|| {
+                Error::msg("No player found. Install PotPlayer, VLC or mpv, or set its path in Settings.")
+            })?;
         (player, exe, watched_threshold(&db))
     };
 
@@ -134,6 +150,7 @@ pub fn launch(shared: Arc<Shared>, app: AppHandle, req: PlayRequest) -> Result<(
     };
 
     let running = match player {
+        Player::PotPlayer => Running::PotPlayer(potplayer::spawn(&exe, &req)?),
         Player::Mpv => Running::Mpv(mpv::spawn(&exe, &req)?),
         Player::Vlc => Running::Vlc(vlc::spawn(&exe, &req)?),
     };
@@ -143,6 +160,7 @@ pub fn launch(shared: Arc<Shared>, app: AppHandle, req: PlayRequest) -> Result<(
         .name("player-tracker".into())
         .spawn(move || {
             match running {
+                Running::PotPlayer(h) => h.track(&mut session),
                 Running::Mpv(h) => h.track(&mut session),
                 Running::Vlc(h) => h.track(&mut session),
             }

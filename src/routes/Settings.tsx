@@ -8,7 +8,8 @@ import { formatSize } from "../lib/format";
 import { toastError, useUi } from "../store";
 
 const TOOL_HELP: Record<string, string> = {
-  mpv: "Recommended player. Install with: winget install mpv",
+  potplayer: "Preferred player. Install with: winget install Daum.PotPlayer",
+  mpv: "Alternative player. Install with: winget install mpv",
   vlc: "Fallback player. Install with: winget install VideoLAN.VLC",
   ffmpeg: "Generates thumbnails. Install with: winget install Gyan.FFmpeg",
   ffprobe: "Reads duration and resolution. Ships with ffmpeg.",
@@ -56,7 +57,7 @@ export function SettingsPage() {
       <Section title="External tools" description="Found automatically on PATH or in their usual install folders. Override a path if needed.">
         <div className="space-y-3">
           {tools.map((t) => (
-            <div key={t.name} className="grid grid-cols-[6rem_1fr] items-start gap-3">
+            <div key={t.name} className="grid grid-cols-[7rem_1fr] items-start gap-3">
               <div className="flex items-center gap-1.5 pt-1.5 text-sm font-medium text-zinc-200">
                 {t.path ? <CheckCircle2 className="size-4 text-emerald-400" /> : <XCircle className="size-4 text-red-400" />}
                 {t.name}
@@ -82,9 +83,10 @@ export function SettingsPage() {
         <div className="mb-5 flex items-center gap-2">
           <span className="w-40 text-sm text-zinc-300">Preferred player</span>
           {[
-            ["auto", "Auto (mpv, then VLC)"],
-            ["mpv", "mpv"],
+            ["auto", "Auto (PotPlayer, then VLC)"],
+            ["potplayer", "PotPlayer"],
             ["vlc", "VLC"],
+            ["mpv", "mpv"],
           ].map(([v, label]) => (
             <button
               key={v}

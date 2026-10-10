@@ -6,6 +6,7 @@ use std::process::Command;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
+    PotPlayer,
     Mpv,
     Vlc,
     Ffmpeg,
@@ -13,10 +14,11 @@ pub enum Tool {
 }
 
 impl Tool {
-    pub const ALL: [Tool; 4] = [Tool::Mpv, Tool::Vlc, Tool::Ffmpeg, Tool::Ffprobe];
+    pub const ALL: [Tool; 5] = [Tool::PotPlayer, Tool::Vlc, Tool::Mpv, Tool::Ffmpeg, Tool::Ffprobe];
 
     pub fn name(self) -> &'static str {
         match self {
+            Tool::PotPlayer => "potplayer",
             Tool::Mpv => "mpv",
             Tool::Vlc => "vlc",
             Tool::Ffmpeg => "ffmpeg",
@@ -28,10 +30,31 @@ impl Tool {
         format!("{}_path", self.name())
     }
 
+    /// Executable names to look up on PATH.
+    fn exe_names(self) -> &'static [&'static str] {
+        match self {
+            Tool::PotPlayer => &["PotPlayerMini64", "PotPlayer64", "PotPlayerMini", "PotPlayer"],
+            Tool::Mpv => &["mpv"],
+            Tool::Vlc => &["vlc"],
+            Tool::Ffmpeg => &["ffmpeg"],
+            Tool::Ffprobe => &["ffprobe"],
+        }
+    }
+
     fn well_known(self) -> Vec<PathBuf> {
         let mut out = Vec::new();
         let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
         match self {
+            Tool::PotPlayer => {
+                for k in ["ProgramFiles", "ProgramFiles(x86)"] {
+                    if let Some(p) = env(k) {
+                        for exe in ["PotPlayerMini64.exe", "PotPlayer64.exe", "PotPlayerMini.exe", "PotPlayer.exe"] {
+                            out.push(p.join("DAUM\\PotPlayer").join(exe));
+                            out.push(p.join("PotPlayer").join(exe));
+                        }
+                    }
+                }
+            }
             Tool::Vlc => {
                 for k in ["ProgramFiles", "ProgramFiles(x86)"] {
                     if let Some(p) = env(k) {
@@ -60,8 +83,9 @@ pub fn resolve(conn: &Connection, tool: Tool) -> Option<PathBuf> {
             return Some(p);
         }
     }
-    which::which(tool.name())
-        .ok()
+    tool.exe_names()
+        .iter()
+        .find_map(|n| which::which(n).ok())
         .or_else(|| tool.well_known().into_iter().find(|p| p.is_file()))
 }
 

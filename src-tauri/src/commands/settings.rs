@@ -9,6 +9,7 @@ use std::path::Path;
 use tauri::State;
 
 const ALLOWED_KEYS: &[&str] = &[
+    "potplayer_path",
     "mpv_path",
     "vlc_path",
     "ffmpeg_path",
