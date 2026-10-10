@@ -119,7 +119,7 @@ function OpenFolderButton() {
   return (
     <button
       onClick={() => api.openInExplorer(folder).catch(toastError)}
-      className="ml-auto flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+      className="flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
       title={`Open ${folder} in File Explorer`}
     >
       <FolderOpen className="size-4" />
@@ -148,7 +148,17 @@ export function App() {
           <SidebarToggle />
           <HistoryButtons />
           <SearchBox />
-          <OpenFolderButton />
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <OpenFolderButton />
+            {import.meta.env.DEV && (
+              <span
+                className="rounded-md border border-amber-500/50 bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold tracking-wider text-amber-300"
+                title="Development build (npm run tauri dev). The installed app doesn't show this."
+              >
+                DEV
+              </span>
+            )}
+          </div>
         </header>
         {/* No top padding here: sticky toolbars pin to the padding edge, so pages add their own. */}
         <main className="flex-1 overflow-y-auto px-6 pb-24" onClick={clearSelection}>
