@@ -183,22 +183,36 @@ export function Sidebar() {
           {favorites.length > 0 && (
             <>
               <SectionTitle>Favorites</SectionTitle>
-              {favorites.map((f) => (
-                <div
-                  key={f.id}
-                  onClick={() => navigate(browseUrl(f.path))}
-                  title={f.path}
-                  className={clsx(
-                    "flex cursor-default items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
-                    current?.toLowerCase() === f.path.toLowerCase()
-                      ? "bg-violet-600/25 text-violet-100"
-                      : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
-                  )}
-                >
-                  <Star className="size-4 shrink-0 fill-amber-400/80 text-amber-400/80" />
-                  <span className="truncate">{f.label}</span>
-                </div>
-              ))}
+              {favorites.map((f) => {
+                const letter = f.path.slice(0, 2).toUpperCase();
+                const drive = drives.find((d) => d.path.slice(0, 2).toUpperCase() === letter);
+                return (
+                  <div
+                    key={f.id}
+                    onClick={() => navigate(browseUrl(f.path))}
+                    title={f.path}
+                    className={clsx(
+                      "flex cursor-default items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
+                      current?.toLowerCase() === f.path.toLowerCase()
+                        ? "bg-violet-600/25 text-violet-100"
+                        : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
+                    )}
+                  >
+                    <Star className="size-4 shrink-0 fill-amber-400/80 text-amber-400/80" />
+                    <span className="min-w-0 flex-1 truncate">{f.label}</span>
+                    {/* Which drive it's on; just the letter, dimmed, when that drive isn't connected. */}
+                    <span
+                      title={drive ? `${drive.label} (${letter})` : `${letter} (not connected)`}
+                      className={clsx(
+                        "max-w-[5.5rem] shrink-0 truncate rounded bg-zinc-800 px-1.5 py-px text-[10px] font-medium",
+                        drive ? "text-zinc-400" : "text-zinc-600",
+                      )}
+                    >
+                      {drive ? drive.label : letter}
+                    </span>
+                  </div>
+                );
+              })}
             </>
           )}
 
