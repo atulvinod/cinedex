@@ -42,9 +42,12 @@ fn folder_info(path: &str) -> WatchFolder {
     }
 }
 
-/// Append videos and folders that aren't already listed. Returns how many were added.
+/// Add videos and folders that aren't already listed, at the top of the list (keeping the
+/// batch's own order). Returns how many were added.
 pub fn add(conn: &Connection, video_ids: &[i64], folders: &[String]) -> Result<usize> {
-    let mut next: i64 = conn.query_row("SELECT COALESCE(MAX(position), -1) + 1 FROM watchlist", [], |r| r.get(0))?;
+    // Positions just above the current first item; they may go negative, which is fine.
+    let top: i64 = conn.query_row("SELECT COALESCE(MIN(position), 0) FROM watchlist", [], |r| r.get(0))?;
+    let mut next = top - (video_ids.len() + folders.len()) as i64;
     let ts = now();
     let mut added = 0;
     for id in video_ids {
@@ -180,6 +183,21 @@ mod tests {
         assert_eq!(add(&conn, &[a, b], &["D:\\Shows".into()]).unwrap(), 3);
         assert_eq!(add(&conn, &[a], &["d:/shows".into()]).unwrap(), 0, "duplicates ignored");
         assert_eq!(order(&conn), vec!["a.mkv", "b.mkv", "Shows"]);
+    }
+
+    #[test]
+    fn new_items_go_on_top_in_batch_order() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let ids: Vec<i64> = ["a", "b", "c", "d"]
+            .iter()
+            .map(|n| upsert_video(&conn, &format!("f{n}"), 1, None, &format!("D:\\{n}.mkv"), &format!("{n}.mkv")).unwrap())
+            .collect();
+        add(&conn, &[ids[0]], &[]).unwrap();
+        add(&conn, &[ids[1], ids[2]], &[]).unwrap();
+        assert_eq!(order(&conn), vec!["b.mkv", "c.mkv", "a.mkv"]);
+        // Re-adding an existing item doesn't move it; only the new one goes on top.
+        add(&conn, &[ids[0], ids[3]], &[]).unwrap();
+        assert_eq!(order(&conn), vec!["d.mkv", "b.mkv", "c.mkv", "a.mkv"]);
     }
 
     #[test]
