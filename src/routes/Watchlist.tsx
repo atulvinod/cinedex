@@ -1,12 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Check, CheckCircle2, Film, Folder, FolderOpen, FolderSearch, GripVertical, ListChecks, Play, Trash2, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, Check, CheckCircle2, Film, Folder, FolderOpen, FolderSearch, GripVertical, ListChecks, Play, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { WatchItem } from "../api/types";
 import { browseUrl, parentFolder } from "../components/Sidebar";
-import { Button, ConfirmDialog, EmptyState, PageHeader } from "../components/ui";
+import { Button, ConfirmDialog, ContextMenu, EmptyState, PageHeader, type MenuItem } from "../components/ui";
 import { playItem } from "../components/VideoGrid";
 import { folderName, formatDuration, fromLibrary, progressOf, thumbSrc } from "../lib/format";
 import { useRemoveFromWatchlist, useWatchlist } from "../lib/watchlist";
@@ -77,6 +77,7 @@ export function WatchlistPage() {
   // Drag-to-reorder: the dragged item and the gap it would drop into.
   const [dragId, setDragId] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; item: WatchItem } | null>(null);
 
   const done = items.filter((i) => i.done).length;
   const refresh = () => qc.invalidateQueries({ queryKey: ["watchlist"] });
@@ -98,17 +99,56 @@ export function WatchlistPage() {
     refresh();
   };
 
-  const drop = async () => {
+  /** Show a new order immediately; the backend follows. */
+  const saveOrder = async (next: WatchItem[]) => {
+    qc.setQueryData(["watchlist"], next);
+    await api.reorderWatchlist(next.map((i) => i.id)).catch(toastError);
+    refresh();
+  };
+
+  const moveTo = (item: WatchItem, where: "top" | "bottom") => {
+    const rest = items.filter((i) => i.id !== item.id);
+    saveOrder(where === "top" ? [item, ...rest] : [...rest, item]);
+  };
+
+  const drop = () => {
     if (dragId == null || dropIndex == null) return;
     const from = items.findIndex((i) => i.id === dragId);
     const next = items.filter((i) => i.id !== dragId);
     next.splice(dropIndex > from ? dropIndex - 1 : dropIndex, 0, items[from]);
     setDragId(null);
     setDropIndex(null);
-    // Show the new order immediately; the backend follows.
-    qc.setQueryData(["watchlist"], next);
-    await api.reorderWatchlist(next.map((i) => i.id)).catch(toastError);
-    refresh();
+    saveOrder(next);
+  };
+
+  const menuItems = (item: WatchItem): MenuItem[] => {
+    const index = items.findIndex((i) => i.id === item.id);
+    return [
+      { label: "Move to top", icon: <ArrowUpToLine className="size-3.5" />, disabled: index === 0, onClick: () => moveTo(item, "top") },
+      {
+        label: "Move to bottom",
+        icon: <ArrowDownToLine className="size-3.5" />,
+        disabled: index === items.length - 1,
+        onClick: () => moveTo(item, "bottom"),
+      },
+      { separator: true, label: "" },
+      item.folder
+        ? { label: "Open folder", icon: <FolderOpen className="size-3.5" />, disabled: !item.folder.exists, onClick: () => open(item) }
+        : { label: "Play", icon: <Play className="size-3.5" />, disabled: !item.video?.online, onClick: () => open(item) },
+      {
+        label: "Open containing folder",
+        icon: <FolderSearch className="size-3.5" />,
+        disabled: !containingAvailable(item),
+        onClick: () => openContaining(item),
+      },
+      {
+        label: item.done ? "Mark as not done" : "Mark as done",
+        icon: <Check className="size-3.5" />,
+        onClick: () => toggleDone(item),
+      },
+      { separator: true, label: "" },
+      { label: "Remove from watchlist", icon: <X className="size-3.5" />, danger: true, onClick: () => remove({ ids: [item.id] }) },
+    ];
   };
 
   return (
@@ -167,6 +207,10 @@ export function WatchlistPage() {
                 setDropIndex(e.clientY < r.top + r.height / 2 ? index : index + 1);
               }}
               onClick={() => open(item)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setMenu({ x: e.clientX, y: e.clientY, item });
+              }}
               className={clsx(
                 "group relative flex cursor-default items-center gap-3 rounded-lg border border-zinc-800/80 bg-zinc-900/50 p-2 pr-3 hover:border-zinc-700 hover:bg-zinc-900",
                 dragId === item.id && "opacity-40",
@@ -241,6 +285,7 @@ export function WatchlistPage() {
         })}
       </ul>
 
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
       {confirmClear && (
         <ConfirmDialog
           title="Clear today's watchlist?"
