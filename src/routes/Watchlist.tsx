@@ -179,8 +179,10 @@ export function WatchlistPage() {
         </EmptyState>
       )}
 
+      {/* No scroll anchoring: when the item under the cursor moves (e.g. "Move to top"), the browser
+          would otherwise scroll along with it. */}
       <ul
-        className="space-y-1.5"
+        className="space-y-1.5 [overflow-anchor:none]"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
