@@ -8,17 +8,28 @@ import type { WatchItem } from "../api/types";
 import { browseUrl, parentFolder } from "../components/Sidebar";
 import { Button, ConfirmDialog, ContextMenu, EmptyState, PageHeader, type MenuItem } from "../components/ui";
 import { playItem } from "../components/VideoGrid";
+import { ViewModeToggle } from "../components/ViewModeToggle";
 import { folderName, formatDuration, fromLibrary, progressOf, thumbSrc } from "../lib/format";
 import { useRemoveFromWatchlist, useWatchlist } from "../lib/watchlist";
 import { toastError } from "../store";
 
-function Thumbnail({ item }: { item: WatchItem }) {
+type View = "grid" | "list";
+
+function readView(): View {
+  try {
+    return localStorage.getItem("watchlistView") === "grid" ? "grid" : "list";
+  } catch {
+    return "list";
+  }
+}
+
+function Thumbnail({ item, className }: { item: WatchItem; className?: string }) {
   const [failed, setFailed] = useState(false);
   const v = item.video;
   const src = thumbSrc(v);
   const progress = progressOf(v);
   return (
-    <div className="relative aspect-video w-36 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-zinc-800 to-zinc-900">
+    <div className={clsx("relative aspect-video shrink-0 overflow-hidden bg-gradient-to-br from-zinc-800 to-zinc-900", className)}>
       {item.folder ? (
         <div className="flex size-full flex-col items-center justify-center gap-1 text-amber-400/80">
           <Folder className="size-8 fill-amber-400/20" strokeWidth={1.5} />
@@ -78,6 +89,15 @@ export function WatchlistPage() {
   const [dragId, setDragId] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; item: WatchItem } | null>(null);
+  const [view, setViewState] = useState<View>(readView);
+  const setView = (v: View) => {
+    setViewState(v);
+    try {
+      localStorage.setItem("watchlistView", v);
+    } catch {
+      /* storage unavailable */
+    }
+  };
 
   const done = items.filter((i) => i.done).length;
   const refresh = () => qc.invalidateQueries({ queryKey: ["watchlist"] });
@@ -121,6 +141,60 @@ export function WatchlistPage() {
     saveOrder(next);
   };
 
+  const itemProps = (item: WatchItem, index: number) => ({
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      setDragId(item.id);
+      e.dataTransfer.effectAllowed = "move";
+    },
+    onDragEnd: () => {
+      setDragId(null);
+      setDropIndex(null);
+    },
+    onDragOver: (e: React.DragEvent) => {
+      e.preventDefault();
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const before = view === "grid" ? e.clientX < r.left + r.width / 2 : e.clientY < r.top + r.height / 2;
+      setDropIndex(before ? index : index + 1);
+    },
+    onClick: () => open(item),
+    onContextMenu: (e: React.MouseEvent) => {
+      e.preventDefault();
+      setMenu({ x: e.clientX, y: e.clientY, item });
+    },
+  });
+
+  /** Where the dragged item would land, drawn before this item or (for the last one) after it. */
+  const marker = (index: number) => {
+    if (dragId == null) return null;
+    const line = view === "grid" ? "absolute inset-y-0 w-0.5 rounded bg-violet-500" : "absolute inset-x-0 h-0.5 rounded bg-violet-500";
+    return (
+      <>
+        {dropIndex === index && <div className={clsx(line, view === "grid" ? "-left-2" : "-top-1")} />}
+        {dropIndex === items.length && index === items.length - 1 && (
+          <div className={clsx(line, view === "grid" ? "-right-2" : "-bottom-1")} />
+        )}
+      </>
+    );
+  };
+
+  const doneCheckbox = (item: WatchItem, className?: string) => (
+    <button
+      onClick={(e) => {
+        e.stopPropagation();
+        toggleDone(item);
+      }}
+      title={item.done ? "Mark as not done" : "Mark as done"}
+      className={clsx(
+        "flex size-5 shrink-0 items-center justify-center rounded-full border",
+        item.done ? "border-emerald-500 bg-emerald-500 text-white" : "border-zinc-500 hover:border-zinc-300",
+        className,
+      )}
+    >
+      {item.done && <Check className="size-3.5" />}
+    </button>
+  );
+
   const menuItems = (item: WatchItem): MenuItem[] => {
     const index = items.findIndex((i) => i.id === item.id);
     return [
@@ -152,7 +226,7 @@ export function WatchlistPage() {
   };
 
   return (
-    <div className="max-w-4xl">
+    <div className={view === "list" ? "max-w-4xl" : undefined}>
       <PageHeader
         title="Today's watchlist"
         subtitle={items.length ? `${items.length - done} to watch${done ? ` · ${done} done` : ""}` : undefined}
@@ -167,6 +241,7 @@ export function WatchlistPage() {
               <Button variant="ghost" onClick={() => setConfirmClear(true)}>
                 <Trash2 className="size-4" /> Clear all
               </Button>
+              <ViewModeToggle value={view} onChange={setView} />
             </>
           )
         }
@@ -182,7 +257,10 @@ export function WatchlistPage() {
       {/* No scroll anchoring: when the item under the cursor moves (e.g. "Move to top"), the browser
           would otherwise scroll along with it. */}
       <ul
-        className="space-y-1.5 [overflow-anchor:none]"
+        className={clsx(
+          "[overflow-anchor:none]",
+          view === "grid" ? "grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-x-4 gap-y-5" : "space-y-1.5",
+        )}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
@@ -191,55 +269,69 @@ export function WatchlistPage() {
       >
         {items.map((item, index) => {
           const { title, meta, missing } = details(item);
-          return (
+          return view === "grid" ? (
             <li
               key={item.id}
-              draggable
-              onDragStart={(e) => {
-                setDragId(item.id);
-                e.dataTransfer.effectAllowed = "move";
-              }}
-              onDragEnd={() => {
-                setDragId(null);
-                setDropIndex(null);
-              }}
-              onDragOver={(e) => {
-                e.preventDefault();
-                const r = e.currentTarget.getBoundingClientRect();
-                setDropIndex(e.clientY < r.top + r.height / 2 ? index : index + 1);
-              }}
-              onClick={() => open(item)}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setMenu({ x: e.clientX, y: e.clientY, item });
-              }}
+              {...itemProps(item, index)}
+              className={clsx("group relative cursor-default", dragId === item.id && "opacity-40")}
+            >
+              {marker(index)}
+              <div className="relative">
+                <Thumbnail
+                  item={item}
+                  className={clsx(
+                    "w-full rounded-lg ring-2 ring-transparent transition group-hover:ring-zinc-700",
+                    (item.done || missing) && "opacity-50",
+                  )}
+                />
+                {doneCheckbox(item, "absolute left-2 top-2 bg-black/60 backdrop-blur")}
+                <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 transition group-hover:opacity-100">
+                  <button
+                    disabled={!containingAvailable(item)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openContaining(item);
+                    }}
+                    className="rounded-md bg-black/60 p-1 text-zinc-300 backdrop-blur hover:text-white disabled:pointer-events-none disabled:opacity-40"
+                    title="Open containing folder"
+                  >
+                    <FolderSearch className="size-4" />
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      remove({ ids: [item.id] });
+                    }}
+                    className="rounded-md bg-black/60 p-1 text-zinc-300 backdrop-blur hover:text-red-300"
+                    title="Remove from watchlist"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+              </div>
+              <div className={clsx("mt-2 px-0.5", (item.done || missing) && "opacity-50")}>
+                <div className={clsx("line-clamp-2 text-sm leading-snug text-zinc-200", item.done && "line-through")} title={title}>
+                  {title}
+                </div>
+                <div className="mt-1 truncate text-xs text-zinc-500" title={meta}>
+                  {meta}
+                </div>
+              </div>
+            </li>
+          ) : (
+            <li
+              key={item.id}
+              {...itemProps(item, index)}
               className={clsx(
                 "group relative flex cursor-default items-center gap-3 rounded-lg border border-zinc-800/80 bg-zinc-900/50 p-2 pr-3 hover:border-zinc-700 hover:bg-zinc-900",
                 dragId === item.id && "opacity-40",
               )}
             >
-              {/* Insertion marker while dragging. */}
-              {dragId != null && dropIndex === index && <div className="absolute inset-x-0 -top-1 h-0.5 rounded bg-violet-500" />}
-              {dragId != null && dropIndex === items.length && index === items.length - 1 && (
-                <div className="absolute inset-x-0 -bottom-1 h-0.5 rounded bg-violet-500" />
-              )}
-
+              {marker(index)}
               <GripVertical className="size-4 shrink-0 cursor-grab text-zinc-600 group-hover:text-zinc-400" />
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleDone(item);
-                }}
-                title={item.done ? "Mark as not done" : "Mark as done"}
-                className={clsx(
-                  "flex size-5 shrink-0 items-center justify-center rounded-full border",
-                  item.done ? "border-emerald-500 bg-emerald-500 text-white" : "border-zinc-500 hover:border-zinc-300",
-                )}
-              >
-                {item.done && <Check className="size-3.5" />}
-              </button>
+              {doneCheckbox(item)}
               <div className={clsx("flex min-w-0 flex-1 items-center gap-3", (item.done || missing) && "opacity-50")}>
-                <Thumbnail item={item} />
+                <Thumbnail item={item} className="w-36 rounded-md" />
                 <div className="min-w-0">
                   <div className={clsx("truncate text-sm font-medium text-zinc-100", item.done && "line-through")} title={title}>
                     {title}
