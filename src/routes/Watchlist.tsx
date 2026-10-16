@@ -347,7 +347,7 @@ export function WatchlistPage() {
                     e.stopPropagation();
                     open(item);
                   }}
-                  className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                  className="cursor-pointer rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
                   title={item.folder ? "Open folder" : "Play"}
                 >
                   {item.folder ? <FolderOpen className="size-4" /> : <Play className="size-4" />}

@@ -448,7 +448,7 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
               e.stopPropagation();
               playItem(item);
             }}
-            className="absolute inset-0 m-auto flex size-12 items-center justify-center rounded-full bg-violet-600/90 text-white opacity-0 shadow-lg transition group-hover:opacity-100 hover:scale-105"
+            className="absolute inset-0 m-auto flex size-12 cursor-pointer items-center justify-center rounded-full bg-violet-600/90 text-white opacity-0 shadow-lg transition group-hover:opacity-100 hover:scale-105"
             title={progress && progress < 0.9 ? "Resume" : "Play"}
           >
             <Play className="ml-0.5 size-5 fill-current" />
