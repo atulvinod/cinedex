@@ -86,7 +86,7 @@ function FolderNode({ name, path, depth, icon }: { name: string; path: string; d
       <div
         onClick={() => navigate(browseUrl(path))}
         className={clsx(
-          "group flex cursor-default items-center gap-1 rounded-md py-1 pr-2 text-sm",
+          "group flex cursor-pointer items-center gap-1 rounded-md py-1 pr-2 text-sm",
           active ? "bg-violet-600/25 text-violet-100" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
         )}
         style={{ paddingLeft: 4 + depth * 14 }}
@@ -192,7 +192,7 @@ export function Sidebar() {
                     onClick={() => navigate(browseUrl(f.path))}
                     title={f.path}
                     className={clsx(
-                      "flex cursor-default items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
+                      "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
                       current?.toLowerCase() === f.path.toLowerCase()
                         ? "bg-violet-600/25 text-violet-100"
                         : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",

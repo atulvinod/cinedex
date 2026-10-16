@@ -273,7 +273,7 @@ export function WatchlistPage() {
             <li
               key={item.id}
               {...itemProps(item, index)}
-              className={clsx("group relative cursor-default", dragId === item.id && "opacity-40")}
+              className={clsx("group relative cursor-pointer", dragId === item.id && "opacity-40")}
             >
               {marker(index)}
               <div className="relative">
@@ -323,7 +323,7 @@ export function WatchlistPage() {
               key={item.id}
               {...itemProps(item, index)}
               className={clsx(
-                "group relative flex cursor-default items-center gap-3 rounded-lg border border-zinc-800/80 bg-zinc-900/50 p-2 pr-3 hover:border-zinc-700 hover:bg-zinc-900",
+                "group relative flex cursor-pointer items-center gap-3 rounded-lg border border-zinc-800/80 bg-zinc-900/50 p-2 pr-3 hover:border-zinc-700 hover:bg-zinc-900",
                 dragId === item.id && "opacity-40",
               )}
             >

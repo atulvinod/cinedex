@@ -166,7 +166,7 @@ function FolderTile({
       }}
       onDoubleClick={onOpen}
       className={clsx(
-        "group flex cursor-default items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-sm transition-shadow duration-500",
+        "group flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-sm transition-shadow duration-500",
         flash && "ring-2 ring-violet-500 ring-offset-2 ring-offset-zinc-950",
         selected
           ? "border-violet-500/70 bg-violet-600/20 text-violet-100"

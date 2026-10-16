@@ -150,7 +150,7 @@ export function Labels() {
               e.preventDefault();
               setMenu({ x: e.clientX, y: e.clientY, tag: t });
             }}
-            className="group relative cursor-default overflow-hidden rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-4 transition hover:border-zinc-700 hover:bg-zinc-900"
+            className="group relative cursor-pointer overflow-hidden rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-4 transition hover:border-zinc-700 hover:bg-zinc-900"
           >
             <div className="absolute inset-y-0 left-0 w-1" style={{ backgroundColor: t.color }} />
             <div className="flex items-start justify-between gap-2">

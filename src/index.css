@@ -20,6 +20,21 @@ textarea {
   @apply select-text;
 }
 
+/* Everything clickable gets the hand pointer (Tailwind v4 resets buttons to the arrow);
+   disabled controls keep the arrow so they read as inactive. */
+@layer base {
+  button:not(:disabled),
+  a[href],
+  [role="button"],
+  select,
+  summary,
+  label:has(> input[type="checkbox"]),
+  input[type="checkbox"]:not(:disabled),
+  input[type="range"] {
+    cursor: pointer;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
