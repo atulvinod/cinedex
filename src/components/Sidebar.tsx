@@ -68,8 +68,49 @@ function NavItem({ to, icon, label, badge }: { to: string; icon: React.ReactNode
   );
 }
 
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <div className="mb-1 mt-5 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">{children}</div>;
+const sectionKey = (id: string) => `sidebarSection:${id}`;
+
+function readCollapsed(id: string) {
+  try {
+    return localStorage.getItem(sectionKey(id)) === "collapsed";
+  } catch {
+    return false;
+  }
+}
+
+/** A sidebar heading that folds its items away; each section remembers its state. */
+function Section({ id, title, count, children }: { id: string; title: string; count?: number; children: React.ReactNode }) {
+  const [collapsed, setCollapsed] = useState(() => readCollapsed(id));
+  const toggle = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    try {
+      if (next) localStorage.setItem(sectionKey(id), "collapsed");
+      else localStorage.removeItem(sectionKey(id));
+    } catch {
+      // Not remembered this time; the toggle still works.
+    }
+  };
+  return (
+    <>
+      <button
+        onClick={toggle}
+        aria-expanded={!collapsed}
+        title={collapsed ? `Show ${title.toLowerCase()}` : `Hide ${title.toLowerCase()}`}
+        className="group mb-1 mt-5 flex w-full items-center gap-1 rounded px-2.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 hover:text-zinc-300"
+      >
+        <span>{title}</span>
+        {collapsed && count != null && <span className="font-normal normal-case tracking-normal text-zinc-600">{count}</span>}
+        <ChevronRight
+          className={clsx(
+            "ml-auto size-3.5 transition-transform",
+            !collapsed && "rotate-90 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
+          )}
+        />
+      </button>
+      {!collapsed && children}
+    </>
+  );
 }
 
 function FolderNode({
@@ -177,26 +218,27 @@ function SmartLabelsSection() {
 
   return (
     <>
-      <SectionTitle>Smart labels</SectionTitle>
-      {smart.map((s) => (
-        <div
-          key={s.id}
-          onClick={() => navigate(smartLabelUrl(s))}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            setMenu({ x: e.clientX, y: e.clientY, label: s });
-          }}
-          title={s.query}
-          className={clsx(
-            "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
-            activeId === s.id ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
-          )}
-        >
-          <Sparkles className="size-4 shrink-0" style={{ color: s.color }} />
-          <span className="flex-1 truncate">{s.name}</span>
-          <span className="text-xs tabular-nums text-zinc-600">{s.count}</span>
-        </div>
-      ))}
+      <Section id="smart-labels" title="Smart labels" count={smart.length}>
+        {smart.map((s) => (
+          <div
+            key={s.id}
+            onClick={() => navigate(smartLabelUrl(s))}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setMenu({ x: e.clientX, y: e.clientY, label: s });
+            }}
+            title={s.query}
+            className={clsx(
+              "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
+              activeId === s.id ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
+            )}
+          >
+            <Sparkles className="size-4 shrink-0" style={{ color: s.color }} />
+            <span className="flex-1 truncate">{s.name}</span>
+            <span className="text-xs tabular-nums text-zinc-600">{s.count}</span>
+          </div>
+        ))}
+      </Section>
       {menu && (
         <ContextMenu
           x={menu.x}
@@ -271,8 +313,7 @@ export function Sidebar() {
           <NavItem to="/stats" icon={<BarChart3 className="size-4" />} label="Stats" />
 
           {favorites.length > 0 && (
-            <>
-              <SectionTitle>Favorites</SectionTitle>
+            <Section id="favorites" title="Favorites" count={favorites.length}>
               {favorites.map((f) => {
                 const letter = f.path.slice(0, 2).toUpperCase();
                 const drive = drives.find((d) => d.path.slice(0, 2).toUpperCase() === letter);
@@ -303,14 +344,13 @@ export function Sidebar() {
                   </div>
                 );
               })}
-            </>
+            </Section>
           )}
 
           <SmartLabelsSection />
 
           {topLabels.length > 0 && (
-          <>
-            <SectionTitle>Labels</SectionTitle>
+          <Section id="labels" title="Labels" count={tags.length}>
             {topLabels.map((t) => (
               <NavLink
                 key={t.id}
@@ -333,20 +373,21 @@ export function Sidebar() {
                 All labels ({tags.length})…
               </NavLink>
             )}
-          </>
+          </Section>
         )}
 
-        <SectionTitle>Drives</SectionTitle>
-          {drives.map((d) => (
-            <FolderNode
-              key={d.path}
-              name={`${d.label} (${d.path.slice(0, 2)})`}
-              path={d.path}
-              depth={0}
-              icon={driveIcon(d)}
-              below={<DriveSpaceBar drive={d} compact />}
-            />
-          ))}
+        <Section id="drives" title="Drives" count={drives.length}>
+            {drives.map((d) => (
+              <FolderNode
+                key={d.path}
+                name={`${d.label} (${d.path.slice(0, 2)})`}
+                path={d.path}
+                depth={0}
+                icon={driveIcon(d)}
+                below={<DriveSpaceBar drive={d} compact />}
+              />
+            ))}
+        </Section>
         </nav>
         <div className="border-t border-zinc-800/80 p-2">
           <ScanIndicator />
