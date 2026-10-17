@@ -441,6 +441,11 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
             <CheckCircle2 className="size-5" />
           </span>
         )}
+        {item.size > 0 && (
+          <span className="absolute bottom-2 left-1.5 rounded bg-black/75 px-1.5 py-px text-[11px] font-medium tabular-nums text-zinc-100">
+            {formatSize(item.size)}
+          </span>
+        )}
         {v?.durationS != null && (
           <span className="absolute bottom-2 right-1.5 rounded bg-black/75 px-1.5 py-px text-[11px] font-medium tabular-nums text-zinc-100">
             {formatDuration(v.durationS)}
