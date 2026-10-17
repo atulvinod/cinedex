@@ -147,6 +147,8 @@ export function WatchlistPage() {
 
   const itemProps = (item: WatchItem, index: number) => ({
     draggable: true,
+    "data-nav": "item",
+    tabIndex: -1,
     onDragStart: (e: React.DragEvent) => {
       setDragId(item.id);
       e.dataTransfer.effectAllowed = "move";

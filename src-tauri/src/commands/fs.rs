@@ -391,6 +391,42 @@ pub async fn folder_previews(state: State<'_, AppState>, paths: Vec<String>) -> 
     Ok(previews)
 }
 
+/// Folders whose own name contains `text` (case-insensitive), found through the library's
+/// video paths: exact names first, then shallower folders, at most `limit`.
+pub fn folders_matching(conn: &rusqlite::Connection, text: &str, limit: usize) -> Result<Vec<String>> {
+    let needle = text.trim().to_lowercase();
+    if needle.is_empty() {
+        return Ok(Vec::new());
+    }
+    let pattern = format!("%{}%", needle.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+    let mut stmt = conn.prepare("SELECT path FROM video_files WHERE lower(path) LIKE ?1 ESCAPE '\\' LIMIT 5000")?;
+    let paths: Vec<String> = stmt.query_map([&pattern], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    let mut found: Vec<String> = Vec::new();
+    for p in &paths {
+        // Every ancestor folder (not the drive root, not the file itself) whose name matches.
+        let mut dir = Path::new(p).parent();
+        while let Some(d) = dir {
+            let Some(name) = d.file_name().map(|n| n.to_string_lossy().to_lowercase()) else { break };
+            if name.contains(&needle) {
+                let s = d.to_string_lossy().to_string();
+                if !found.iter().any(|f| f.eq_ignore_ascii_case(&s)) {
+                    found.push(s);
+                }
+            }
+            dir = d.parent();
+        }
+    }
+    let name_of = |p: &str| p.rsplit('\\').next().unwrap_or(p).to_lowercase();
+    found.sort_by_key(|p| (name_of(p) != needle, p.matches('\\').count(), p.to_lowercase()));
+    found.truncate(limit);
+    Ok(found)
+}
+
+#[tauri::command]
+pub async fn search_folders(state: State<'_, AppState>, text: String) -> Result<Vec<String>> {
+    folders_matching(&state.shared.db(), &text, 8)
+}
+
 /// Subfolders only, for the sidebar tree.
 #[tauri::command]
 pub async fn list_subfolders(path: String) -> Result<Vec<FolderEntry>> {
@@ -673,6 +709,32 @@ mod tests {
         assert_eq!(super::summarize_folder(&r.join("Ties")).preview.unwrap().0, r.join("Ties").join("a.mkv"), "ties go to the first by name");
 
         assert!(super::summarize_folder(&r.join("Empty")).preview.is_none());
+    }
+
+    #[test]
+    fn finds_folders_by_name_through_video_paths() {
+        let conn = crate::db::open_in_memory().unwrap();
+        for (i, p) in [
+            "F:\\Shows\\Season 1\\e1.mkv",
+            "F:\\Shows\\Season 2\\e1.mkv",
+            "F:\\Old Shows\\x.mkv",
+            "G:\\Movies\\showstopper.mkv",
+            "G:\\Movies\\Long Shows Archive\\y.mkv",
+        ]
+        .iter()
+        .enumerate()
+        {
+            crate::library::upsert_video(&conn, &format!("fp{i}"), 1, None, p, "v.mkv").unwrap();
+        }
+        let found = super::folders_matching(&conn, "shows", 8).unwrap();
+        assert_eq!(
+            found,
+            vec!["F:\\Shows", "F:\\Old Shows", "G:\\Movies\\Long Shows Archive"],
+            "exact name first, then shallower; file names and the drive root don't count"
+        );
+        assert_eq!(super::folders_matching(&conn, "season", 1).unwrap(), vec!["F:\\Shows\\Season 1"]);
+        assert!(super::folders_matching(&conn, "  ", 8).unwrap().is_empty());
+        assert!(super::folders_matching(&conn, "100%", 8).unwrap().is_empty(), "wildcards are literal");
     }
 
     #[test]

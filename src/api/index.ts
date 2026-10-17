@@ -29,6 +29,7 @@ export const api = {
   listDir: (path: string) => invoke<DirListing>("list_dir", { path }),
   listSubfolders: (path: string) => invoke<FolderEntry[]>("list_subfolders", { path }),
   folderPreviews: (paths: string[]) => invoke<FolderPreview[]>("folder_previews", { paths }),
+  searchFolders: (text: string) => invoke<string[]>("search_folders", { text }),
   revealInExplorer: (path: string) => invoke<void>("reveal_in_explorer", { path }),
   openInExplorer: (path: string) => invoke<void>("open_in_explorer", { path }),
   renameFile: (path: string, newName: string, withSubtitles: boolean) =>

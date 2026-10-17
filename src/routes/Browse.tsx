@@ -177,6 +177,8 @@ function FolderTile({
   const handlers = {
     role: "button",
     "data-key": folder.path,
+    "data-nav": "folder",
+    tabIndex: -1,
     title: folder.path,
     onContextMenu: (e: React.MouseEvent) => {
       e.preventDefault();
@@ -196,7 +198,7 @@ function FolderTile({
       <div
         {...handlers}
         className={clsx(
-          "group relative flex cursor-pointer flex-col items-center rounded-xl border p-2 pb-2.5 text-center transition-shadow duration-500",
+          "group relative flex cursor-pointer flex-col items-center rounded-xl border p-2 pb-2.5 text-center outline-none transition-shadow duration-500 focus-visible:ring-2 focus-visible:ring-violet-400",
           flash && "ring-2 ring-violet-500 ring-offset-2 ring-offset-zinc-950",
           selected ? "border-violet-500/70 bg-violet-600/20" : "border-transparent hover:bg-zinc-800/50",
         )}
@@ -215,7 +217,7 @@ function FolderTile({
     <div
       {...handlers}
       className={clsx(
-        "group flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm transition-shadow duration-500",
+        "group flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm outline-none transition-shadow duration-500 focus-visible:ring-2 focus-visible:ring-violet-400",
         flash && "ring-2 ring-violet-500 ring-offset-2 ring-offset-zinc-950",
         selected
           ? "border-violet-500/70 bg-violet-600/20 text-violet-100"

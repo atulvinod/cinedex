@@ -413,7 +413,16 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
   const res = resolutionLabel(v?.width ?? null, v?.height ?? null);
   const offline = v?.online === false;
   return (
-    <div data-key={item.key} onClick={onClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} className="group cursor-pointer">
+    <div
+      data-key={item.key}
+      data-nav="video"
+      data-selected={selected}
+      tabIndex={-1}
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
+      onContextMenu={onContextMenu}
+      className="group cursor-pointer outline-none focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950"
+    >
       <Thumb
         item={item}
         className={clsx(
@@ -489,11 +498,14 @@ function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTag
   return (
     <div
       data-key={item.key}
+      data-nav="video"
+      data-selected={selected}
+      tabIndex={-1}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
       className={clsx(
-        "group grid cursor-pointer grid-cols-[1fr_5rem_4.5rem_5rem_minmax(6rem,14rem)_2rem] items-center gap-3 border-b border-zinc-800/60 px-3 py-1.5 text-sm last:border-0",
+        "group grid cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-400 grid-cols-[1fr_5rem_4.5rem_5rem_minmax(6rem,14rem)_2rem] items-center gap-3 border-b border-zinc-800/60 px-3 py-1.5 text-sm last:border-0",
         selected ? "bg-violet-600/20" : "hover:bg-zinc-900",
         v?.online === false && "opacity-50",
       )}

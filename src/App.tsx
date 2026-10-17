@@ -1,10 +1,11 @@
-import { ArrowLeft, ArrowRight, FolderOpen, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, Command, FolderOpen, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api } from "./api";
 import { useBackendEvents } from "./api/events";
 import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/ui";
+import { Shortcuts } from "./components/Shortcuts";
 import { BulkBar } from "./components/VideoGrid";
 import { Browse } from "./routes/Browse";
 import { DrivesPage } from "./routes/Drives";
@@ -152,6 +153,14 @@ export function App() {
           <HistoryButtons />
           <SearchBox />
           <div className="ml-auto flex shrink-0 items-center gap-2">
+            <button
+              onClick={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))}
+              className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              title="Quick jump to a folder, label, video or page (Ctrl+K). Press ? for all shortcuts."
+            >
+              <Command className="size-4" />
+              <kbd className="rounded border border-zinc-700 px-1 font-mono text-[10px] text-zinc-500">Ctrl K</kbd>
+            </button>
             <OpenFolderButton />
             {import.meta.env.DEV && (
               <span
@@ -179,6 +188,7 @@ export function App() {
         </main>
       </div>
       <BulkBar />
+      <Shortcuts />
       <Toasts />
     </div>
   );

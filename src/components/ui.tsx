@@ -89,6 +89,7 @@ export function Popover({
   return createPortal(
     <div
       ref={ref}
+      data-overlay
       style={pos}
       className={clsx(
         "fixed z-50 rounded-lg border border-zinc-700/80 bg-zinc-900/95 shadow-2xl shadow-black/50 backdrop-blur",
@@ -167,7 +168,8 @@ export function Modal({ title, children, onClose }: { title: string; children: R
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onMouseDown={onClose}>
+    // data-overlay: global keyboard shortcuts stand down while a dialog or menu is open.
+    <div data-overlay className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onMouseDown={onClose}>
       <div
         className="w-full max-w-md rounded-xl border border-zinc-700/80 bg-zinc-900 p-5 shadow-2xl"
         onMouseDown={(e) => e.stopPropagation()}
