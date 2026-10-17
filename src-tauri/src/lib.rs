@@ -1,3 +1,4 @@
+mod backup;
 mod commands;
 mod db;
 mod error;
@@ -20,6 +21,7 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         // Native file drags out of the window (e.g. subtitles onto VLC).
         .plugin(tauri_plugin_drag::init())
         .setup(|app| {
@@ -29,6 +31,9 @@ pub fn run() {
             let thumbs_dir = data_dir.join("thumbs");
             std::fs::create_dir_all(&thumbs_dir)?;
             let conn = db::open(&data_dir.join("library.db"))?;
+            // Weekly safety net for the user's labels and history; never blocks startup.
+            let backups_dir = data_dir.join("backups");
+            let _ = backup::auto_backup(&conn, &backups_dir, std::time::SystemTime::now());
             let shared = Arc::new(Shared::new(conn, thumbs_dir));
             let indexer = indexer::spawn(shared.clone(), app.handle().clone());
             // Keep favorites searchable: rescan them in the background on every start.
@@ -37,7 +42,7 @@ pub fn run() {
                     indexer.scan(path.into());
                 }
             }
-            app.manage(AppState { shared, indexer });
+            app.manage(AppState { shared, indexer, backups_dir });
             Ok(())
         })
         // Thumbnails are served as `thumb://localhost/<fingerprint>.jpg`
@@ -87,6 +92,10 @@ pub fn run() {
             commands::settings::scan_folder,
             commands::settings::scan_favorites,
             commands::settings::scan_status,
+            commands::backup::backup_status,
+            commands::backup::create_backup,
+            commands::backup::inspect_backup,
+            commands::backup::restore_backup,
             commands::watchlist::list_watchlist,
             commands::watchlist::add_to_watchlist,
             commands::watchlist::remove_from_watchlist,

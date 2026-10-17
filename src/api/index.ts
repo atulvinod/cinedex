@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  BackupStatus,
+  BackupSummary,
   DeleteResult,
   DirListing,
   Drive,
@@ -10,6 +12,7 @@ import type {
   HomeData,
   LibraryVideo,
   RenameResult,
+  RestoreResult,
   ScanStatus,
   Tag,
   TagWithCount,
@@ -77,6 +80,11 @@ export const api = {
   setWatchlistDone: (id: number, done: boolean) => invoke<void>("set_watchlist_done", { id, done }),
   reorderWatchlist: (ids: number[]) => invoke<void>("reorder_watchlist", { ids }),
   clearWatchlist: (onlyDone: boolean) => invoke<void>("clear_watchlist", { onlyDone }),
+
+  backupStatus: () => invoke<BackupStatus>("backup_status"),
+  createBackup: (path: string) => invoke<BackupSummary>("create_backup", { path }),
+  inspectBackup: (path: string) => invoke<BackupSummary>("inspect_backup", { path }),
+  restoreBackup: (path: string) => invoke<RestoreResult>("restore_backup", { path }),
 };
 
 /** Resolve video ids for cards, fingerprinting any files not yet in the library. */

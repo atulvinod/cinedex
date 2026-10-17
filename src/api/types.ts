@@ -152,3 +152,25 @@ export interface FolderContents {
   folders: number;
   totalSize: number;
 }
+
+export interface BackupSummary {
+  videos: number;
+  labels: number;
+  labelled: number;
+  watchlist: number;
+  history: number;
+  favorites: number;
+  created: string | null;
+}
+
+export interface BackupStatus {
+  dir: string;
+  lastAuto: string | null;
+  autoCount: number;
+  keep: number;
+}
+
+export interface RestoreResult {
+  summary: BackupSummary;
+  safetyCopy: string;
+}

@@ -79,6 +79,16 @@ const MIGRATIONS: &[&str] = &[
     );",
 ];
 
+/// Schema version a fully migrated library has.
+pub fn latest_version() -> usize {
+    MIGRATIONS.len()
+}
+
+#[cfg(test)]
+pub fn first_migration() -> &'static str {
+    MIGRATIONS[0]
+}
+
 pub fn run(conn: &Connection) -> rusqlite::Result<()> {
     let current: usize = conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? as usize;
     for (i, sql) in MIGRATIONS.iter().enumerate().skip(current) {

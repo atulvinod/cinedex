@@ -1,9 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { CheckCircle2, XCircle } from "lucide-react";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { ArchiveRestore, CheckCircle2, DatabaseBackup, FolderOpen, Loader2, XCircle } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
-import { Button, PageHeader } from "../components/ui";
+import type { BackupSummary } from "../api/types";
+import { Button, Modal, PageHeader } from "../components/ui";
 import { formatSize } from "../lib/format";
 import { toastError, useUi } from "../store";
 
@@ -22,6 +24,123 @@ function Section({ title, description, children }: { title: string; description?
       {description && <p className="mt-0.5 text-sm text-zinc-500">{description}</p>}
       <div className="mt-4">{children}</div>
     </section>
+  );
+}
+
+const BACKUP_FILTERS = [{ name: "Cinedex backup", extensions: ["db"] }];
+
+function describe(s: BackupSummary): string {
+  const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+  return [
+    n(s.videos, "video"),
+    `${n(s.labels, "label")} on ${n(s.labelled, "video")}`,
+    n(s.history, "history entry", "history entries"),
+    n(s.watchlist, "watchlist item"),
+    n(s.favorites, "favorite"),
+  ].join(", ");
+}
+
+const longDate = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "an unknown date";
+
+/** Back up / restore the library database, plus the weekly automatic backups. */
+function BackupSection() {
+  const qc = useQueryClient();
+  const toast = useUi((s) => s.toast);
+  const { data: status } = useQuery({ queryKey: ["backup-status"], queryFn: api.backupStatus });
+  const [pending, setPending] = useState<{ path: string; summary: BackupSummary } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const backUp = async () => {
+    try {
+      const stamp = new Date().toISOString().slice(0, 10);
+      const path = await save({ defaultPath: `Cinedex backup ${stamp}.db`, filters: BACKUP_FILTERS });
+      if (!path) return;
+      const summary = await api.createBackup(path);
+      toast(`Backed up ${describe(summary)}`);
+    } catch (e) {
+      toastError(e);
+    }
+  };
+
+  const chooseRestore = async () => {
+    try {
+      const path = await open({ multiple: false, directory: false, filters: BACKUP_FILTERS });
+      if (typeof path !== "string") return;
+      setPending({ path, summary: await api.inspectBackup(path) });
+    } catch (e) {
+      toastError(e);
+    }
+  };
+
+  const restore = async () => {
+    if (!pending) return;
+    setBusy(true);
+    try {
+      const r = await api.restoreBackup(pending.path);
+      qc.invalidateQueries();
+      toast(`Restored ${describe(r.summary)}. Your previous library was saved to the backups folder.`);
+      setPending(null);
+    } catch (e) {
+      toastError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Section
+      title="Library backup"
+      description="Saves your labels, watch history, resume points, watchlist, favorites and settings to a single file. Thumbnails aren't included; they regenerate."
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="primary" onClick={backUp}>
+          <DatabaseBackup className="size-4" /> Back up now…
+        </Button>
+        <Button onClick={chooseRestore}>
+          <ArchiveRestore className="size-4" /> Restore from backup…
+        </Button>
+      </div>
+      <div className="mt-4 flex items-center justify-between gap-4 rounded-lg bg-zinc-900/60 px-3 py-2.5">
+        <span className="text-sm text-zinc-400">
+          Automatic weekly backups:{" "}
+          {status?.lastAuto ? (
+            <>
+              last on <span className="text-zinc-200">{longDate(status.lastAuto)}</span> · {status.autoCount} of {status.keep} kept
+            </>
+          ) : (
+            "none yet. The first is made the next time Cinedex starts."
+          )}
+        </span>
+        {status && (
+          <Button variant="ghost" onClick={() => api.openInExplorer(status.dir).catch(toastError)}>
+            <FolderOpen className="size-4" /> Open backups folder
+          </Button>
+        )}
+      </div>
+      {pending && (
+        <Modal title="Restore this backup?" onClose={() => !busy && setPending(null)}>
+          <div className="truncate text-xs text-zinc-500" title={pending.path}>
+            {pending.path}
+          </div>
+          <p className="mt-3 text-sm text-zinc-200">
+            Saved {longDate(pending.summary.created)} with {describe(pending.summary)}.
+          </p>
+          <p className="mt-2 text-sm text-zinc-400">
+            Your current labels, history, watchlist, favorites and settings will be replaced by the backup's. A copy of your
+            current library is saved to the backups folder first, so you can undo this by restoring that copy.
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setPending(null)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={restore} disabled={busy}>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <ArchiveRestore className="size-4" />} Restore
+            </Button>
+          </div>
+        </Modal>
+      )}
+    </Section>
   );
 }
 
@@ -142,6 +261,8 @@ export function SettingsPage() {
           </Button>
         </div>
       </Section>
+
+      <BackupSection />
 
       <Section title="Thumbnail cache">
         <div className="flex items-center justify-between">

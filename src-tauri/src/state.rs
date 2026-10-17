@@ -22,6 +22,8 @@ impl Shared {
 pub struct AppState {
     pub shared: Arc<Shared>,
     pub indexer: Indexer,
+    /// Automatic backups and pre-restore safety copies.
+    pub backups_dir: PathBuf,
 }
 
 pub fn get_setting(conn: &Connection, key: &str) -> Option<String> {

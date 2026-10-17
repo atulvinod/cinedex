@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod fs;
 pub mod library;
 pub mod player;
