@@ -1,6 +1,7 @@
 mod backup;
 mod commands;
 mod db;
+mod duplicates;
 mod error;
 mod fingerprint;
 mod indexer;
@@ -67,6 +68,7 @@ pub fn run() {
             commands::library::index_paths,
             commands::library::set_watched,
             commands::library::ensure_media,
+            commands::library::list_duplicates,
             commands::library::list_tags,
             commands::library::create_tag,
             commands::library::update_tag,

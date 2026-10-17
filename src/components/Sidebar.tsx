@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
   ChevronRight,
+  Copy,
   Folder,
   HardDrive,
   Home,
@@ -179,6 +180,7 @@ export function Sidebar() {
             label="Today's watchlist"
             badge={watchlist.filter((i) => !i.done).length}
           />
+          <NavItem to="/duplicates" icon={<Copy className="size-4" />} label="Duplicates" />
 
           {favorites.length > 0 && (
             <>

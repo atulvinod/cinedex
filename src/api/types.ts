@@ -174,3 +174,17 @@ export interface RestoreResult {
   summary: BackupSummary;
   safetyCopy: string;
 }
+
+export interface DuplicateCopy {
+  path: string;
+  exists: boolean;
+  driveOffline: boolean;
+  created: number | null;
+  mtime: number | null;
+}
+
+export interface DuplicateGroup {
+  video: LibraryVideo;
+  copies: DuplicateCopy[];
+  reclaimable: number;
+}

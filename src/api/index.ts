@@ -4,6 +4,7 @@ import type {
   BackupSummary,
   DeleteResult,
   DirListing,
+  DuplicateGroup,
   Drive,
   Favorite,
   FolderContents,
@@ -37,6 +38,7 @@ export const api = {
   indexPaths: (paths: string[]) => invoke<number[]>("index_paths", { paths }),
   setWatched: (videoIds: number[], watched: boolean) => invoke<void>("set_watched", { videoIds, watched }),
   ensureMedia: (videoIds: number[]) => invoke<void>("ensure_media", { videoIds }),
+  listDuplicates: () => invoke<DuplicateGroup[]>("list_duplicates"),
 
   listTags: () => invoke<TagWithCount[]>("list_tags"),
   createTag: (name: string, color?: string) => invoke<Tag>("create_tag", { name, color }),

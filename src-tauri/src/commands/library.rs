@@ -269,3 +269,14 @@ pub async fn clear_history(state: State<'_, AppState>) -> Result<()> {
     state.shared.db().execute("DELETE FROM watch_history", [])?;
     Ok(())
 }
+
+// ---------- duplicates ----------
+
+/// Videos with more than one identical copy on disk.
+#[tauri::command]
+pub async fn list_duplicates(state: State<'_, AppState>) -> Result<Vec<crate::duplicates::DuplicateGroup>> {
+    let shared = state.shared.clone();
+    tauri::async_runtime::spawn_blocking(move || crate::duplicates::find(&shared.db(), &shared.thumbs_dir))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))?
+}
