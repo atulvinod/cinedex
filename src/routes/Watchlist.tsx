@@ -1,14 +1,15 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowDownToLine, ArrowUpToLine, Check, CheckCircle2, Film, Folder, FolderOpen, FolderSearch, GripVertical, ListChecks, Play, Trash2, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, Check, CheckCircle2, Film, FolderOpen, FolderSearch, GripVertical, ListChecks, Play, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
-import type { WatchItem } from "../api/types";
+import type { FolderPreview, WatchItem } from "../api/types";
 import { browseUrl, parentFolder } from "../components/Sidebar";
 import { Button, ConfirmDialog, ContextMenu, EmptyState, PageHeader, type MenuItem } from "../components/ui";
 import { playItem } from "../components/VideoGrid";
 import { ViewModeToggle } from "../components/ViewModeToggle";
+import { FolderGraphic, folderMeta } from "../components/FolderPreview";
 import { folderName, formatDuration, fromLibrary, progressOf, thumbSrc } from "../lib/format";
 import { useRemoveFromWatchlist, useWatchlist } from "../lib/watchlist";
 import { toastError } from "../store";
@@ -30,14 +31,7 @@ function Thumbnail({ item, className }: { item: WatchItem; className?: string })
   const progress = progressOf(v);
   return (
     <div className={clsx("relative aspect-video shrink-0 overflow-hidden bg-gradient-to-br from-zinc-800 to-zinc-900", className)}>
-      {item.folder ? (
-        <div className="flex size-full flex-col items-center justify-center gap-1 text-amber-400/80">
-          <Folder className="size-8 fill-amber-400/20" strokeWidth={1.5} />
-          <span className="text-[10px] font-medium text-zinc-400">
-            {item.folder.videoCount} video{item.folder.videoCount === 1 ? "" : "s"}
-          </span>
-        </div>
-      ) : src && !failed ? (
+      {src && !failed ? (
         <img src={src} onError={() => setFailed(true)} className="size-full object-cover" draggable={false} />
       ) : (
         <div className="flex size-full items-center justify-center text-zinc-600">
@@ -64,10 +58,12 @@ function containingAvailable(item: WatchItem): boolean {
   return !!item.video?.path && item.video.online;
 }
 
-function details(item: WatchItem): { title: string; meta: string; missing: boolean } {
+function details(item: WatchItem, preview?: FolderPreview): { title: string; meta: string; missing: boolean } {
   if (item.folder) {
     const f = item.folder;
-    return { title: f.name, meta: f.exists ? parentFolder(f.path) : `${f.path} — folder not found`, missing: !f.exists };
+    if (!f.exists) return { title: f.name, meta: `${f.path} — folder not found`, missing: true };
+    const counts = folderMeta(preview);
+    return { title: f.name, meta: counts ? `${parentFolder(f.path)} · ${counts}` : parentFolder(f.path), missing: false };
   }
   const v = item.video!;
   const parts: string[] = [];
@@ -83,6 +79,14 @@ export function WatchlistPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { data: items = [], isLoading } = useWatchlist();
+  const folderPaths = items.flatMap((i) => (i.folder?.exists ? [i.folder.path] : []));
+  const { data: previews = [] } = useQuery({
+    queryKey: ["folder-previews", "watchlist", folderPaths.join("|")],
+    queryFn: () => api.folderPreviews(folderPaths),
+    enabled: folderPaths.length > 0,
+  });
+  const previewByPath = new Map(previews.map((p) => [p.path.toLowerCase(), p]));
+  const previewOf = (item: WatchItem) => (item.folder ? previewByPath.get(item.folder.path.toLowerCase()) : undefined);
   const remove = useRemoveFromWatchlist();
   const [confirmClear, setConfirmClear] = useState(false);
   // Drag-to-reorder: the dragged item and the gap it would drop into.
@@ -268,7 +272,7 @@ export function WatchlistPage() {
         }}
       >
         {items.map((item, index) => {
-          const { title, meta, missing } = details(item);
+          const { title, meta, missing } = details(item, previewOf(item));
           return view === "grid" ? (
             <li
               key={item.id}
@@ -277,15 +281,24 @@ export function WatchlistPage() {
             >
               {marker(index)}
               <div className="relative">
-                <Thumbnail
-                  item={item}
+                {item.folder ? (
+                  <FolderGraphic preview={previewOf(item)} className={clsx((item.done || missing) && "opacity-50")} />
+                ) : (
+                  <Thumbnail
+                    item={item}
+                    className={clsx(
+                      "w-full rounded-lg ring-2 ring-transparent transition group-hover:ring-zinc-700",
+                      (item.done || missing) && "opacity-50",
+                    )}
+                  />
+                )}
+                {doneCheckbox(item, clsx("absolute left-2 bg-black/60 backdrop-blur", item.folder ? "top-6" : "top-2"))}
+                <div
                   className={clsx(
-                    "w-full rounded-lg ring-2 ring-transparent transition group-hover:ring-zinc-700",
-                    (item.done || missing) && "opacity-50",
+                    "absolute right-1.5 flex gap-1 opacity-0 transition group-hover:opacity-100",
+                    item.folder ? "top-5" : "top-1.5",
                   )}
-                />
-                {doneCheckbox(item, "absolute left-2 top-2 bg-black/60 backdrop-blur")}
-                <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 transition group-hover:opacity-100">
+                >
                   <button
                     disabled={!containingAvailable(item)}
                     onClick={(e) => {
@@ -331,7 +344,11 @@ export function WatchlistPage() {
               <GripVertical className="size-4 shrink-0 cursor-grab text-zinc-600 group-hover:text-zinc-400" />
               {doneCheckbox(item)}
               <div className={clsx("flex min-w-0 flex-1 items-center gap-3", (item.done || missing) && "opacity-50")}>
-                <Thumbnail item={item} className="w-36 rounded-md" />
+                {item.folder ? (
+                  <FolderGraphic preview={previewOf(item)} compact className="w-36 shrink-0" />
+                ) : (
+                  <Thumbnail item={item} className="w-36 rounded-md" />
+                )}
                 <div className="min-w-0">
                   <div className={clsx("truncate text-sm font-medium text-zinc-100", item.done && "line-through")} title={title}>
                     {title}

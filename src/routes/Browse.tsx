@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowUp, Captions, Check, ChevronRight, Film, Folder, FolderOpen, ListChecks, ListPlus, ListX, Loader2, Pencil, ScanSearch, Star, Tags, Trash2, X } from "lucide-react";
+import { ArrowUp, Captions, Check, ChevronRight, Folder, FolderOpen, ListChecks, ListPlus, ListX, Loader2, Pencil, ScanSearch, Star, Tags, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
@@ -8,13 +8,14 @@ import type { CardItem, FolderEntry, FolderPreview } from "../api/types";
 import { browseUrl } from "../components/Sidebar";
 import { DeleteDialog } from "../components/DeleteDialog";
 import { DeleteFoldersDialog } from "../components/DeleteFoldersDialog";
+import { FolderGraphic, folderMeta } from "../components/FolderPreview";
 import { RenameDialog } from "../components/RenameDialog";
 import { SortMenu } from "../components/SortMenu";
 import { ViewModeToggle } from "../components/ViewModeToggle";
 import { Button, ContextMenu, EmptyState, Modal } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
 import { dragOutHandler } from "../lib/drag";
-import { formatSize, fromFile, thumbUrl } from "../lib/format";
+import { fromFile, thumbUrl } from "../lib/format";
 import { sortFolders, sortVideos } from "../lib/sort";
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
 import { toastError, useUi } from "../store";
@@ -128,56 +129,6 @@ function TagFoldersDialog({
         </Button>
       </div>
     </Modal>
-  );
-}
-
-/** "12 videos · 5.4 GB", "3 folders" or "Empty". */
-function folderMeta(preview?: FolderPreview): string {
-  if (!preview) return "";
-  if (preview.videoCount > 0) {
-    return `${preview.videoCount} video${preview.videoCount === 1 ? "" : "s"} · ${formatSize(preview.totalSize)}`;
-  }
-  if (preview.folderCount > 0) return `${preview.folderCount} folder${preview.folderCount === 1 ? "" : "s"}`;
-  return "Empty";
-}
-
-/** Thumbnail-first folder: a full 16:9 preview in an amber frame with a folder tab on top. */
-function FolderGraphic({ preview }: { preview?: FolderPreview }) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const src = preview?.thumb ? thumbUrl(preview.thumb) : null;
-  const empty = !!preview && preview.videoCount === 0 && preview.folderCount === 0;
-  const badge = "flex items-center gap-1 rounded bg-black/70 px-1.5 py-px text-[11px] font-medium tabular-nums text-amber-100";
-  return (
-    <div className="relative w-full pt-3.5">
-      <div className="absolute left-0 top-0 h-5 w-[38%] rounded-t-lg bg-amber-500 transition-colors group-hover:bg-amber-400" />
-      <div className="relative aspect-video overflow-hidden rounded-lg rounded-tl-none border-[3px] border-amber-500 bg-zinc-800 transition-colors group-hover:border-amber-400">
-        {src && failedSrc !== src ? (
-          <img src={src} onError={() => setFailedSrc(src)} className="size-full object-cover" draggable={false} loading="lazy" />
-        ) : (
-          <div className="flex size-full items-center justify-center text-zinc-600">
-            {empty ? (
-              <Folder className="size-9 fill-amber-400/10 text-amber-400/40" strokeWidth={1.5} />
-            ) : (
-              <Film className="size-8" strokeWidth={1.5} />
-            )}
-          </div>
-        )}
-        {!!preview && (preview.videoCount > 0 || preview.folderCount > 0) && (
-          <div className="absolute bottom-1.5 right-1.5 flex gap-1">
-            {preview.folderCount > 0 && (
-              <span className={badge} title={`${preview.folderCount} subfolder${preview.folderCount === 1 ? "" : "s"}`}>
-                <Folder className="size-3" /> {preview.folderCount}
-              </span>
-            )}
-            {preview.videoCount > 0 && (
-              <span className={badge} title={`${preview.videoCount} video${preview.videoCount === 1 ? "" : "s"}`}>
-                <Film className="size-3" /> {preview.videoCount}
-              </span>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
   );
 }
 
