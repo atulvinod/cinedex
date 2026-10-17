@@ -7,6 +7,7 @@ import { api } from "../api";
 import type { CardItem, FolderEntry, FolderPreview } from "../api/types";
 import { browseUrl } from "../components/Sidebar";
 import { DeleteDialog } from "../components/DeleteDialog";
+import { DeleteFoldersDialog } from "../components/DeleteFoldersDialog";
 import { RenameDialog } from "../components/RenameDialog";
 import { SortMenu } from "../components/SortMenu";
 import { ViewModeToggle } from "../components/ViewModeToggle";
@@ -296,6 +297,7 @@ function FolderBulkBar({
   onSelectAll,
   onTag,
   onWatchlist,
+  onDelete,
   onClear,
 }: {
   count: number;
@@ -303,6 +305,7 @@ function FolderBulkBar({
   onSelectAll: () => void;
   onTag: () => void;
   onWatchlist: () => void;
+  onDelete: () => void;
   onClear: () => void;
 }) {
   return (
@@ -324,6 +327,13 @@ function FolderBulkBar({
       <Button variant="primary" onClick={onTag}>
         <Tags className="size-4" /> Tag videos…
       </Button>
+      <button
+        onClick={onDelete}
+        className="ml-1 rounded-md p-1.5 text-zinc-400 hover:bg-red-500/15 hover:text-red-300"
+        title="Delete the selected folders"
+      >
+        <Trash2 className="size-4" />
+      </button>
       <button onClick={onClear} className="ml-1 rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100" title="Clear selection (Esc)">
         <X className="size-4" />
       </button>
@@ -341,6 +351,7 @@ export function Browse() {
   const [tagDialog, setTagDialog] = useState<{ folders: string[]; recursive: boolean } | null>(null);
   const [subMenu, setSubMenu] = useState<{ x: number; y: number; path: string } | null>(null);
   const [folderMenu, setFolderMenu] = useState<{ x: number; y: number; path: string } | null>(null);
+  const [deletingFolders, setDeletingFolders] = useState<string[] | null>(null);
   const addToWatchlist = useAddToWatchlist();
   const removeFromWatchlist = useRemoveFromWatchlist();
   const watchlist = useWatchlistMembership();
@@ -580,6 +591,7 @@ export function Browse() {
           onSelectAll={() => setSelectedFolders(folders.map((f) => f.path))}
           onTag={() => setTagDialog({ folders: selectedFolders, recursive: true })}
           onWatchlist={() => addToWatchlist({ folders: selectedFolders })}
+          onDelete={() => setDeletingFolders(selectedFolders)}
           onClear={clearFolders}
         />
       )}
@@ -619,10 +631,20 @@ export function Browse() {
                   disabled: multi,
                   onClick: () => api.revealInExplorer(folderMenu.path).catch(toastError),
                 },
+                { separator: true, label: "" },
+                {
+                  label: multi ? `Delete ${targets.length} folders…` : "Delete…",
+                  icon: <Trash2 className="size-3.5" />,
+                  danger: true,
+                  onClick: () => setDeletingFolders(targets),
+                },
               ]}
             />
           );
         })()}
+      {deletingFolders && (
+        <DeleteFoldersDialog paths={deletingFolders} onDone={clearFolders} onClose={() => setDeletingFolders(null)} />
+      )}
       {subMenu && (
         <ContextMenu
           x={subMenu.x}

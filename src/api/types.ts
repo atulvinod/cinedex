@@ -145,3 +145,10 @@ export interface FolderPreview {
   totalSize: number;
   folderCount: number;
 }
+
+export interface FolderContents {
+  files: number;
+  videos: number;
+  folders: number;
+  totalSize: number;
+}

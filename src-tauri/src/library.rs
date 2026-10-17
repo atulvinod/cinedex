@@ -155,6 +155,34 @@ pub fn forget_path(conn: &Connection, thumbs_dir: &Path, path: &str) -> Result<b
     }
 }
 
+/// Forget a deleted folder: every video file under it (via [`forget_path`]), plus favorites and
+/// watchlist folder entries for it or anything inside it. Returns how many video records went.
+pub fn forget_folder(conn: &Connection, thumbs_dir: &Path, folder: &str) -> Result<usize> {
+    let folder = folder.trim_end_matches('\\');
+    // Paths can contain LIKE wildcards; escape them so only the folder's own subtree matches.
+    // e.g. `D:\Shows` -> `D:\\Shows\\%`: the escaped folder, an escaped separator, then any rest.
+    let pattern = format!("{}\\\\%", folder.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+    let files: Vec<String> = {
+        let mut stmt = conn.prepare("SELECT path FROM video_files WHERE path LIKE ?1 ESCAPE '\\'")?;
+        let rows = stmt.query_map([&pattern], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        rows
+    };
+    let mut removed = 0;
+    for f in files {
+        if forget_path(conn, thumbs_dir, &f)? {
+            removed += 1;
+        }
+    }
+    for table_col in [("favorite_folders", "path"), ("watchlist", "folder_path")] {
+        let (table, col) = table_col;
+        conn.execute(
+            &format!("DELETE FROM {table} WHERE {col} = ?1 COLLATE NOCASE OR {col} LIKE ?2 ESCAPE '\\'"),
+            params![folder, pattern],
+        )?;
+    }
+    Ok(removed)
+}
+
 /// Make sure the file at `path` has a library record, hashing it if needed.
 pub fn ensure_indexed(shared: &Shared, path: &Path) -> Result<i64> {
     let meta = std::fs::metadata(path)?;
@@ -312,6 +340,34 @@ mod tests {
         forget_path(&conn, thumbs.path(), "D:\\a.mkv").unwrap();
         let p: String = conn.query_row("SELECT last_known_path FROM videos WHERE id = ?", [id], |r| r.get(0)).unwrap();
         assert_eq!(p, "E:\\copy.mkv");
+    }
+
+    #[test]
+    fn forgetting_a_folder_drops_its_subtree_only() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let thumbs = tempfile::tempdir().unwrap();
+        upsert_video(&conn, "f1", 1, None, "D:\\Shows\\a.mkv", "a.mkv").unwrap();
+        upsert_video(&conn, "f2", 1, None, "D:\\Shows\\S1\\b.mkv", "b.mkv").unwrap();
+        upsert_video(&conn, "f3", 1, None, "D:\\Shows2\\c.mkv", "c.mkv").unwrap(); // sibling with a shared prefix
+        upsert_video(&conn, "f4", 1, None, "D:\\100%_real\\d.mkv", "d.mkv").unwrap();
+        conn.execute_batch(
+            "INSERT INTO favorite_folders(path,label) VALUES ('D:\\Shows','Shows'),('D:\\Shows\\S1','S1'),('D:\\Shows2','Shows2');
+             INSERT INTO watchlist(folder_path,position,added_at) VALUES ('D:\\Shows\\S1',0,'t'),('D:\\Shows2',1,'t');",
+        )
+        .unwrap();
+
+        assert_eq!(forget_folder(&conn, thumbs.path(), "D:\\Shows").unwrap(), 2);
+        let names = |sql: &str| -> Vec<String> {
+            let mut st = conn.prepare(sql).unwrap();
+            st.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect()
+        };
+        assert_eq!(names("SELECT filename FROM videos ORDER BY filename"), vec!["c.mkv", "d.mkv"]);
+        assert_eq!(names("SELECT path FROM favorite_folders"), vec!["D:\\Shows2"]);
+        assert_eq!(names("SELECT folder_path FROM watchlist"), vec!["D:\\Shows2"]);
+
+        // Wildcard characters in the folder name are matched literally.
+        assert_eq!(forget_folder(&conn, thumbs.path(), "D:\\100%_real").unwrap(), 1);
+        assert_eq!(forget_folder(&conn, thumbs.path(), "D:\\1").unwrap(), 0);
     }
 
     #[test]

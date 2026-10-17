@@ -4,6 +4,7 @@ import type {
   DirListing,
   Drive,
   Favorite,
+  FolderContents,
   FolderEntry,
   FolderPreview,
   HomeData,
@@ -26,6 +27,8 @@ export const api = {
   renameFile: (path: string, newName: string, withSubtitles: boolean) =>
     invoke<RenameResult>("rename_file", { path, newName, withSubtitles }),
   deleteFiles: (paths: string[], withSubtitles: boolean) => invoke<DeleteResult>("delete_files", { paths, withSubtitles }),
+  folderContents: (paths: string[]) => invoke<FolderContents>("folder_contents", { paths }),
+  deleteFolders: (paths: string[]) => invoke<DeleteResult>("delete_folders", { paths }),
 
   getVideo: (id: number) => invoke<LibraryVideo | null>("get_video", { id }),
   indexPaths: (paths: string[]) => invoke<number[]>("index_paths", { paths }),

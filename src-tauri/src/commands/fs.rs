@@ -549,6 +549,74 @@ pub async fn delete_files(state: State<'_, AppState>, paths: Vec<String>, with_s
     .map_err(|e| Error::msg(e.to_string()))?
 }
 
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderContents {
+    pub files: usize,
+    pub videos: usize,
+    pub folders: usize,
+    pub total_size: u64,
+}
+
+fn tally_folder(dir: &Path, into: &mut FolderContents) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let Ok(t) = entry.file_type() else { continue };
+        if t.is_dir() {
+            into.folders += 1;
+            tally_folder(&entry.path(), into);
+        } else if t.is_file() {
+            into.files += 1;
+            into.total_size += entry.metadata().map(|m| m.len()).unwrap_or(0);
+            if is_video(&entry.file_name().to_string_lossy()) {
+                into.videos += 1;
+            }
+        }
+    }
+}
+
+/// Everything inside these folders (recursively), for the delete confirmation.
+#[tauri::command]
+pub async fn folder_contents(paths: Vec<String>) -> Result<FolderContents> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut total = FolderContents::default();
+        for p in paths {
+            tally_folder(Path::new(&normalize_path(&p)), &mut total);
+        }
+        total
+    })
+    .await
+    .map_err(|e| Error::msg(e.to_string()))
+}
+
+/// A drive root like `D:\`; never deleted.
+fn is_drive_root(path: &str) -> bool {
+    let p = path.trim_end_matches('\\');
+    p.len() <= 2
+}
+
+/// Move folders (with everything inside) to the Recycle Bin and forget their contents:
+/// library records, favorites and watchlist entries.
+#[tauri::command]
+pub async fn delete_folders(state: State<'_, AppState>, paths: Vec<String>) -> Result<DeleteResult> {
+    let shared = state.shared.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<DeleteResult> {
+        let mut result = DeleteResult { deleted: 0, subtitles_deleted: 0, failed: Vec::new() };
+        for p in paths {
+            let path = normalize_path(&p);
+            let name = Path::new(&path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or(path.clone());
+            if is_drive_root(&path) || !Path::new(&path).is_dir() || trash::delete(&path).is_err() {
+                result.failed.push(name);
+                continue;
+            }
+            result.deleted += 1;
+            crate::library::forget_folder(&shared.db(), &shared.thumbs_dir, &path)?;
+        }
+        Ok(result)
+    })
+    .await
+    .map_err(|e| Error::msg(e.to_string()))?
+}
+
 /// Open a folder itself in Explorer (as opposed to selecting it in its parent).
 #[tauri::command]
 pub async fn open_in_explorer(path: String) -> Result<()> {
@@ -605,6 +673,27 @@ mod tests {
         assert_eq!(super::summarize_folder(&r.join("Ties")).preview.unwrap().0, r.join("Ties").join("a.mkv"), "ties go to the first by name");
 
         assert!(super::summarize_folder(&r.join("Empty")).preview.is_none());
+    }
+
+    #[test]
+    fn drive_roots_are_protected() {
+        assert!(super::is_drive_root("D:\\"));
+        assert!(super::is_drive_root("D:"));
+        assert!(!super::is_drive_root("D:\\Movies"));
+    }
+
+    #[test]
+    fn tallies_folder_contents_recursively() {
+        let root = tempfile::tempdir().unwrap();
+        let r = root.path();
+        std::fs::create_dir_all(r.join("S1/Extras")).unwrap();
+        std::fs::write(r.join("a.mkv"), vec![0u8; 100]).unwrap();
+        std::fs::write(r.join("notes.txt"), vec![0u8; 10]).unwrap();
+        std::fs::write(r.join("S1/e1.mp4"), vec![0u8; 50]).unwrap();
+        std::fs::write(r.join("S1/Extras/x.avi"), vec![0u8; 5]).unwrap();
+        let mut t = super::FolderContents::default();
+        super::tally_folder(r, &mut t);
+        assert_eq!((t.files, t.videos, t.folders, t.total_size), (4, 3, 2, 165));
     }
 
     #[test]
