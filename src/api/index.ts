@@ -5,6 +5,7 @@ import type {
   Drive,
   Favorite,
   FolderEntry,
+  FolderPreview,
   HomeData,
   LibraryVideo,
   RenameResult,
@@ -19,6 +20,7 @@ export const api = {
   listDrives: () => invoke<Drive[]>("list_drives"),
   listDir: (path: string) => invoke<DirListing>("list_dir", { path }),
   listSubfolders: (path: string) => invoke<FolderEntry[]>("list_subfolders", { path }),
+  folderPreviews: (paths: string[]) => invoke<FolderPreview[]>("folder_previews", { paths }),
   revealInExplorer: (path: string) => invoke<void>("reveal_in_explorer", { path }),
   openInExplorer: (path: string) => invoke<void>("open_in_explorer", { path }),
   renameFile: (path: string, newName: string, withSubtitles: boolean) =>

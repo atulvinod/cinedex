@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowUp, Captions, Check, ChevronRight, Folder, FolderOpen, ListChecks, ListPlus, ListX, Loader2, Pencil, ScanSearch, Star, Tags, Trash2, X } from "lucide-react";
+import { ArrowUp, Captions, Check, ChevronRight, Film, Folder, FolderOpen, ListChecks, ListPlus, ListX, Loader2, Pencil, ScanSearch, Star, Tags, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import type { CardItem, FolderEntry } from "../api/types";
+import type { CardItem, FolderEntry, FolderPreview } from "../api/types";
 import { browseUrl } from "../components/Sidebar";
 import { DeleteDialog } from "../components/DeleteDialog";
 import { RenameDialog } from "../components/RenameDialog";
@@ -13,7 +13,7 @@ import { ViewModeToggle } from "../components/ViewModeToggle";
 import { Button, ContextMenu, EmptyState, Modal } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
 import { dragOutHandler } from "../lib/drag";
-import { fromFile } from "../lib/format";
+import { formatSize, fromFile, thumbUrl } from "../lib/format";
 import { sortFolders, sortVideos } from "../lib/sort";
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
 import { toastError, useUi } from "../store";
@@ -130,8 +130,60 @@ function TagFoldersDialog({
   );
 }
 
+/** "12 videos · 5.4 GB", "3 folders" or "Empty". */
+function folderMeta(preview?: FolderPreview): string {
+  if (!preview) return "";
+  if (preview.videoCount > 0) {
+    return `${preview.videoCount} video${preview.videoCount === 1 ? "" : "s"} · ${formatSize(preview.totalSize)}`;
+  }
+  if (preview.folderCount > 0) return `${preview.folderCount} folder${preview.folderCount === 1 ? "" : "s"}`;
+  return "Empty";
+}
+
+/** Thumbnail-first folder: a full 16:9 preview in an amber frame with a folder tab on top. */
+function FolderGraphic({ preview }: { preview?: FolderPreview }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const src = preview?.thumb ? thumbUrl(preview.thumb) : null;
+  const empty = !!preview && preview.videoCount === 0 && preview.folderCount === 0;
+  const badge = "flex items-center gap-1 rounded bg-black/70 px-1.5 py-px text-[11px] font-medium tabular-nums text-amber-100";
+  return (
+    <div className="relative w-full pt-3.5">
+      <div className="absolute left-0 top-0 h-5 w-[38%] rounded-t-lg bg-amber-500 transition-colors group-hover:bg-amber-400" />
+      <div className="relative aspect-video overflow-hidden rounded-lg rounded-tl-none border-[3px] border-amber-500 bg-zinc-800 transition-colors group-hover:border-amber-400">
+        {src && failedSrc !== src ? (
+          <img src={src} onError={() => setFailedSrc(src)} className="size-full object-cover" draggable={false} loading="lazy" />
+        ) : (
+          <div className="flex size-full items-center justify-center text-zinc-600">
+            {empty ? (
+              <Folder className="size-9 fill-amber-400/10 text-amber-400/40" strokeWidth={1.5} />
+            ) : (
+              <Film className="size-8" strokeWidth={1.5} />
+            )}
+          </div>
+        )}
+        {!!preview && (preview.videoCount > 0 || preview.folderCount > 0) && (
+          <div className="absolute bottom-1.5 right-1.5 flex gap-1">
+            {preview.folderCount > 0 && (
+              <span className={badge} title={`${preview.folderCount} subfolder${preview.folderCount === 1 ? "" : "s"}`}>
+                <Folder className="size-3" /> {preview.folderCount}
+              </span>
+            )}
+            {preview.videoCount > 0 && (
+              <span className={badge} title={`${preview.videoCount} video${preview.videoCount === 1 ? "" : "s"}`}>
+                <Film className="size-3" /> {preview.videoCount}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function FolderTile({
   folder,
+  preview,
+  layout,
   selected,
   selecting,
   onSelect,
@@ -140,6 +192,8 @@ function FolderTile({
   flash,
 }: {
   folder: FolderEntry;
+  preview?: FolderPreview;
+  layout: "grid" | "list";
   selected: boolean;
   /** Briefly highlighted after arriving via "Open containing folder". */
   flash?: boolean;
@@ -149,55 +203,89 @@ function FolderTile({
   onOpen: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
 }) {
-  return (
-    <div
-      role="button"
-      data-key={folder.path}
-      title={folder.path}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onContextMenu(e);
-      }}
+  const meta = folderMeta(preview);
+  const checkbox = (className: string) => (
+    <button
       onClick={(e) => {
         e.stopPropagation();
-        if (e.ctrlKey || e.shiftKey || selecting) onSelect(e);
-        else onOpen();
+        onSelect(e);
       }}
-      onDoubleClick={onOpen}
+      onDoubleClick={(e) => e.stopPropagation()}
+      title={selected ? "Deselect" : "Select"}
       className={clsx(
-        "group flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-sm transition-shadow duration-500",
+        "flex items-center justify-center rounded border transition-opacity",
+        selected ? "border-violet-500 bg-violet-600 text-white" : "border-zinc-500 bg-zinc-900 hover:border-zinc-300",
+        selected || selecting ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+        className,
+      )}
+    >
+      {selected && <Check className="size-3.5" />}
+    </button>
+  );
+  const handlers = {
+    role: "button",
+    "data-key": folder.path,
+    title: folder.path,
+    onContextMenu: (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onContextMenu(e);
+    },
+    onClick: (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (e.ctrlKey || e.shiftKey || selecting) onSelect(e);
+      else onOpen();
+    },
+    onDoubleClick: onOpen,
+  };
+
+  if (layout === "grid") {
+    return (
+      <div
+        {...handlers}
+        className={clsx(
+          "group relative flex cursor-pointer flex-col items-center rounded-xl border p-2 pb-2.5 text-center transition-shadow duration-500",
+          flash && "ring-2 ring-violet-500 ring-offset-2 ring-offset-zinc-950",
+          selected ? "border-violet-500/70 bg-violet-600/20" : "border-transparent hover:bg-zinc-800/50",
+        )}
+      >
+        {checkbox("absolute left-3.5 top-8 z-10 size-5")}
+        <FolderGraphic preview={preview} />
+        <div className={clsx("mt-2 line-clamp-2 w-full text-sm leading-snug", selected ? "text-violet-100" : "text-zinc-200")}>
+          {folder.name}
+        </div>
+        {meta && <div className="mt-0.5 text-xs text-zinc-500">{meta}</div>}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      {...handlers}
+      className={clsx(
+        "group flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm transition-shadow duration-500",
         flash && "ring-2 ring-violet-500 ring-offset-2 ring-offset-zinc-950",
         selected
           ? "border-violet-500/70 bg-violet-600/20 text-violet-100"
           : "border-zinc-800/80 bg-zinc-900/50 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800/60",
       )}
     >
-      {/* Folder icon, swapped for a checkbox on hover or while selecting. */}
-      <span className="relative size-5 shrink-0">
-        <Folder
-          className={clsx(
-            "size-5 fill-amber-400/20 text-amber-400/80 transition-opacity",
-            selected || selecting ? "opacity-0" : "group-hover:opacity-0",
-          )}
-        />
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onSelect(e);
-          }}
-          onDoubleClick={(e) => e.stopPropagation()}
-          title={selected ? "Deselect" : "Select"}
-          className={clsx(
-            "absolute inset-0 flex items-center justify-center rounded border transition-opacity",
-            selected ? "border-violet-500 bg-violet-600 text-white" : "border-zinc-500 bg-zinc-900 hover:border-zinc-300",
-            selected || selecting ? "opacity-100" : "opacity-0 group-hover:opacity-100",
-          )}
-        >
-          {selected && <Check className="size-3.5" />}
-        </button>
+      {/* Small preview (or folder icon), with the checkbox over it on hover or while selecting. */}
+      <span className="relative flex h-7 w-12 shrink-0 items-center justify-center">
+        {preview?.thumb ? (
+          <img
+            src={thumbUrl(preview.thumb)}
+            className={clsx("size-full rounded object-cover", (selected || selecting) && "opacity-40")}
+            draggable={false}
+            loading="lazy"
+          />
+        ) : (
+          <Folder className={clsx("size-5 fill-amber-400/20 text-amber-400/80", (selected || selecting) && "opacity-0")} />
+        )}
+        {checkbox("absolute left-0 top-1/2 size-5 -translate-y-1/2")}
       </span>
-      <span className="truncate">{folder.name}</span>
+      <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+      {meta && <span className="shrink-0 text-xs text-zinc-500">{meta}</span>}
     </div>
   );
 }
@@ -284,6 +372,13 @@ export function Browse() {
     enabled: !!path,
   });
   const { data: favorites = [] } = useQuery({ queryKey: ["favorites"], queryFn: api.listFavorites });
+  const { data: previews = [] } = useQuery({
+    queryKey: ["folder-previews", data?.path, data?.folders.length],
+    queryFn: () => api.folderPreviews(data!.folders.map((f) => f.path)),
+    enabled: !!data?.folders.length,
+  });
+  const previewByPath = new Map(previews.map((p) => [p.path.toLowerCase(), p]));
+  const viewMode = useUi((s) => s.viewMode);
 
   // Arriving via "Go to folder" / "Open containing folder": highlight that video or folder
   // and scroll it into view, once.
@@ -416,11 +511,18 @@ export function Browse() {
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
             Folders <span className="text-zinc-600">· {folders.length}</span>
           </h2>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
+          <div
+            className={clsx(
+              "grid gap-2",
+              viewMode === "grid" ? "grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-4 gap-y-3" : "grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]",
+            )}
+          >
             {folders.map((f) => (
               <FolderTile
                 key={f.path}
                 folder={f}
+                layout={viewMode}
+                preview={previewByPath.get(f.path.toLowerCase())}
                 selected={selectedFolders.includes(f.path)}
                 flash={flashFolder === f.path}
                 selecting={selectedFolders.length > 0}

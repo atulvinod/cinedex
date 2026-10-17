@@ -274,6 +274,123 @@ pub async fn list_dir(state: State<'_, AppState>, path: String) -> Result<DirLis
     })
 }
 
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderPreview {
+    pub path: String,
+    /// Fingerprint of the preview video, once its thumbnail exists.
+    pub thumb: Option<String>,
+    /// Videos directly inside, and their total size.
+    pub video_count: usize,
+    pub total_size: u64,
+    pub folder_count: usize,
+}
+
+/// How many subfolders to look into for a preview when a folder has no videos of its own.
+const PREVIEW_SUBFOLDERS: usize = 5;
+
+struct FolderSummary {
+    video_count: usize,
+    total_size: u64,
+    folder_count: usize,
+    /// The video to show on the folder tile: the largest one inside the folder (usually the main
+    /// feature, not a sample or extra), else the largest across its first few subfolders
+    /// (e.g. a show folder holding seasons). Ties go to the first by name.
+    preview: Option<(std::path::PathBuf, i64, Option<i64>)>,
+}
+
+fn sorted_entries(dir: &Path) -> (Vec<(String, std::fs::Metadata)>, Vec<String>) {
+    let mut videos = Vec::new();
+    let mut folders = Vec::new();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let Ok(meta) = entry.metadata() else { continue };
+        if is_hidden(&meta, &name) {
+            continue;
+        }
+        if meta.is_dir() {
+            folders.push(name);
+        } else if is_video(&name) {
+            videos.push((name, meta));
+        }
+    }
+    videos.sort_by(|a, b| natural_cmp(&a.0, &b.0));
+    folders.sort_by(|a, b| natural_cmp(a, b));
+    (videos, folders)
+}
+
+fn summarize_folder(dir: &Path) -> FolderSummary {
+    let (videos, folders) = sorted_entries(dir);
+    let as_preview = |dir: &Path, (name, meta): &(String, std::fs::Metadata)| {
+        (dir.join(name), meta.len() as i64, file_mtime(meta))
+    };
+    // Entries are in name order, so keeping the first of equal sizes breaks ties by name.
+    let largest = |candidates: Vec<(std::path::PathBuf, i64, Option<i64>)>| {
+        candidates.into_iter().reduce(|best, c| if c.1 > best.1 { c } else { best })
+    };
+    let preview = largest(videos.iter().map(|v| as_preview(dir, v)).collect()).or_else(|| {
+        largest(
+            folders
+                .iter()
+                .take(PREVIEW_SUBFOLDERS)
+                .flat_map(|f| {
+                    let sub = dir.join(f);
+                    sorted_entries(&sub).0.iter().map(|v| as_preview(&sub, v)).collect::<Vec<_>>()
+                })
+                .collect(),
+        )
+    });
+    FolderSummary {
+        video_count: videos.len(),
+        total_size: videos.iter().map(|(_, m)| m.len()).sum(),
+        folder_count: folders.len(),
+        preview,
+    }
+}
+
+/// Preview thumbnail, video count and size for folder tiles. Previews that aren't ready
+/// are generated in the background and announced with "media-updated".
+#[tauri::command]
+pub async fn folder_previews(state: State<'_, AppState>, paths: Vec<String>) -> Result<Vec<FolderPreview>> {
+    let shared = state.shared.clone();
+    let (previews, missing) = tauri::async_runtime::spawn_blocking(move || {
+        let mut previews = Vec::new();
+        let mut missing = Vec::new();
+        for p in paths {
+            let path = normalize_path(&p);
+            let summary = summarize_folder(Path::new(&path));
+            let mut thumb = None;
+            if let Some((file, size, mtime)) = summary.preview {
+                let fp: Option<String> = shared
+                    .db()
+                    .query_row(
+                        "SELECT v.fingerprint FROM video_files f JOIN videos v ON v.id = f.video_id
+                         WHERE f.path = ?1 AND f.size = ?2 AND f.mtime IS ?3",
+                        rusqlite::params![file.to_string_lossy(), size, mtime],
+                        |r| r.get(0),
+                    )
+                    .ok();
+                match fp.filter(|fp| crate::library::thumb_path(&shared.thumbs_dir, fp).exists()) {
+                    Some(fp) => thumb = Some(fp),
+                    None => missing.push(file),
+                }
+            }
+            previews.push(FolderPreview {
+                path,
+                thumb,
+                video_count: summary.video_count,
+                total_size: summary.total_size,
+                folder_count: summary.folder_count,
+            });
+        }
+        (previews, missing)
+    })
+    .await
+    .map_err(|e| Error::msg(e.to_string()))?;
+    state.indexer.ensure_file_media(missing);
+    Ok(previews)
+}
+
 /// Subfolders only, for the sidebar tree.
 #[tauri::command]
 pub async fn list_subfolders(path: String) -> Result<Vec<FolderEntry>> {
@@ -448,6 +565,47 @@ pub async fn open_in_explorer(path: String) -> Result<()> {
 mod tests {
     use super::natural_cmp;
     use std::cmp::Ordering::*;
+
+    #[test]
+    fn folder_summary_picks_a_preview_video() {
+        let root = tempfile::tempdir().unwrap();
+        let r = root.path();
+        let write = |rel: &str, bytes: usize| {
+            let p = r.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, vec![0u8; bytes]).unwrap();
+        };
+        write("Movies/a sample.mkv", 20);
+        write("Movies/b 10.mkv", 300);
+        write("Movies/b 2.mkv", 200);
+        write("Movies/notes.txt", 5000);
+        write("Movies/Extras/x.mp4", 9000);
+        write("Show/Season 2/e1.mkv", 50);
+        write("Show/Season 1/e1.mkv", 30);
+        write("Ties/b.mkv", 100);
+        write("Ties/a.mkv", 100);
+        std::fs::create_dir_all(r.join("Empty")).unwrap();
+
+        let movies = super::summarize_folder(&r.join("Movies"));
+        assert_eq!((movies.video_count, movies.total_size, movies.folder_count), (3, 520, 1));
+        assert_eq!(
+            movies.preview.unwrap().0,
+            r.join("Movies").join("b 10.mkv"),
+            "largest video in the folder; non-videos and subfolders don't count"
+        );
+
+        let show = super::summarize_folder(&r.join("Show"));
+        assert_eq!((show.video_count, show.folder_count), (0, 2));
+        assert_eq!(
+            show.preview.unwrap().0,
+            r.join("Show").join("Season 2").join("e1.mkv"),
+            "falls back to the largest across subfolders"
+        );
+
+        assert_eq!(super::summarize_folder(&r.join("Ties")).preview.unwrap().0, r.join("Ties").join("a.mkv"), "ties go to the first by name");
+
+        assert!(super::summarize_folder(&r.join("Empty")).preview.is_none());
+    }
 
     #[test]
     fn natural_ordering() {

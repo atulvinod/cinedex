@@ -57,6 +57,9 @@ enum Request {
     Folder(PathBuf),
     /// Fill in missing metadata/thumbnails for specific videos; `now` = on screen.
     Media { ids: Vec<i64>, now: bool },
+    /// Index specific files (fingerprinting if needed) and make their thumbnails now,
+    /// e.g. the preview video of each folder tile on screen.
+    Files(Vec<PathBuf>),
 }
 
 /// Handle kept in app state for sending work to the background threads.
@@ -75,6 +78,12 @@ impl Indexer {
 
     /// Generate missing thumbnails/metadata for these videos, e.g. ones shown on a label page
     /// whose folder was never opened. `now` puts them ahead of the scan backlog.
+    pub fn ensure_file_media(&self, files: Vec<PathBuf>) {
+        if !files.is_empty() {
+            let _ = self.requests.send(Request::Files(files));
+        }
+    }
+
     pub fn ensure_media(&self, ids: Vec<i64>, now: bool) {
         if !ids.is_empty() {
             let _ = self.requests.send(Request::Media { ids, now });
@@ -156,6 +165,13 @@ fn request_loop<R: Runtime>(ctx: &Ctx<R>, rx: Receiver<Request>) {
             match req {
                 Request::Folder(f) if !folders.contains(&f) => folders.push(f),
                 Request::Folder(_) => {}
+                Request::Files(files) => {
+                    for path in files {
+                        if let Ok(id) = ensure_indexed(&ctx.shared, &path) {
+                            queue_media(ctx, id, path, true);
+                        }
+                    }
+                }
                 Request::Media { ids, now } => {
                     for id in ids {
                         let path: Option<String> = ctx

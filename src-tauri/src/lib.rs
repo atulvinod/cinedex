@@ -51,6 +51,7 @@ pub fn run() {
             commands::fs::list_drives,
             commands::fs::list_dir,
             commands::fs::list_subfolders,
+            commands::fs::folder_previews,
             commands::fs::reveal_in_explorer,
             commands::fs::open_in_explorer,
             commands::fs::rename_file,

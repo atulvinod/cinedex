@@ -136,3 +136,12 @@ export interface WatchItem {
   video: LibraryVideo | null;
   folder: WatchFolder | null;
 }
+
+export interface FolderPreview {
+  path: string;
+  /** Fingerprint of the preview video, once its thumbnail exists. */
+  thumb: string | null;
+  videoCount: number;
+  totalSize: number;
+  folderCount: number;
+}
