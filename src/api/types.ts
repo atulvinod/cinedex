@@ -204,3 +204,11 @@ export interface RepointCheck {
   sampled: number;
   found: number;
 }
+
+export interface SmartLabel {
+  id: number;
+  name: string;
+  query: string;
+  color: string;
+  count: number;
+}

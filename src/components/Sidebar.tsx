@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
   ChevronRight,
@@ -9,18 +9,23 @@ import {
   ListChecks,
   Loader2,
   Network,
+  Pencil,
   Settings,
+  Sparkles,
   Star,
   Tags,
+  Trash2,
   Usb,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
-import type { Drive } from "../api/types";
+import type { Drive, SmartLabel } from "../api/types";
 import { folderName } from "../lib/format";
+import { SmartLabelDialog, smartLabelUrl } from "./SmartLabelDialog";
+import { ConfirmDialog, ContextMenu } from "./ui";
 import { useWatchlist } from "../lib/watchlist";
-import { useUi } from "../store";
+import { toastError, useUi } from "../store";
 
 /** Folder URL; `select` highlights and scrolls to that file once the folder loads. */
 const MAX_SIDEBAR_LABELS = 10;
@@ -139,6 +144,68 @@ function ScanIndicator() {
   );
 }
 
+/** Saved searches; right-click to rename or delete. */
+function SmartLabelsSection() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const loc = useLocation();
+  const { data: smart = [] } = useQuery({ queryKey: ["smart-labels"], queryFn: api.listSmartLabels });
+  const [menu, setMenu] = useState<{ x: number; y: number; label: SmartLabel } | null>(null);
+  const [renaming, setRenaming] = useState<SmartLabel | null>(null);
+  const [deleting, setDeleting] = useState<SmartLabel | null>(null);
+  const activeId = loc.pathname === "/search" ? Number(new URLSearchParams(loc.search).get("smart")) : null;
+  if (!smart.length) return null;
+
+  return (
+    <>
+      <SectionTitle>Smart labels</SectionTitle>
+      {smart.map((s) => (
+        <div
+          key={s.id}
+          onClick={() => navigate(smartLabelUrl(s))}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setMenu({ x: e.clientX, y: e.clientY, label: s });
+          }}
+          title={s.query}
+          className={clsx(
+            "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
+            activeId === s.id ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
+          )}
+        >
+          <Sparkles className="size-4 shrink-0" style={{ color: s.color }} />
+          <span className="flex-1 truncate">{s.name}</span>
+          <span className="text-xs tabular-nums text-zinc-600">{s.count}</span>
+        </div>
+      ))}
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          items={[
+            { label: "Open", icon: <Sparkles className="size-3.5" />, onClick: () => navigate(smartLabelUrl(menu.label)) },
+            { label: "Rename…", icon: <Pencil className="size-3.5" />, onClick: () => setRenaming(menu.label) },
+            { separator: true, label: "" },
+            { label: "Delete…", icon: <Trash2 className="size-3.5" />, danger: true, onClick: () => setDeleting(menu.label) },
+          ]}
+        />
+      )}
+      {renaming && <SmartLabelDialog existing={renaming} onClose={() => setRenaming(null)} />}
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete "${deleting.name}"?`}
+          message="Only the saved search goes; no videos or labels are touched."
+          confirmLabel="Delete smart label"
+          danger
+          onConfirm={() => api.deleteSmartLabel(deleting.id).then(() => qc.invalidateQueries({ queryKey: ["smart-labels"] }), toastError)}
+          onClose={() => setDeleting(null)}
+        />
+      )}
+    </>
+  );
+}
+
 export function Sidebar() {
   const { data: drives = [] } = useQuery({ queryKey: ["drives"], queryFn: api.listDrives, refetchInterval: 15_000 });
   const { data: favorites = [] } = useQuery({ queryKey: ["favorites"], queryFn: api.listFavorites });
@@ -218,6 +285,8 @@ export function Sidebar() {
               })}
             </>
           )}
+
+          <SmartLabelsSection />
 
           {topLabels.length > 0 && (
           <>

@@ -77,6 +77,14 @@ const MIGRATIONS: &[&str] = &[
         added_at    TEXT NOT NULL,
         CHECK ((video_id IS NULL) != (folder_path IS NULL))
     );",
+    // v4: smart labels, saved searches shown in the sidebar.
+    "CREATE TABLE smart_labels (
+        id       INTEGER PRIMARY KEY,
+        name     TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        query    TEXT NOT NULL,
+        color    TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0
+    );",
 ];
 
 /// Schema version a fully migrated library has.

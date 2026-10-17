@@ -17,6 +17,7 @@ import type {
   RepointCheck,
   RestoreResult,
   ScanStatus,
+  SmartLabel,
   Tag,
   TagWithCount,
   WatchItem,
@@ -84,6 +85,12 @@ export const api = {
   setWatchlistDone: (id: number, done: boolean) => invoke<void>("set_watchlist_done", { id, done }),
   reorderWatchlist: (ids: number[]) => invoke<void>("reorder_watchlist", { ids }),
   clearWatchlist: (onlyDone: boolean) => invoke<void>("clear_watchlist", { onlyDone }),
+
+  listSmartLabels: () => invoke<SmartLabel[]>("list_smart_labels"),
+  createSmartLabel: (name: string, query: string, color?: string) => invoke<SmartLabel>("create_smart_label", { name, query, color }),
+  updateSmartLabel: (id: number, changes: { name?: string; query?: string; color?: string }) =>
+    invoke<void>("update_smart_label", { id, ...changes }),
+  deleteSmartLabel: (id: number) => invoke<void>("delete_smart_label", { id }),
 
   driveOverview: () => invoke<DriveUsage[]>("drive_overview"),
   checkRepoint: (from: string, to: string) => invoke<RepointCheck>("check_repoint", { from, to }),
