@@ -33,6 +33,9 @@ export interface Drive {
   path: string;
   label: string;
   kind: "removable" | "fixed" | "network" | "optical" | "ram";
+  /** Capacity and free space in bytes; null when Windows can't report them. */
+  totalBytes: number | null;
+  freeBytes: number | null;
 }
 
 export interface FolderEntry {

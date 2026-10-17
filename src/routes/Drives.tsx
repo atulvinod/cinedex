@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { Drive, DriveUsage, RepointCheck } from "../api/types";
+import { DriveSpaceBar } from "../components/DriveSpace";
 import { browseUrl } from "../components/Sidebar";
 import { Button, EmptyState, Modal, PageHeader, Popover } from "../components/ui";
 import { formatSize } from "../lib/format";
@@ -189,6 +190,8 @@ function DriveCard({ usage, drive, connected }: { usage: DriveUsage; drive?: Dri
           )}
         </div>
       </div>
+
+      {usage.connected && drive && <DriveSpaceBar drive={drive} className="mt-4" />}
 
       <div className="mt-4 grid grid-cols-3 gap-4 sm:grid-cols-6">
         <Stat value={String(usage.videos)} label="videos" />

@@ -15,6 +15,9 @@ pub struct Drive {
     pub path: String,
     pub label: String,
     pub kind: String,
+    /// Capacity and free space in bytes; None when Windows can't report them.
+    pub total_bytes: Option<u64>,
+    pub free_bytes: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -77,7 +80,7 @@ pub async fn list_drives() -> Result<Vec<Drive>> {
 
 #[cfg(windows)]
 fn drives() -> Vec<Drive> {
-    use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
+    use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
     let mask = unsafe { GetLogicalDrives() };
     let mut out = Vec::new();
     for i in 0..26u32 {
@@ -114,10 +117,14 @@ fn drives() -> Vec<Drive> {
         }
         let len = name.iter().position(|&c| c == 0).unwrap_or(0);
         let label = String::from_utf16_lossy(&name[..len]);
+        let (mut total, mut free) = (0u64, 0u64);
+        let space_ok = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), std::ptr::null_mut(), &mut total, &mut free) } != 0;
         out.push(Drive {
             label: if label.is_empty() { "Local Disk".into() } else { label },
             path: root,
             kind: kind.into(),
+            total_bytes: (space_ok && total > 0).then_some(total),
+            free_bytes: (space_ok && total > 0).then_some(free),
         });
     }
     out
@@ -125,7 +132,7 @@ fn drives() -> Vec<Drive> {
 
 #[cfg(not(windows))]
 fn drives() -> Vec<Drive> {
-    vec![Drive { path: "/".into(), label: "Root".into(), kind: "fixed".into() }]
+    vec![Drive { path: "/".into(), label: "Root".into(), kind: "fixed".into(), total_bytes: None, free_bytes: None }]
 }
 
 fn is_hidden(meta: &std::fs::Metadata, name: &str) -> bool {

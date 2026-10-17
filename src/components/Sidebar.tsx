@@ -23,6 +23,7 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { Drive, SmartLabel } from "../api/types";
 import { folderName } from "../lib/format";
+import { DriveSpaceBar } from "./DriveSpace";
 import { SmartLabelDialog, smartLabelUrl } from "./SmartLabelDialog";
 import { ConfirmDialog, ContextMenu } from "./ui";
 import { useWatchlist } from "../lib/watchlist";
@@ -71,7 +72,20 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   return <div className="mb-1 mt-5 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">{children}</div>;
 }
 
-function FolderNode({ name, path, depth, icon }: { name: string; path: string; depth: number; icon?: React.ReactNode }) {
+function FolderNode({
+  name,
+  path,
+  depth,
+  icon,
+  below,
+}: {
+  name: string;
+  path: string;
+  depth: number;
+  icon?: React.ReactNode;
+  /** Extra line under the name (drives show their used space). */
+  below?: React.ReactNode;
+}) {
   const current = useCurrentFolder();
   const navigate = useNavigate();
   const isAncestor = !!current && current.toLowerCase().startsWith(path.toLowerCase().replace(/\\?$/, "\\"));
@@ -93,12 +107,13 @@ function FolderNode({ name, path, depth, icon }: { name: string; path: string; d
       <div
         onClick={() => navigate(browseUrl(path))}
         className={clsx(
-          "group flex cursor-pointer items-center gap-1 rounded-md py-1 pr-2 text-sm",
+          "group cursor-pointer rounded-md py-1 pr-2 text-sm",
           active ? "bg-violet-600/25 text-violet-100" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
         )}
         style={{ paddingLeft: 4 + depth * 14 }}
         title={path}
       >
+        <div className="flex items-center gap-1">
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -113,6 +128,9 @@ function FolderNode({ name, path, depth, icon }: { name: string; path: string; d
         </button>
         {icon ?? <Folder className="size-4 shrink-0 text-zinc-500" />}
         <span className="truncate">{name}</span>
+        </div>
+        {/* Lines up with the name: chevron (18px) + gap + icon (16px) + gap. */}
+        {below && <div className="mt-1 pl-[42px]">{below}</div>}
       </div>
       {expanded && children?.map((c) => <FolderNode key={c.path} name={c.name} path={c.path} depth={depth + 1} />)}
     </div>
@@ -320,7 +338,14 @@ export function Sidebar() {
 
         <SectionTitle>Drives</SectionTitle>
           {drives.map((d) => (
-            <FolderNode key={d.path} name={`${d.label} (${d.path.slice(0, 2)})`} path={d.path} depth={0} icon={driveIcon(d)} />
+            <FolderNode
+              key={d.path}
+              name={`${d.label} (${d.path.slice(0, 2)})`}
+              path={d.path}
+              depth={0}
+              icon={driveIcon(d)}
+              below={<DriveSpaceBar drive={d} compact />}
+            />
           ))}
         </nav>
         <div className="border-t border-zinc-800/80 p-2">
