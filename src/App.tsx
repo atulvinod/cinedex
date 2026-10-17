@@ -15,6 +15,7 @@ import { LabelDetail } from "./routes/LabelDetail";
 import { Labels } from "./routes/Labels";
 import { SearchPage } from "./routes/Search";
 import { SettingsPage } from "./routes/Settings";
+import { StatsPage } from "./routes/Stats";
 import { WatchlistPage } from "./routes/Watchlist";
 import { toastError, useUi } from "./store";
 
@@ -179,6 +180,7 @@ export function App() {
             <Route path="/browse" element={<Browse />} />
             <Route path="/labels" element={<Page><Labels /></Page>} />
             <Route path="/labels/:id" element={<LabelDetail />} />
+            <Route path="/stats" element={<Page><StatsPage /></Page>} />
             <Route path="/drives" element={<Page><DrivesPage /></Page>} />
             <Route path="/duplicates" element={<Page><DuplicatesPage /></Page>} />
             <Route path="/watchlist" element={<Page><WatchlistPage /></Page>} />

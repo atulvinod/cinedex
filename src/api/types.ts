@@ -212,3 +212,21 @@ export interface SmartLabel {
   color: string;
   count: number;
 }
+
+export interface WatchStats {
+  weeks: { start: string; seconds: number; sessions: number }[];
+  thisWeekSeconds: number;
+  lastWeekSeconds: number;
+  totalSeconds: number;
+  sessions: number;
+  videosStarted: number;
+  videosFinished: number;
+  streakDays: number;
+  libraryVideos: number;
+  libraryUnwatched: number;
+  librarySize: number;
+  librarySeconds: number;
+  topLabels: { id: number; name: string; color: string; seconds: number; videos: number }[];
+  mostPlayed: { video: LibraryVideo; sessions: number; seconds: number }[];
+  resolutions: { label: string; count: number }[];
+}

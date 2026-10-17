@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
+  BarChart3,
   Copy,
   CornerDownLeft,
   Film,
@@ -82,6 +83,7 @@ export function QuickJump({ onClose }: { onClose: () => void }) {
       { key: "p-watch", group: "Pages", icon: icon(ListChecks), label: "Today's watchlist", run: go("/watchlist") },
       { key: "p-dupes", group: "Pages", icon: icon(Copy), label: "Duplicates", run: go("/duplicates") },
       { key: "p-drives", group: "Pages", icon: icon(HardDrive), label: "Drives", run: go("/drives") },
+      { key: "p-stats", group: "Pages", icon: icon(BarChart3), label: "Stats", run: go("/stats") },
       { key: "p-search", group: "Pages", icon: icon(Search), label: "All library videos", run: go("/search?q=") },
       { key: "p-settings", group: "Pages", icon: icon(Settings), label: "Settings", run: go("/settings") },
     ].filter((e) => matches(e.label));

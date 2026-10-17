@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
+  BarChart3,
   ChevronRight,
   Copy,
   Folder,
@@ -249,6 +250,7 @@ export function Sidebar() {
           />
           <NavItem to="/duplicates" icon={<Copy className="size-4" />} label="Duplicates" />
           <NavItem to="/drives" icon={<HardDrive className="size-4" />} label="Drives" />
+          <NavItem to="/stats" icon={<BarChart3 className="size-4" />} label="Stats" />
 
           {favorites.length > 0 && (
             <>

@@ -13,6 +13,7 @@ mod player;
 mod query;
 mod rename;
 mod srt;
+mod stats;
 mod state;
 mod tools;
 
@@ -71,6 +72,7 @@ pub fn run() {
             commands::library::set_watched,
             commands::library::ensure_media,
             commands::library::list_duplicates,
+            commands::library::watch_stats,
             commands::library::list_tags,
             commands::library::create_tag,
             commands::library::update_tag,

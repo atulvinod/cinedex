@@ -280,3 +280,10 @@ pub async fn list_duplicates(state: State<'_, AppState>) -> Result<Vec<crate::du
         .await
         .map_err(|e| Error::msg(e.to_string()))?
 }
+
+// ---------- stats ----------
+
+#[tauri::command]
+pub async fn watch_stats(state: State<'_, AppState>) -> Result<crate::stats::Stats> {
+    crate::stats::compute(&state.shared.db(), &state.shared.thumbs_dir, chrono::Local::now())
+}
