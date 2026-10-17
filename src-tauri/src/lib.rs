@@ -1,6 +1,7 @@
 mod backup;
 mod commands;
 mod db;
+mod drives;
 mod duplicates;
 mod error;
 mod fingerprint;
@@ -94,6 +95,10 @@ pub fn run() {
             commands::settings::scan_folder,
             commands::settings::scan_favorites,
             commands::settings::scan_status,
+            commands::drives::drive_overview,
+            commands::drives::check_repoint,
+            commands::drives::repoint_drive,
+            commands::drives::forget_drive,
             commands::backup::backup_status,
             commands::backup::create_backup,
             commands::backup::inspect_backup,

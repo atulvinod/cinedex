@@ -7,6 +7,7 @@ import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/ui";
 import { BulkBar } from "./components/VideoGrid";
 import { Browse } from "./routes/Browse";
+import { DrivesPage } from "./routes/Drives";
 import { DuplicatesPage } from "./routes/Duplicates";
 import { Home } from "./routes/Home";
 import { LabelDetail } from "./routes/LabelDetail";
@@ -169,6 +170,7 @@ export function App() {
             <Route path="/browse" element={<Browse />} />
             <Route path="/labels" element={<Page><Labels /></Page>} />
             <Route path="/labels/:id" element={<LabelDetail />} />
+            <Route path="/drives" element={<Page><DrivesPage /></Page>} />
             <Route path="/duplicates" element={<Page><DuplicatesPage /></Page>} />
             <Route path="/watchlist" element={<Page><WatchlistPage /></Page>} />
             <Route path="/search" element={<Page><SearchPage /></Page>} />

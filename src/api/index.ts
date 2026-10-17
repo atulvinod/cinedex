@@ -6,6 +6,7 @@ import type {
   DirListing,
   DuplicateGroup,
   Drive,
+  DriveUsage,
   Favorite,
   FolderContents,
   FolderEntry,
@@ -13,6 +14,7 @@ import type {
   HomeData,
   LibraryVideo,
   RenameResult,
+  RepointCheck,
   RestoreResult,
   ScanStatus,
   Tag,
@@ -82,6 +84,11 @@ export const api = {
   setWatchlistDone: (id: number, done: boolean) => invoke<void>("set_watchlist_done", { id, done }),
   reorderWatchlist: (ids: number[]) => invoke<void>("reorder_watchlist", { ids }),
   clearWatchlist: (onlyDone: boolean) => invoke<void>("clear_watchlist", { onlyDone }),
+
+  driveOverview: () => invoke<DriveUsage[]>("drive_overview"),
+  checkRepoint: (from: string, to: string) => invoke<RepointCheck>("check_repoint", { from, to }),
+  repointDrive: (from: string, to: string) => invoke<number>("repoint_drive", { from, to }),
+  forgetDrive: (letter: string) => invoke<number>("forget_drive", { letter }),
 
   backupStatus: () => invoke<BackupStatus>("backup_status"),
   createBackup: (path: string) => invoke<BackupSummary>("create_backup", { path }),

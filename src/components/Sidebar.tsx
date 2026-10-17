@@ -181,6 +181,7 @@ export function Sidebar() {
             badge={watchlist.filter((i) => !i.done).length}
           />
           <NavItem to="/duplicates" icon={<Copy className="size-4" />} label="Duplicates" />
+          <NavItem to="/drives" icon={<HardDrive className="size-4" />} label="Drives" />
 
           {favorites.length > 0 && (
             <>

@@ -188,3 +188,19 @@ export interface DuplicateGroup {
   copies: DuplicateCopy[];
   reclaimable: number;
 }
+
+export interface DriveUsage {
+  letter: string;
+  videos: number;
+  onlyHere: number;
+  labelledOnlyHere: number;
+  totalSize: number;
+  favorites: number;
+  watchlist: number;
+  connected: boolean;
+}
+
+export interface RepointCheck {
+  sampled: number;
+  found: number;
+}
