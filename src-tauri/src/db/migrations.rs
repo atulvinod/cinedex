@@ -85,6 +85,13 @@ const MIGRATIONS: &[&str] = &[
         color    TEXT NOT NULL,
         position INTEGER NOT NULL DEFAULT 0
     );",
+    // v5: pairs of videos the user said aren't the same video (smaller id first).
+    "CREATE TABLE not_duplicates (
+        a INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+        b INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+        PRIMARY KEY (a, b),
+        CHECK (a < b)
+    );",
 ];
 
 /// Schema version a fully migrated library has.

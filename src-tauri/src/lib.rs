@@ -3,6 +3,7 @@ mod commands;
 mod db;
 mod drives;
 mod duplicates;
+mod similar;
 mod error;
 mod fingerprint;
 mod indexer;
@@ -72,6 +73,9 @@ pub fn run() {
             commands::library::set_watched,
             commands::library::ensure_media,
             commands::library::list_duplicates,
+            commands::library::list_similar,
+            commands::library::dismiss_similar,
+            commands::library::merge_videos,
             commands::library::watch_stats,
             commands::library::list_tags,
             commands::library::create_tag,

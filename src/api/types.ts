@@ -192,6 +192,13 @@ export interface DuplicateGroup {
   reclaimable: number;
 }
 
+/** Different videos that are probably the same one; best copy first, each `path` on disk. */
+export interface SimilarGroup {
+  videos: LibraryVideo[];
+  reclaimable: number;
+  crossDrive: boolean;
+}
+
 export interface DriveUsage {
   letter: string;
   videos: number;

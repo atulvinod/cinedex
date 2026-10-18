@@ -281,6 +281,27 @@ pub async fn list_duplicates(state: State<'_, AppState>) -> Result<Vec<crate::du
         .map_err(|e| Error::msg(e.to_string()))?
 }
 
+/// Different videos that are probably the same one (other resolution, renamed, re-encoded).
+#[tauri::command]
+pub async fn list_similar(state: State<'_, AppState>) -> Result<Vec<crate::similar::SimilarGroup>> {
+    let shared = state.shared.clone();
+    tauri::async_runtime::spawn_blocking(move || crate::similar::find(&shared.db(), &shared.thumbs_dir))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))?
+}
+
+/// "Not duplicates": these videos stop being suggested as the same.
+#[tauri::command]
+pub async fn dismiss_similar(state: State<'_, AppState>, ids: Vec<i64>) -> Result<()> {
+    crate::similar::dismiss(&state.shared.db(), &ids)
+}
+
+/// Move labels, history and the watched mark from `others` onto `keep`, before recycling them.
+#[tauri::command]
+pub async fn merge_videos(state: State<'_, AppState>, keep: i64, others: Vec<i64>) -> Result<()> {
+    crate::similar::merge_into(&state.shared.db(), keep, &others)
+}
+
 // ---------- stats ----------
 
 #[tauri::command]

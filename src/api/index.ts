@@ -17,6 +17,7 @@ import type {
   RepointCheck,
   RestoreResult,
   ScanStatus,
+  SimilarGroup,
   SmartLabel,
   Tag,
   TagWithCount,
@@ -44,6 +45,9 @@ export const api = {
   setWatched: (videoIds: number[], watched: boolean) => invoke<void>("set_watched", { videoIds, watched }),
   ensureMedia: (videoIds: number[]) => invoke<void>("ensure_media", { videoIds }),
   listDuplicates: () => invoke<DuplicateGroup[]>("list_duplicates"),
+  listSimilar: () => invoke<SimilarGroup[]>("list_similar"),
+  dismissSimilar: (ids: number[]) => invoke<void>("dismiss_similar", { ids }),
+  mergeVideos: (keep: number, others: number[]) => invoke<void>("merge_videos", { keep, others }),
   watchStats: () => invoke<WatchStats>("watch_stats"),
 
   listTags: () => invoke<TagWithCount[]>("list_tags"),

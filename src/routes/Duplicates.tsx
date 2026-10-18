@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Copy, Film, FolderOpen, HardDrive, Loader2, Play, ScanSearch, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Copy, Film, FolderOpen, HardDrive, Loader2, Play, ScanSearch, Sparkles, Trash2, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { api } from "../api";
-import type { DuplicateGroup } from "../api/types";
+import type { DuplicateGroup, LibraryVideo, SimilarGroup } from "../api/types";
 import { parentFolder } from "../components/Sidebar";
 import { TagChip } from "../components/TagPicker";
 import { Button, EmptyState, Modal, PageHeader, Popover } from "../components/ui";
@@ -59,13 +59,27 @@ function ScanDriveButton() {
   );
 }
 
-function RecycleDialog({ paths, onDone, onClose }: { paths: string[]; onDone: () => void; onClose: () => void }) {
+function RecycleDialog({
+  paths,
+  note = "They go to the Recycle Bin. The copy you're keeping stays, along with its labels, history and watchlist entry.",
+  before,
+  onDone,
+  onClose,
+}: {
+  paths: string[];
+  note?: ReactNode;
+  /** Runs first; the files are only recycled if it succeeds. */
+  before?: () => Promise<void>;
+  onDone: () => void;
+  onClose: () => void;
+}) {
   const toast = useUi((s) => s.toast);
   const [withSubs, setWithSubs] = useState(true);
   const [busy, setBusy] = useState(false);
   const run = async () => {
     setBusy(true);
     try {
+      await before?.();
       const r = await api.deleteFiles(paths, withSubs);
       const subs = r.subtitlesDeleted ? ` and ${r.subtitlesDeleted} subtitle${r.subtitlesDeleted === 1 ? "" : "s"}` : "";
       const moved = `Moved ${r.deleted} extra cop${r.deleted === 1 ? "y" : "ies"}${subs} to the Recycle Bin`;
@@ -88,9 +102,7 @@ function RecycleDialog({ paths, onDone, onClose }: { paths: string[]; onDone: ()
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-sm text-zinc-400">
-        They go to the Recycle Bin. The copy you're keeping stays, along with its labels, history and watchlist entry.
-      </p>
+      <p className="mt-3 text-sm text-zinc-400">{note}</p>
       <label className="mt-3 flex items-center gap-2 text-sm text-zinc-300">
         <input type="checkbox" checked={withSubs} onChange={(e) => setWithSubs(e.target.checked)} className="accent-violet-500" />
         Also recycle their matching subtitles
@@ -208,9 +220,191 @@ function GroupCard({
   );
 }
 
+const driveOf = (v: LibraryVideo) => (v.path ?? "").slice(0, 2).toUpperCase();
+
+function SimilarCard({
+  group,
+  keep,
+  onKeep,
+  onRecycle,
+  onDismiss,
+}: {
+  group: SimilarGroup;
+  keep: number;
+  onKeep: (id: number) => void;
+  onRecycle: (others: LibraryVideo[]) => void;
+  onDismiss: () => void;
+}) {
+  const others = group.videos.filter((v) => v.id !== keep);
+  const drives = [...new Set(group.videos.map(driveOf))];
+  return (
+    <section className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-4">
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="text-sm text-zinc-300">
+            {group.videos.length} versions, {formatDuration(group.videos[0].durationS)} long
+            {group.crossDrive && (
+              <span className="ml-2 rounded bg-sky-500/15 px-1.5 py-px text-[11px] font-medium text-sky-300">on {drives.join(" and ")}</span>
+            )}
+          </div>
+          <div className="mt-0.5 text-xs text-zinc-500">
+            Same length, similar names ·{" "}
+            <span className="text-amber-300/90">{formatSize(group.reclaimable)} reclaimable</span>
+          </div>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <Button variant="ghost" onClick={onDismiss} title="They're different videos; stop suggesting them">
+            <X className="size-4" /> Not duplicates
+          </Button>
+          <Button variant="danger" onClick={() => onRecycle(others)}>
+            <Trash2 className="size-4" /> Recycle {others.length} other{others.length === 1 ? "" : "s"}
+          </Button>
+        </div>
+      </div>
+
+      <ul className="mt-3 divide-y divide-zinc-800/70 overflow-hidden rounded-lg border border-zinc-800/70">
+        {group.videos.map((v, i) => {
+          const kept = v.id === keep;
+          const src = thumbSrc(v);
+          const res = resolutionLabel(v.width, v.height);
+          const path = v.path ?? "";
+          return (
+            <li key={v.id} className={clsx("flex items-center gap-3 px-3 py-2 text-sm", kept && "bg-emerald-500/10")}>
+              <label className="flex w-16 shrink-0 cursor-pointer items-center gap-1.5 text-xs">
+                <input type="radio" checked={kept} onChange={() => onKeep(v.id)} className="accent-emerald-500" />
+                <span className={kept ? "text-emerald-300" : "text-zinc-500"}>Keep</span>
+              </label>
+              <div className="relative aspect-video w-24 shrink-0 overflow-hidden rounded bg-zinc-800">
+                {src ? (
+                  <img src={src} className="size-full object-cover" draggable={false} loading="lazy" />
+                ) : (
+                  <Film className="m-auto mt-3 size-5 text-zinc-600" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1" title={path}>
+                <div className="flex items-center gap-2">
+                  <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-px text-[10px] font-medium text-zinc-300">{driveOf(v)}</span>
+                  <span className="truncate text-zinc-200">{v.filename}</span>
+                </div>
+                <div className="mt-0.5 truncate text-xs text-zinc-500">{parentFolder(path)}</div>
+                {v.tags.length > 0 && (
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {v.tags.slice(0, 4).map((t) => (
+                      <TagChip key={t.id} tag={t} small />
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="w-28 shrink-0 text-right text-xs tabular-nums">
+                <div className="text-zinc-300">
+                  {i === 0 && (
+                    <span className="mr-1.5 text-emerald-400" title="Highest resolution, then biggest file">
+                      Best
+                    </span>
+                  )}
+                  {res ?? "?"}
+                </div>
+                <div className="text-zinc-500">{formatSize(v.size)}</div>
+              </div>
+              <div className="flex shrink-0 gap-0.5">
+                <button
+                  onClick={() => playItem(fromLibrary(v))}
+                  className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                  title="Play this version"
+                >
+                  <Play className="size-3.5" />
+                </button>
+                <button
+                  onClick={() => api.revealInExplorer(path).catch(toastError)}
+                  className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                  title="Show in Explorer"
+                >
+                  <FolderOpen className="size-3.5" />
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function SimilarList({ crossOnly }: { crossOnly: boolean }) {
+  const qc = useQueryClient();
+  const toast = useUi((s) => s.toast);
+  const { data: all = [], isLoading } = useQuery({ queryKey: ["similar"], queryFn: api.listSimilar });
+  // Which version to keep per group; unset means the best one.
+  const [keep, setKeep] = useState<Record<string, number>>({});
+  const [recycling, setRecycling] = useState<{ keep: number; others: LibraryVideo[] } | null>(null);
+  const groups = crossOnly ? all.filter((g) => g.crossDrive) : all;
+  const keyOf = (g: SimilarGroup) => g.videos.map((v) => v.id).join("-");
+
+  if (isLoading) return <p className="text-sm text-zinc-500">Comparing lengths and names…</p>;
+  if (!groups.length)
+    return (
+      <EmptyState icon={<Sparkles className="size-10" />} title={crossOnly && all.length ? "No matches across drives" : "Nothing looks alike"}>
+        Cinedex looks for videos with the same length and similar names: other resolutions, renamed or re-downloaded files. Only
+        videos it has seen are compared, so scan your drives first.
+      </EmptyState>
+    );
+
+  return (
+    <>
+      <div className="space-y-4">
+        {groups.map((g) => {
+          const k = keyOf(g);
+          const kept = keep[k] ?? g.videos[0].id;
+          return (
+            <SimilarCard
+              key={k}
+              group={g}
+              keep={kept}
+              onKeep={(id) => setKeep((m) => ({ ...m, [k]: id }))}
+              onRecycle={(others) => setRecycling({ keep: kept, others })}
+              onDismiss={() =>
+                api.dismissSimilar(g.videos.map((v) => v.id)).then(() => {
+                  qc.invalidateQueries({ queryKey: ["similar"] });
+                  toast("Marked as different videos");
+                }, toastError)
+              }
+            />
+          );
+        })}
+      </div>
+      {recycling && (
+        <RecycleDialog
+          paths={recycling.others.flatMap((v) => (v.path ? [v.path] : []))}
+          note="They go to the Recycle Bin. Their labels, watch history, watched mark and watchlist entry move to the version you keep."
+          before={() => api.mergeVideos(recycling.keep, recycling.others.map((v) => v.id))}
+          onDone={() => qc.invalidateQueries()}
+          onClose={() => setRecycling(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function Tab({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      className={clsx(
+        "rounded-md px-3 py-1.5 text-sm",
+        active ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function DuplicatesPage() {
   const qc = useQueryClient();
   const { data: groups = [], isLoading, isFetching } = useQuery({ queryKey: ["duplicates"], queryFn: api.listDuplicates });
+  const { data: similar } = useQuery({ queryKey: ["similar"], queryFn: api.listSimilar });
+  const [tab, setTab] = useState<"exact" | "similar">("exact");
+  const [crossOnly, setCrossOnly] = useState(false);
   // Which copy to keep per video; unset means the default.
   const [keep, setKeep] = useState<Record<number, string>>({});
   const [recycling, setRecycling] = useState<string[] | null>(null);
@@ -224,9 +418,13 @@ export function DuplicatesPage() {
       <PageHeader
         title="Duplicates"
         subtitle={
-          isLoading
-            ? "Checking copies…"
-            : groups.length
+          tab === "similar"
+            ? similar?.length
+              ? `${similar.length} group${similar.length === 1 ? "" : "s"} of different files that look like the same video · ${formatSize(similar.reduce((n, g) => n + g.reclaimable, 0))} could be freed`
+              : undefined
+            : isLoading
+              ? "Checking copies…"
+              : groups.length
               ? `${groups.length} video${groups.length === 1 ? " has" : "s have"} extra copies · ${formatSize(total)} could be freed`
               : undefined
         }
@@ -234,7 +432,7 @@ export function DuplicatesPage() {
           <>
             {isFetching && !isLoading && <Loader2 className="size-4 animate-spin text-zinc-500" />}
             <ScanDriveButton />
-            {groups.length > 1 && (
+            {tab === "exact" && groups.length > 1 && (
               <Button variant="danger" onClick={() => setRecycling(allExtras)}>
                 <Trash2 className="size-4" /> Recycle all extras
               </Button>
@@ -243,14 +441,31 @@ export function DuplicatesPage() {
         }
       />
 
-      {!isLoading && !groups.length && (
+      <div className="mb-4 flex items-center gap-1">
+        <Tab active={tab === "exact"} onClick={() => setTab("exact")}>
+          Exact copies{groups.length ? ` (${groups.length})` : ""}
+        </Tab>
+        <Tab active={tab === "similar"} onClick={() => setTab("similar")}>
+          Likely the same video{similar?.length ? ` (${similar.length})` : ""}
+        </Tab>
+        {tab === "similar" && (
+          <label className="ml-auto flex items-center gap-2 text-sm text-zinc-400">
+            <input type="checkbox" checked={crossOnly} onChange={(e) => setCrossOnly(e.target.checked)} className="accent-violet-500" />
+            Only across drives
+          </label>
+        )}
+      </div>
+
+      {tab === "similar" && <SimilarList crossOnly={crossOnly} />}
+
+      {tab === "exact" && !isLoading && !groups.length && (
         <EmptyState icon={<Copy className="size-10" />} title="No duplicates found">
           Cinedex compares videos it has seen: in folders you've opened, favorites, and scanned drives. Scan a drive to check
           everything on it.
         </EmptyState>
       )}
 
-      <div className="space-y-4">
+      <div className={clsx("space-y-4", tab !== "exact" && "hidden")}>
         {groups.map((g) => (
           <GroupCard
             key={g.video.id}
