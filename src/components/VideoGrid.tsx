@@ -30,6 +30,7 @@ import { browseUrl, parentFolder } from "./Sidebar";
 import { DeleteDialog } from "./DeleteDialog";
 import { RenameDialog } from "./RenameDialog";
 import { TagChip, TagPicker } from "./TagPicker";
+import { VirtualRows } from "./VirtualRows";
 import { Button, ContextMenu, type MenuItem } from "./ui";
 
 export async function playItem(item: CardItem, opts: { subtitle?: string; fromStart?: boolean } = {}) {
@@ -85,6 +86,35 @@ function useEnsureMedia(items: CardItem[]) {
     missing.forEach((id) => mediaRequested.add(id));
     api.ensureMedia(missing).catch(() => missing.forEach((id) => mediaRequested.delete(id)));
   }, [items]);
+}
+
+const VIRTUALIZE_FROM = 60;
+const LIST_ROW_HEIGHT = 58;
+// Same sizing as the plain grid: cards at least 14rem wide, 1rem apart, rows 1.25rem apart.
+const CARD_MIN_WIDTH = 224;
+const CARD_GAP_X = 16;
+const CARD_GAP_Y = 20;
+/** Below the 16:9 thumbnail: spacing, a two-line title and a row of chips. */
+const CARD_TEXT_HEIGHT = 74;
+
+function VirtualCardGrid({ items, renderCard }: { items: CardItem[]; renderCard: (item: CardItem, i: number) => ReactNode }) {
+  const [width, setWidth] = useState(0);
+  const cols = Math.max(1, Math.floor((width + CARD_GAP_X) / (CARD_MIN_WIDTH + CARD_GAP_X)));
+  const cardWidth = width ? (width - CARD_GAP_X * (cols - 1)) / cols : CARD_MIN_WIDTH;
+  const rows = Math.ceil(items.length / cols);
+  return (
+    <VirtualRows
+      count={rows}
+      estimateSize={Math.round((cardWidth * 9) / 16 + CARD_TEXT_HEIGHT)}
+      gap={CARD_GAP_Y}
+      onWidth={setWidth}
+      renderRow={(r) => (
+        <div className="grid gap-x-4" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+          {items.slice(r * cols, r * cols + cols).map((item, j) => renderCard(item, r * cols + j))}
+        </div>
+      )}
+    />
+  );
 }
 
 export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }: Props) {
@@ -237,7 +267,7 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }:
     ];
   };
 
-  const cards = items.map((item, i) => {
+  const renderCard = (item: CardItem, i: number) => {
     const props = {
       item,
       showLocation,
@@ -252,7 +282,10 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }:
       },
     };
     return mode === "list" ? <VideoRow key={item.key} {...props} /> : <VideoCard key={item.key} {...props} />;
-  });
+  };
+  // Long lists only render what's near the screen; short ones stay plain markup.
+  const virtual = mode !== "row" && items.length > VIRTUALIZE_FROM;
+  const cards = virtual ? null : items.map(renderCard);
 
   return (
     <>
@@ -266,10 +299,23 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }:
             <span>Tags</span>
             <span />
           </div>
-          {cards}
+          {virtual ? (
+            <VirtualRows
+              count={items.length}
+              estimateSize={LIST_ROW_HEIGHT}
+              renderRow={(i) => (
+                // Each row sits in its own wrapper, so the divider goes there instead of on the row.
+                <div className={clsx(i < items.length - 1 && "border-b border-zinc-800/60")}>{renderCard(items[i], i)}</div>
+              )}
+            />
+          ) : (
+            cards
+          )}
         </div>
       ) : mode === "row" ? (
         <div className="-mx-1 flex gap-4 overflow-x-auto px-1 pb-3 [&>*]:w-64 [&>*]:shrink-0">{cards}</div>
+      ) : virtual ? (
+        <VirtualCardGrid items={items} renderCard={renderCard} />
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-4 gap-y-5">{cards}</div>
       )}
