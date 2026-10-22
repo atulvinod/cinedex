@@ -8,12 +8,13 @@ import type { CardItem, FolderEntry, FolderPreview } from "../api/types";
 import { browseUrl } from "../components/Sidebar";
 import { DeleteDialog } from "../components/DeleteDialog";
 import { DeleteFoldersDialog } from "../components/DeleteFoldersDialog";
+import { QuickFilter, matchesFilter } from "../components/QuickFilter";
 import { FolderGraphic, folderMeta } from "../components/FolderPreview";
 import { RenameDialog } from "../components/RenameDialog";
 import { SortMenu } from "../components/SortMenu";
 import { ViewModeToggle } from "../components/ViewModeToggle";
 import { Button, ContextMenu, EmptyState, Modal } from "../components/ui";
-import { VideoGrid } from "../components/VideoGrid";
+import { playItem, VideoGrid } from "../components/VideoGrid";
 import { dragOutHandler } from "../lib/drag";
 import { fromFile, thumbUrl } from "../lib/format";
 import { sortFolders, sortVideos } from "../lib/sort";
@@ -310,6 +311,9 @@ export function Browse() {
   const watchlist = useWatchlistMembership();
   const [renamingSub, setRenamingSub] = useState<string | null>(null);
   const [deletingSub, setDeletingSub] = useState<string | null>(null);
+  // Type-to-filter for this folder's contents; starts over in each folder.
+  const [filter, setFilter] = useState("");
+  useEffect(() => setFilter(""), [path]);
 
   // Folder selection (Ctrl/Shift-click or checkboxes), separate from the video selection.
   const [selectedFolders, setSelectedFolders] = useState<string[]>([]);
@@ -395,8 +399,16 @@ export function Browse() {
   if (!path) return <EmptyState icon={<FolderOpen className="size-10" />} title="Pick a drive or folder in the sidebar" />;
   if (error) return <EmptyState icon={<FolderOpen className="size-10" />} title="Can't open this folder">{String(error)}</EmptyState>;
 
-  const items: CardItem[] = sortVideos(data?.videos.map(fromFile) ?? [], sortKey, sortDir);
-  const folders = sortFolders(data?.folders ?? [], sortKey, sortDir);
+  const allItems: CardItem[] = sortVideos(data?.videos.map(fromFile) ?? [], sortKey, sortDir);
+  const allFolders = sortFolders(data?.folders ?? [], sortKey, sortDir);
+  const items = filter ? allItems.filter((i) => matchesFilter(i.name, filter)) : allItems;
+  const folders = filter ? allFolders.filter((f) => matchesFilter(f.name, filter)) : allFolders;
+  const subtitles = filter ? (data?.subtitles ?? []).filter((s) => matchesFilter(s.name, filter)) : (data?.subtitles ?? []);
+  const shown = (n: number, total: number) => (filter ? `${n} of ${total}` : String(total));
+  const openFirst = () => {
+    if (folders[0]) navigate(browseUrl(folders[0].path));
+    else if (items[0]) playItem(items[0]);
+  };
   const indexing = data?.videos.some((v) => !v.video);
 
   const selectFolder = (e: React.MouseEvent, folder: FolderEntry) => {
@@ -463,6 +475,9 @@ export function Browse() {
           >
             <Tags className="size-4" /> Tag folder
           </Button>
+          <div className="mr-1">
+            <QuickFilter value={filter} onChange={setFilter} onEnter={openFirst} />
+          </div>
           <SortMenu scope="folder" />
           <ViewModeToggle />
         </div>
@@ -470,10 +485,10 @@ export function Browse() {
 
       {isLoading && <div className="py-20 text-center text-sm text-zinc-500">Loading…</div>}
 
-      {data && data.folders.length > 0 && (
+      {data && folders.length > 0 && (
         <section className="mb-7">
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-            Folders <span className="text-zinc-600">· {folders.length}</span>
+            Folders <span className="text-zinc-600">· {shown(folders.length, allFolders.length)}</span>
           </h2>
           <div
             className={clsx(
@@ -502,19 +517,19 @@ export function Browse() {
       {data && items.length > 0 && (
         <section className="mb-7">
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-            Videos <span className="text-zinc-600">· {items.length}</span>
+            Videos <span className="text-zinc-600">· {shown(items.length, allItems.length)}</span>
           </h2>
           <VideoGrid items={items} />
         </section>
       )}
 
-      {data && data.subtitles.length > 0 && (
+      {data && subtitles.length > 0 && (
         <section>
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-            Subtitles <span className="text-zinc-600">· {data.subtitles.length}</span>
+            Subtitles <span className="text-zinc-600">· {shown(subtitles.length, data.subtitles.length)}</span>
           </h2>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
-            {data.subtitles.map((s) => (
+            {subtitles.map((s) => (
               <div
                 key={s.path}
                 onMouseDown={dragOutHandler([s.path], s.name)}
@@ -533,8 +548,13 @@ export function Browse() {
         </section>
       )}
 
-      {data && !data.folders.length && !items.length && !data.subtitles.length && (
+      {data && !data.folders.length && !data.videos.length && !data.subtitles.length && (
         <EmptyState icon={<FolderOpen className="size-10" />} title="No videos or folders here" />
+      )}
+      {data && filter && !folders.length && !items.length && !subtitles.length && (data.folders.length > 0 || data.videos.length > 0) && (
+        <EmptyState icon={<FolderOpen className="size-10" />} title={`Nothing here matches "${filter}"`}>
+          Only this folder is filtered, not its subfolders. Press Esc to clear, or use the search bar to look through the whole library.
+        </EmptyState>
       )}
 
       {selectedFolders.length > 0 && (

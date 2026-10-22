@@ -7,6 +7,7 @@ import { Modal } from "./ui";
 const SHORTCUTS: [keys: string, what: string][] = [
   ["Ctrl+K", "Quick jump to a folder, label, video or page"],
   ["Ctrl+F  or  /", "Search"],
+  ["Just type", "Filter the folder you're in (Esc clears, Enter opens the first match)"],
   ["Arrow keys", "Move between videos and folders"],
   ["Enter", "Play the highlighted video / open the highlighted folder"],
   ["Backspace", "Up one folder"],
