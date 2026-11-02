@@ -1,13 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowDownToLine, ArrowUpToLine, Check, CheckCircle2, Film, FolderOpen, FolderSearch, GripVertical, ListChecks, Play, Trash2, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, Check, CheckCircle2, Film, FolderOpen, FolderSearch, GripVertical, ListChecks, Play, RotateCcw, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { FolderPreview, WatchItem } from "../api/types";
 import { browseUrl, parentFolder } from "../components/Sidebar";
 import { Button, ConfirmDialog, ContextMenu, EmptyState, PageHeader, type MenuItem } from "../components/ui";
-import { playItem } from "../components/VideoGrid";
+import { CardSizeSlider } from "../components/CardSizeSlider";
+import { playItem, useCardWidth } from "../components/VideoGrid";
 import { ViewModeToggle } from "../components/ViewModeToggle";
 import { FolderGraphic, folderMeta } from "../components/FolderPreview";
 import { FrameScrubBars, FrameScrubImages, useFrameScrub } from "../components/FrameScrub";
@@ -88,6 +89,8 @@ function details(item: WatchItem, preview?: FolderPreview): { title: string; met
 }
 
 export function WatchlistPage() {
+  // Set with the size slider in grid view; remembered for this page.
+  const cardWidth = useCardWidth();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { data: items = [], isLoading } = useWatchlist();
@@ -252,13 +255,25 @@ export function WatchlistPage() {
           items.length > 0 && (
             <>
               {done > 0 && (
-                <Button variant="ghost" onClick={() => api.clearWatchlist(true).then(refresh, toastError)}>
-                  <CheckCircle2 className="size-4" /> Clear completed
-                </Button>
+                <>
+                  <Button
+                    variant="ghost"
+                    title="Untick every item so the whole list is to watch again (videos keep their watched mark)"
+                    onClick={() =>
+                      Promise.all(items.filter((i) => i.done).map((i) => api.setWatchlistDone(i.id, false))).then(refresh, toastError)
+                    }
+                  >
+                    <RotateCcw className="size-4" /> Mark all unwatched
+                  </Button>
+                  <Button variant="ghost" onClick={() => api.clearWatchlist(true).then(refresh, toastError)}>
+                    <CheckCircle2 className="size-4" /> Clear completed
+                  </Button>
+                </>
               )}
               <Button variant="ghost" onClick={() => setConfirmClear(true)}>
                 <Trash2 className="size-4" /> Clear all
               </Button>
+              {view === "grid" && <CardSizeSlider />}
               <ViewModeToggle value={view} onChange={setView} />
             </>
           )
@@ -275,10 +290,8 @@ export function WatchlistPage() {
       {/* No scroll anchoring: when the item under the cursor moves (e.g. "Move to top"), the browser
           would otherwise scroll along with it. */}
       <ul
-        className={clsx(
-          "[overflow-anchor:none]",
-          view === "grid" ? "grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-x-4 gap-y-5" : "space-y-1.5",
-        )}
+        className={clsx("[overflow-anchor:none]", view === "grid" ? "grid gap-x-4 gap-y-5" : "space-y-1.5")}
+        style={view === "grid" ? { gridTemplateColumns: `repeat(auto-fill, minmax(${cardWidth}px, 1fr))` } : undefined}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
