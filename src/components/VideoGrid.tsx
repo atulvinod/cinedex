@@ -94,7 +94,7 @@ const LIST_ROW_HEIGHT = 58;
 const CARD_MIN_WIDTH = 224;
 const CARD_GAP_X = 16;
 const CARD_GAP_Y = 20;
-/** Below the 16:9 thumbnail: spacing, a two-line title and a row of chips. */
+/** Below the 16:9 thumbnail: 8px gap plus the card's fixed 66px text area. */
 const CARD_TEXT_HEIGHT = 74;
 
 function VirtualCardGrid({ items, renderCard }: { items: CardItem[]; renderCard: (item: CardItem, i: number) => ReactNode }) {
@@ -105,7 +105,8 @@ function VirtualCardGrid({ items, renderCard }: { items: CardItem[]; renderCard:
   return (
     <VirtualRows
       count={rows}
-      estimateSize={Math.round((cardWidth * 9) / 16 + CARD_TEXT_HEIGHT)}
+      // Exact, not a guess: cards have a fixed height, so rows never shift as they're measured.
+      estimateSize={(cardWidth * 9) / 16 + CARD_TEXT_HEIGHT}
       gap={CARD_GAP_Y}
       onWidth={setWidth}
       renderRow={(r) => (
@@ -520,11 +521,13 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
           </div>
         )}
       </Thumb>
-      <div className="mt-2 px-0.5">
-        <div className={clsx("line-clamp-2 text-sm leading-snug", selected ? "text-violet-200" : "text-zinc-200")} title={item.name}>
+      {/* Fixed height (two title lines, one row of chips), so every card in a grid is the
+          same size: long lists can then be scrolled back to exactly where you were. */}
+      <div className="mt-2 h-[66px] overflow-hidden px-0.5">
+        <div className={clsx("line-clamp-2 h-[38.5px] text-sm leading-snug", selected ? "text-violet-200" : "text-zinc-200")} title={item.name}>
           {item.name}
         </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+        <div className="mt-1.5 flex items-center gap-1 overflow-hidden whitespace-nowrap [&>*]:shrink-0">
           {showLocation && <LocationBadges item={item} />}
           <SubtitleBadges item={item} />
           {tags.slice(0, 3).map((t) => <TagChip key={t.id} tag={t} small />)}

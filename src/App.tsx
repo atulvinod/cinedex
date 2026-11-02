@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, Command, FolderOpen, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { api } from "./api";
 import { useBackendEvents } from "./api/events";
 import { Sidebar } from "./components/Sidebar";
@@ -133,6 +133,71 @@ function OpenFolderButton() {
   );
 }
 
+/** How far down each history entry was scrolled, by React Router's location key. */
+const scrollPositions = new Map<string, number>();
+
+/**
+ * Pages scroll inside <main>, which the webview doesn't restore by itself. Remember each
+ * entry's position; going back or forward returns to it, opening something new starts
+ * at the top.
+ */
+function useScrollRestoration(ref: RefObject<HTMLElement>) {
+  const loc = useLocation();
+  const navType = useNavigationType();
+  const keyRef = useRef(loc.key);
+  const restoring = useRef(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // Clamped scrolls while a page is still filling in aren't the user's position.
+    const onScroll = () => !restoring.current && scrollPositions.set(keyRef.current, el.scrollTop);
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, [ref]);
+
+  // Layout effect: runs before the browser paints the new page or fires its scroll events.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    keyRef.current = loc.key;
+    const target = navType === "POP" ? (scrollPositions.get(loc.key) ?? 0) : 0;
+    el.scrollTop = target;
+    if (target === 0) return;
+
+    // The page may still be loading or laying out, and a list virtualizer attaching can
+    // scroll <main> back to the top. Keep putting the position back until it has held for a
+    // few checks (up to a second), and stop as soon as the user scrolls themselves.
+    restoring.current = true;
+    let tries = 0;
+    let held = 0;
+    let timer = 0;
+    const stop = () => {
+      clearTimeout(timer);
+      restoring.current = false;
+      el.removeEventListener("wheel", stop);
+      el.removeEventListener("mousedown", stop);
+      window.removeEventListener("keydown", stop);
+    };
+    const tick = () => {
+      if (Math.abs(el.scrollTop - target) < 1) held++;
+      else {
+        held = 0;
+        el.scrollTop = target;
+      }
+      if (held >= 3 || ++tries > 60) {
+        stop();
+        scrollPositions.set(loc.key, el.scrollTop);
+      } else timer = window.setTimeout(tick, 16);
+    };
+    el.addEventListener("wheel", stop, { passive: true });
+    el.addEventListener("mousedown", stop);
+    window.addEventListener("keydown", stop);
+    timer = window.setTimeout(tick, 0);
+    return stop;
+  }, [ref, loc.key, navType]);
+}
+
 /** Top spacing for pages without a sticky toolbar. */
 function Page({ children }: { children: ReactNode }) {
   return <div className="pt-5">{children}</div>;
@@ -142,6 +207,8 @@ export function App() {
   useBackendEvents();
   const loc = useLocation();
   const clearSelection = useUi((s) => s.clearSelection);
+  const mainRef = useRef<HTMLElement>(null);
+  useScrollRestoration(mainRef);
 
   useEffect(() => clearSelection(), [loc.pathname, loc.search, clearSelection]);
 
@@ -174,7 +241,7 @@ export function App() {
           </div>
         </header>
         {/* No top padding here: sticky toolbars pin to the padding edge, so pages add their own. */}
-        <main className="flex-1 overflow-y-auto px-6 pb-24" onClick={clearSelection}>
+        <main ref={mainRef} className="flex-1 overflow-y-auto px-6 pb-24 [overflow-anchor:none]" onClick={clearSelection}>
           <Routes>
             <Route path="/" element={<Page><Home /></Page>} />
             <Route path="/browse" element={<Browse />} />

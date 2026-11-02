@@ -23,7 +23,6 @@ export function VirtualRows({
   renderRow: (index: number) => ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null);
   // Where the rows start inside the scroll container; content above can change height.
   const [margin, setMargin] = useState(0);
   const onWidthRef = useRef(onWidth);
@@ -33,7 +32,6 @@ export function VirtualRows({
     const el = ref.current;
     const sc = el?.closest("main");
     if (!el || !sc) return;
-    setScrollEl(sc);
     const update = () => {
       setMargin(Math.round(el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop));
       onWidthRef.current?.(el.clientWidth);
@@ -47,15 +45,22 @@ export function VirtualRows({
 
   const v = useVirtualizer({
     count,
-    getScrollElement: () => scrollEl,
+    // Read straight from the DOM so the virtualizer attaches in its first layout pass. Attached
+    // later, it would scroll <main> to its own start offset and undo a restored position.
+    getScrollElement: () => ref.current?.closest("main") ?? null,
     estimateSize: () => estimateSize,
     gap,
     overscan,
     scrollMargin: margin,
   });
 
-  // A new column count or card width changes every row's height.
-  useLayoutEffect(() => v.measure(), [v, estimateSize]);
+  // A new column count or card width changes every row's height (nothing to redo on mount).
+  const lastEstimate = useRef(estimateSize);
+  useLayoutEffect(() => {
+    if (lastEstimate.current === estimateSize) return;
+    lastEstimate.current = estimateSize;
+    v.measure();
+  }, [v, estimateSize]);
 
   return (
     <div ref={ref} className="relative w-full" style={{ height: v.getTotalSize() }}>
