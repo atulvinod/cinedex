@@ -79,6 +79,7 @@ pub fn run() {
             commands::library::list_similar,
             commands::library::video_details,
             commands::library::preview_frames,
+            commands::library::shuffle_rediscover,
             commands::library::link_subtitle,
             commands::library::unlink_subtitle,
             commands::library::dismiss_similar,

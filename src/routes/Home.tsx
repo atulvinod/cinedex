@@ -1,5 +1,6 @@
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { History, Trash2, X } from "lucide-react";
+import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import clsx from "clsx";
+import { History, Shuffle, Trash2, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
@@ -32,6 +33,9 @@ function groupByDay(videos: LibraryVideo[]) {
   }
   return groups.filter(([, vs]) => vs.length);
 }
+
+/** The last reshuffle of the Rediscover row, kept while the app runs so it survives leaving Home. */
+let rediscoverSeed: number | null = null;
 
 const hours = (s: number) => (s < 60 ? (s > 0 ? "<1m" : "0m") : formatTotalDuration(s));
 
@@ -100,6 +104,18 @@ export function Home() {
     queries: smartRows.map((s) => ({ queryKey: ["search", s.query], queryFn: () => api.search(s.query) })),
   });
   const [confirmClear, setConfirmClear] = useState(false);
+  // Until shuffled, Rediscover shows the day's picks from the Home data.
+  const [seed, setSeed] = useState(rediscoverSeed);
+  const { data: shuffled, isFetching: shuffling } = useQuery({
+    queryKey: ["rediscover", seed],
+    queryFn: () => api.shuffleRediscover(seed!),
+    enabled: seed != null,
+    placeholderData: keepPreviousData,
+  });
+  const reshuffle = () => {
+    rediscoverSeed = Math.floor(Math.random() * 2 ** 31);
+    setSeed(rediscoverSeed);
+  };
   const [allHistory, setAllHistory] = useState(false);
 
   const removeMenu = (videoId: number | null) => [
@@ -120,6 +136,7 @@ export function Home() {
 
   if (isLoading || !data) return null;
   const hasHistory = data.recent.length > 0;
+  const rediscover = seed != null && shuffled ? shuffled : data.rediscover;
   const hasLibrary = hasHistory || data.recentlyAdded.length > 0;
 
   return (
@@ -183,9 +200,17 @@ export function Home() {
         );
       })}
 
-      {data.rediscover.length > 0 && (
-        <Row title="Rediscover" hint="over a year old, never watched">
-          <VideoGrid layout="row" items={data.rediscover.map(fromLibrary)} />
+      {rediscover.length > 0 && (
+        <Row
+          title="Rediscover"
+          hint="over a year old, never watched"
+          seeAll={
+            <button onClick={reshuffle} className={clsx(seeAllClass, "flex items-center gap-1.5")} title="Show a different handful">
+              <Shuffle className={clsx("size-3.5", shuffling && "animate-pulse")} /> Shuffle
+            </button>
+          }
+        >
+          <VideoGrid layout="row" items={rediscover.map(fromLibrary)} />
         </Row>
       )}
 

@@ -52,6 +52,7 @@ export const api = {
     invoke<{ name: string; path: string; matches: boolean; lang: string | null }[]>("folder_subtitles", { videoPath }),
   linkSubtitle: (videoId: number, path: string) => invoke<void>("link_subtitle", { videoId, path }),
   unlinkSubtitle: (videoId: number) => invoke<void>("unlink_subtitle", { videoId }),
+  shuffleRediscover: (seed: number) => invoke<LibraryVideo[]>("shuffle_rediscover", { seed }),
   previewFrames: (id: number) => invoke<{ name: string; atS: number }[]>("preview_frames", { id }),
   dismissSimilar: (ids: number[]) => invoke<void>("dismiss_similar", { ids }),
   mergeVideos: (keep: number, others: number[]) => invoke<void>("merge_videos", { keep, others }),

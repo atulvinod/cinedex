@@ -268,17 +268,32 @@ pub async fn get_home(state: State<'_, AppState>) -> Result<HomeData> {
     let recently_added = load_videos(&db, thumbs, "1", &[], &format!("ORDER BY v.first_seen DESC LIMIT {HOME_ROW}"))?;
     let added_this_week: i64 =
         db.query_row("SELECT COUNT(*) FROM videos WHERE first_seen >= ?", [ago(7)], |r| r.get(0))?;
+    // Shuffled by the day, so the row stays put while you use the app and changes tomorrow.
+    let rediscover = rediscover_videos(&db, thumbs, chrono::Utc::now().timestamp() / 86_400)?;
+    Ok(HomeData { continue_watching, recent, recently_added, added_this_week, rediscover })
+}
+
+/// Files over a year old that were never played, in an order set by `seed`: the same seed
+/// gives the same videos, a new one a different handful.
+fn rediscover_videos(db: &rusqlite::Connection, thumbs: &Path, seed: i64) -> Result<Vec<LibraryVideo>> {
     // By the file's own date: Cinedex is newer than most of the library, so first_seen won't do.
     let year_ago = chrono::Utc::now().timestamp() - 365 * 86_400;
-    let rediscover = load_videos(
-        &db,
+    // Ordering by id × m (mod a prime) is a different permutation for every multiplier m.
+    const P: i64 = 4_294_967_291;
+    let m = (seed.rem_euclid(P) as i128 * 2_654_435_761 % P as i128) as i64 + 1;
+    load_videos(
+        db,
         thumbs,
-        &format!("v.mtime < ? AND v.is_watched = 0 AND NOT {watched_sql}"),
+        "v.mtime < ? AND v.is_watched = 0 AND NOT EXISTS (SELECT 1 FROM watch_history h WHERE h.video_id = v.id)",
         &[&year_ago],
-        // Shuffled by the day, so the row stays put while you use the app and changes tomorrow.
-        &format!("ORDER BY (v.id * 2654435761 + {day}) % 4294967291 LIMIT {HOME_ROW}", day = year_ago / 86_400),
-    )?;
-    Ok(HomeData { continue_watching, recent, recently_added, added_this_week, rediscover })
+        &format!("ORDER BY (v.id * {m}) % {P} LIMIT {HOME_ROW}"),
+    )
+}
+
+/// The Rediscover row reshuffled: a new handful for the refresh button.
+#[tauri::command]
+pub async fn shuffle_rediscover(state: State<'_, AppState>, seed: i64) -> Result<Vec<LibraryVideo>> {
+    rediscover_videos(&state.shared.db(), &state.shared.thumbs_dir, seed)
 }
 
 #[tauri::command]

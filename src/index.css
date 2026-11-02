@@ -51,6 +51,14 @@ textarea {
   background: transparent;
 }
 
+/* Scrollable but without a visible scrollbar (rows with their own scroll buttons). */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Keyboard focus on watchlist items (their classes come from the drag/click props). */
 [data-nav="item"]:focus-visible {
   outline: 2px solid #a78bfa;

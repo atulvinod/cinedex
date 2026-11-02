@@ -32,6 +32,7 @@ import { browseUrl, parentFolder } from "./Sidebar";
 import { DeleteDialog } from "./DeleteDialog";
 import { FrameScrubBars, FrameScrubImages, useFrameScrub } from "./FrameScrub";
 import { RenameDialog } from "./RenameDialog";
+import { ScrollRow } from "./ScrollRow";
 import { TagChip, TagPicker } from "./TagPicker";
 import { VirtualRows } from "./VirtualRows";
 import { Button, ContextMenu, type MenuItem } from "./ui";
@@ -343,7 +344,7 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }:
           )}
         </div>
       ) : mode === "row" ? (
-        <div className="-mx-1 flex gap-4 overflow-x-auto px-1 pb-3 [&>*]:w-64 [&>*]:shrink-0">{cards}</div>
+        <ScrollRow className="-mx-1 flex gap-4 px-1 pb-1 pt-1 [&>*]:w-64 [&>*]:shrink-0">{cards}</ScrollRow>
       ) : virtual ? (
         <VirtualCardGrid items={items} minWidth={cardWidth} renderCard={renderCard} />
       ) : (
@@ -575,7 +576,7 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
         {...scrub.handlers}
         className={clsx(
           "aspect-video rounded-[10px] outline outline-2 outline-offset-2 transition",
-          selected ? "outline-violet-500" : "outline-transparent group-hover:outline-zinc-700",
+          selected ? "outline-violet-500" : "outline-transparent group-hover:outline-violet-500/60",
           offline && "opacity-40 grayscale",
         )}
       >
