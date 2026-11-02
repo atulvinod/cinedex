@@ -1,0 +1,292 @@
+import { useQuery } from "@tanstack/react-query";
+import clsx from "clsx";
+import { Check, Film, FolderOpen, ListChecks, ListPlus, Pencil, Play, RotateCcw, Trash2, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { api } from "../api";
+import type { CardItem, LibraryVideo } from "../api/types";
+import { formatDuration, formatSize, formatTotalDuration, fromLibrary, progressOf, relativeTime, resolutionLabel, thumbSrc } from "../lib/format";
+import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
+import { toastError, useUi } from "../store";
+import { DeleteDialog } from "./DeleteDialog";
+import { RenameDialog } from "./RenameDialog";
+import { parentFolder } from "./Sidebar";
+import { TagChip, TagPicker } from "./TagPicker";
+import { playItem, useMarkWatched } from "./VideoGrid";
+
+const sessionDate = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const watched = (s: number) => (s < 60 ? (s > 0 ? "<1m" : "—") : formatTotalDuration(s));
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h3 className="mb-1.5 text-[11px] font-medium text-zinc-500">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] text-zinc-500">{label}</dt>
+      <dd className="mt-0.5 truncate text-sm text-zinc-100">{value || "—"}</dd>
+    </div>
+  );
+}
+
+const iconBtn = "rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100";
+
+/** Another file of the same video: an identical copy, or a version in another quality. */
+function VersionRow({ video, path, note }: { video: LibraryVideo; path: string; note: string }) {
+  const src = thumbSrc(video);
+  return (
+    <li className="group flex items-center gap-2.5 py-1.5">
+      <div className="aspect-video w-14 shrink-0 overflow-hidden rounded bg-zinc-800">
+        {src && <img src={src} className="size-full object-cover" draggable={false} />}
+      </div>
+      <div className="min-w-0 flex-1" title={path}>
+        <div className="truncate text-[13px] text-zinc-200">{path.slice(path.lastIndexOf("\\") + 1)}</div>
+        <div className="truncate text-xs text-zinc-500">{note}</div>
+      </div>
+      <button onClick={() => playItem({ ...fromLibrary(video), path })} className={iconBtn} title="Play this one">
+        <Play className="size-3.5" />
+      </button>
+      <button onClick={() => api.revealInExplorer(path).catch(toastError)} className={iconBtn} title="Show in Explorer">
+        <FolderOpen className="size-3.5" />
+      </button>
+    </li>
+  );
+}
+
+/** How long the panel takes to slide in or out, in ms (matches `duration-200`). */
+const SLIDE_MS = 200;
+
+/**
+ * Everything about the one selected video, in a panel floating over the right of the page. It
+ * slides in when one video is selected and back out when the selection clears or grows.
+ */
+export function DetailPanel() {
+  const selection = useUi((s) => s.selection);
+  const item: CardItem | null = selection.size === 1 ? [...selection.values()][0] : null;
+  // The video shown, kept while the panel slides out so it doesn't empty mid-animation.
+  const [shown, setShown] = useState<CardItem | null>(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (item) {
+      setShown(item);
+      // Start off-screen for one frame, then slide in.
+      let raf = requestAnimationFrame(() => (raf = requestAnimationFrame(() => setOpen(true))));
+      return () => cancelAnimationFrame(raf);
+    }
+    setOpen(false);
+    const t = setTimeout(() => setShown(null), SLIDE_MS);
+    return () => clearTimeout(t);
+  }, [item]);
+
+  if (!shown) return null;
+  return (
+    <div
+      className={clsx(
+        "fixed bottom-3 right-3 top-[68px] z-30 flex w-[360px] overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl shadow-black/60 transition-transform duration-200 ease-out",
+        open ? "translate-x-0" : "translate-x-[calc(100%+1rem)]",
+      )}
+    >
+      <PanelContent item={shown} />
+    </div>
+  );
+}
+
+function PanelContent({ item }: { item: CardItem }) {
+  const clearSelection = useUi((s) => s.clearSelection);
+  const id = item?.videoId ?? item?.video?.id ?? null;
+  const { data: details, isFetched } = useQuery({
+    queryKey: ["video-details", id],
+    queryFn: () => api.videoDetails(id!),
+    enabled: id != null,
+  });
+  const [picker, setPicker] = useState<{ x: number; y: number } | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const markWatched = useMarkWatched();
+  const addToWatchlist = useAddToWatchlist();
+  const removeFromWatchlist = useRemoveFromWatchlist();
+  const watchlist = useWatchlistMembership();
+
+  // The video was deleted or forgotten: nothing left to show.
+  useEffect(() => {
+    if (id != null && isFetched && details === null) clearSelection();
+  }, [id, isFetched, details, clearSelection]);
+
+  const v = details?.video ?? item.video;
+  const path = v?.path ?? item.path;
+  const name = v?.filename ?? item.name;
+  const src = thumbSrc(v);
+  const progress = progressOf(v);
+  const resumable = !!v?.lastPositionS && (progress ?? 0) < 0.9;
+  const res = resolutionLabel(v?.width ?? null, v?.height ?? null);
+  const quality = [res, v?.codec?.toUpperCase()].filter(Boolean).join(" · ");
+  const offline = v?.online === false;
+  const onList = id != null && watchlist.videoIds.has(id);
+  const current = { ...item, path, video: v ?? null };
+
+  return (
+    <aside
+      aria-label="Video details"
+      onClick={(e) => e.stopPropagation()}
+      className="flex w-full flex-col gap-4 overflow-y-auto px-5 py-4"
+    >
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Details</span>
+        <button onClick={clearSelection} className={iconBtn} title="Close (Esc)">
+          <X className="size-4" />
+        </button>
+      </div>
+
+      <div className="relative aspect-video shrink-0 overflow-hidden rounded-[10px] bg-gradient-to-br from-zinc-800 to-zinc-900">
+        {src ? (
+          <img src={src} className={clsx("size-full object-cover", offline && "opacity-40 grayscale")} draggable={false} />
+        ) : (
+          <div className="flex size-full items-center justify-center text-zinc-600">
+            <Film className="size-10" strokeWidth={1.5} />
+          </div>
+        )}
+        {progress != null && progress > 0.01 && (
+          <div className="absolute inset-x-0 bottom-0 h-[3px] bg-black/60">
+            <div className="h-full bg-violet-500" style={{ width: `${progress * 100}%` }} />
+          </div>
+        )}
+      </div>
+
+      <div>
+        <h2 className="select-text break-words text-lg font-semibold leading-snug text-zinc-50">{name}</h2>
+        {path && (
+          <div className="mt-1 select-text break-all text-xs text-zinc-500" title={path}>
+            {parentFolder(path)}
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2">
+        <button
+          disabled={offline}
+          onClick={() => playItem(current)}
+          className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-violet-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-violet-500 disabled:opacity-40"
+        >
+          <Play className="size-4 fill-current" />
+          {offline ? "Drive not connected" : resumable ? `Resume from ${formatDuration(v!.lastPositionS!)}` : "Play"}
+        </button>
+        {resumable && !offline && (
+          <button onClick={() => playItem(current, { fromStart: true })} className="rounded-lg bg-zinc-800 p-2.5 text-zinc-200 hover:bg-zinc-700" title="Play from the start">
+            <RotateCcw className="size-4" />
+          </button>
+        )}
+        <button
+          onClick={() => markWatched([current], !v?.isWatched)}
+          className={clsx("rounded-lg p-2.5 hover:bg-zinc-700", v?.isWatched ? "bg-emerald-500/15 text-emerald-300" : "bg-zinc-800 text-zinc-200")}
+          title={v?.isWatched ? "Watched; click to mark unwatched" : "Mark as watched"}
+        >
+          <Check className="size-4" />
+        </button>
+        <button
+          onClick={() => (onList ? removeFromWatchlist({ videoIds: [id!] }) : addToWatchlist({ videos: [current] }))}
+          className={clsx("rounded-lg p-2.5 hover:bg-zinc-700", onList ? "bg-violet-500/15 text-violet-300" : "bg-zinc-800 text-zinc-200")}
+          title={onList ? "On today's watchlist; click to remove" : "Add to today's watchlist"}
+        >
+          {onList ? <ListChecks className="size-4" /> : <ListPlus className="size-4" />}
+        </button>
+      </div>
+
+      <dl className="grid grid-cols-3 gap-x-3 gap-y-3">
+        <Fact label="Length" value={v?.durationS != null ? formatDuration(v.durationS) : null} />
+        <Fact label="Quality" value={quality} />
+        <Fact label="Size" value={formatSize(v?.size ?? item.size)} />
+        <Fact label="Added" value={details?.firstSeen ? new Date(details.firstSeen).toLocaleDateString() : null} />
+        <Fact label="Last played" value={v?.lastWatchedAt ? relativeTime(v.lastWatchedAt) : "Never"} />
+        <Fact label="Played" value={details ? `${details.plays} time${details.plays === 1 ? "" : "s"}` : null} />
+      </dl>
+
+      <Section title="Labels">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {v?.tags.map((t) => <TagChip key={t.id} tag={t} />)}
+          <button
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setPicker({ x: r.left - 120, y: r.bottom + 4 });
+            }}
+            className="rounded-full border border-dashed border-zinc-700 px-2.5 py-0.5 text-xs text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
+          >
+            {v?.tags.length ? "Edit" : "+ Add"}
+          </button>
+        </div>
+      </Section>
+
+      {details && details.copies.length + details.versions.length > 0 && v && (
+        <Section title="Other versions">
+          <ul className="divide-y divide-zinc-800/70 rounded-lg border border-zinc-800 px-2.5">
+            {details.copies.map((p) => (
+              <VersionRow key={p} video={v} path={p} note={`Identical copy · on ${p.slice(0, 2).toUpperCase()}`} />
+            ))}
+            {details.versions.map((o) => (
+              <VersionRow
+                key={o.id}
+                video={o}
+                path={o.path!}
+                note={[resolutionLabel(o.width, o.height), formatSize(o.size), `on ${o.path!.slice(0, 2).toUpperCase()}`].filter(Boolean).join(" · ")}
+              />
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {!!details?.history.length && (
+        <Section title="History">
+          <ul className="space-y-1 text-[13px]">
+            {details.history.map((s) => (
+              <li key={s.startedAt} className="flex justify-between gap-3">
+                <span className="text-zinc-300">{sessionDate(s.startedAt)}</span>
+                <span className="text-zinc-500">watched {watched(s.seconds)}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      <div className="mt-auto flex gap-1.5 border-t border-zinc-800/80 pt-3">
+        <button
+          disabled={!path || offline}
+          onClick={() => setRenaming(true)}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-zinc-800 py-1.5 text-[13px] text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
+        >
+          <Pencil className="size-3.5" /> Rename
+        </button>
+        <button
+          disabled={!path || offline}
+          onClick={() => path && api.revealInExplorer(path).catch(toastError)}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-zinc-800 py-1.5 text-[13px] text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
+        >
+          <FolderOpen className="size-3.5" /> Show
+        </button>
+        <button
+          disabled={!path || offline}
+          onClick={() => setDeleting(true)}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-red-950 py-1.5 text-[13px] text-red-300 hover:bg-red-500/10 disabled:opacity-40"
+        >
+          <Trash2 className="size-3.5" /> Delete
+        </button>
+      </div>
+
+      {picker && <TagPicker items={[current]} x={picker.x} y={picker.y} onClose={() => setPicker(null)} />}
+      {renaming && path && (
+        <RenameDialog
+          path={path}
+          isVideo
+          subtitleCount={item.source === "folder" ? item.subtitles.length : undefined}
+          onClose={() => setRenaming(false)}
+        />
+      )}
+      {deleting && path && <DeleteDialog paths={[path]} hasVideos onClose={() => setDeleting(false)} />}
+    </aside>
+  );
+}

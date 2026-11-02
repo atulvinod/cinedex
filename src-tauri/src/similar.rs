@@ -3,7 +3,7 @@
 //! when their lengths agree to within a second and their filenames are alike.
 use crate::error::Result;
 use crate::library::{load_videos, LibraryVideo};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -159,6 +159,43 @@ pub fn find(conn: &Connection, thumbs_dir: &Path) -> Result<Vec<SimilarGroup>> {
     Ok(groups)
 }
 
+/// Other videos that are probably this one (same rules as [`find`]), each with a copy on disk.
+pub fn versions_of(conn: &Connection, thumbs_dir: &Path, id: i64) -> Result<Vec<LibraryVideo>> {
+    let row: Option<(String, Option<f64>)> = conn
+        .query_row("SELECT filename, duration_s FROM videos WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?;
+    let Some((name, Some(len))) = row else { return Ok(Vec::new()) };
+    if len < MIN_DURATION_S {
+        return Ok(Vec::new());
+    }
+    let tokens = name_tokens(&name);
+    let candidates: Vec<(i64, String)> = {
+        let mut stmt = conn.prepare(
+            "SELECT id, filename FROM videos
+             WHERE id != ?1 AND duration_s BETWEEN ?2 AND ?3
+               AND NOT EXISTS (SELECT 1 FROM not_duplicates WHERE a = min(?1, id) AND b = max(?1, id))",
+        )?;
+        let rows = stmt
+            .query_map(params![id, len - DURATION_TOLERANCE_S, len + DURATION_TOLERANCE_S], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        rows
+    };
+    let mut out = Vec::new();
+    for (other, filename) in candidates {
+        if !names_match(&tokens, &name_tokens(&filename)) {
+            continue;
+        }
+        let Some(path) = existing_path(conn, other)? else { continue };
+        if let Some(mut v) = load_videos(conn, thumbs_dir, "v.id = ?", &[&other], "")?.into_iter().next() {
+            v.path = Some(path);
+            v.online = true;
+            out.push(v);
+        }
+    }
+    out.sort_by(|a, b| b.height.unwrap_or(0).cmp(&a.height.unwrap_or(0)).then(b.size.cmp(&a.size)));
+    Ok(out)
+}
+
 /// Remember that these videos aren't the same, so they stop matching each other.
 pub fn dismiss(conn: &Connection, ids: &[i64]) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
@@ -249,7 +286,12 @@ mod tests {
         assert_eq!(one("SELECT is_watched FROM videos WHERE id = ?"), 1);
         assert_eq!(one("SELECT COUNT(*) FROM watchlist WHERE video_id = ?"), 1);
 
+        let versions: Vec<i64> = versions_of(&conn, thumbs.path(), hd).unwrap().iter().map(|v| v.id).collect();
+        assert_eq!(versions, vec![uhd], "one video's versions, by the same rules");
+        assert!(versions_of(&conn, thumbs.path(), other).unwrap().is_empty());
+
         dismiss(&conn, &[uhd, hd, other]).unwrap();
+        assert!(versions_of(&conn, thumbs.path(), hd).unwrap().is_empty(), "dismissed pairs aren't versions either");
         assert!(find(&conn, thumbs.path()).unwrap().is_empty(), "dismissed pairs stop matching");
     }
 }

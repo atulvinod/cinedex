@@ -43,7 +43,7 @@ export async function playItem(item: CardItem, opts: { subtitle?: string; fromSt
   }
 }
 
-function useMarkWatched() {
+export function useMarkWatched() {
   const qc = useQueryClient();
   return async (items: CardItem[], watched: boolean) => {
     try {
@@ -669,7 +669,8 @@ export function BulkBar() {
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null);
   const markWatched = useMarkWatched();
   const addToWatchlist = useAddToWatchlist();
-  if (selection.size === 0) return null;
+  // One video gets the detail panel instead.
+  if (selection.size <= 1) return null;
   const items = [...selection.values()];
   return (
     <>

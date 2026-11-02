@@ -281,6 +281,15 @@ pub async fn list_duplicates(state: State<'_, AppState>) -> Result<Vec<crate::du
         .map_err(|e| Error::msg(e.to_string()))?
 }
 
+/// Everything the detail panel shows about one video.
+#[tauri::command]
+pub async fn video_details(state: State<'_, AppState>, id: i64) -> Result<Option<crate::details::VideoDetails>> {
+    let shared = state.shared.clone();
+    tauri::async_runtime::spawn_blocking(move || crate::details::load(&shared.db(), &shared.thumbs_dir, id))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))?
+}
+
 /// Different videos that are probably the same one (other resolution, renamed, re-encoded).
 #[tauri::command]
 pub async fn list_similar(state: State<'_, AppState>) -> Result<Vec<crate::similar::SimilarGroup>> {

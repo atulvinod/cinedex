@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, Command, PanelLeftClose, PanelLeftOpen, Search }
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useBackendEvents } from "./api/events";
+import { DetailPanel } from "./components/DetailPanel";
 import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/ui";
 import { Shortcuts } from "./components/Shortcuts";
@@ -222,20 +223,23 @@ export function App() {
           </div>
         </header>
         {/* No top padding here: sticky toolbars pin to the padding edge, so pages add their own. */}
-        <main ref={mainRef} className="flex-1 overflow-y-auto px-6 pb-24 [overflow-anchor:none]" onClick={clearSelection}>
-          <Routes>
-            <Route path="/" element={<Page><Home /></Page>} />
-            <Route path="/browse" element={<Browse />} />
-            <Route path="/labels" element={<Page><Labels /></Page>} />
-            <Route path="/labels/:id" element={<LabelDetail />} />
-            <Route path="/stats" element={<Page><StatsPage /></Page>} />
-            <Route path="/drives" element={<Page><DrivesPage /></Page>} />
-            <Route path="/duplicates" element={<Page><DuplicatesPage /></Page>} />
-            <Route path="/watchlist" element={<Page><WatchlistPage /></Page>} />
-            <Route path="/search" element={<Page><SearchPage /></Page>} />
-            <Route path="/settings" element={<Page><SettingsPage /></Page>} />
-          </Routes>
-        </main>
+        <div className="flex min-h-0 flex-1">
+          <main ref={mainRef} className="min-w-0 flex-1 overflow-y-auto px-6 pb-24 [overflow-anchor:none]" onClick={clearSelection}>
+            <Routes>
+              <Route path="/" element={<Page><Home /></Page>} />
+              <Route path="/browse" element={<Browse />} />
+              <Route path="/labels" element={<Page><Labels /></Page>} />
+              <Route path="/labels/:id" element={<LabelDetail />} />
+              <Route path="/stats" element={<Page><StatsPage /></Page>} />
+              <Route path="/drives" element={<Page><DrivesPage /></Page>} />
+              <Route path="/duplicates" element={<Page><DuplicatesPage /></Page>} />
+              <Route path="/watchlist" element={<Page><WatchlistPage /></Page>} />
+              <Route path="/search" element={<Page><SearchPage /></Page>} />
+              <Route path="/settings" element={<Page><SettingsPage /></Page>} />
+            </Routes>
+          </main>
+          <DetailPanel />
+        </div>
       </div>
       <BulkBar />
       <Shortcuts />

@@ -192,6 +192,20 @@ export interface DuplicateGroup {
   reclaimable: number;
 }
 
+/** Everything the detail panel shows about one video. */
+export interface VideoDetails {
+  video: LibraryVideo;
+  /** When Cinedex first saw it (RFC 3339). */
+  firstSeen: string;
+  plays: number;
+  /** Most recent first; `seconds` is how long the player was open, up to the video's length. */
+  history: { startedAt: string; seconds: number }[];
+  /** Other places the identical file is right now. */
+  copies: string[];
+  /** Probably the same video in other files, each `path` on disk. */
+  versions: LibraryVideo[];
+}
+
 /** Different videos that are probably the same one; best copy first, each `path` on disk. */
 export interface SimilarGroup {
   videos: LibraryVideo[];

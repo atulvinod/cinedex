@@ -2,6 +2,7 @@ mod backup;
 mod commands;
 mod db;
 mod drives;
+mod details;
 mod duplicates;
 mod similar;
 mod error;
@@ -74,6 +75,7 @@ pub fn run() {
             commands::library::ensure_media,
             commands::library::list_duplicates,
             commands::library::list_similar,
+            commands::library::video_details,
             commands::library::dismiss_similar,
             commands::library::merge_videos,
             commands::library::watch_stats,
