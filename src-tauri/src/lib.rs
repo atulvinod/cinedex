@@ -76,6 +76,7 @@ pub fn run() {
             commands::library::list_duplicates,
             commands::library::list_similar,
             commands::library::video_details,
+            commands::library::preview_frames,
             commands::library::dismiss_similar,
             commands::library::merge_videos,
             commands::library::watch_stats,
@@ -129,10 +130,15 @@ pub fn run() {
 
 fn serve_thumbnail(thumbs_dir: &std::path::Path, name: &str) -> tauri::http::Response<Vec<u8>> {
     use tauri::http::{header, Response, StatusCode};
-    // Only accept `<hex fingerprint>.jpg`, so nothing outside the cache can be requested.
-    let valid = name
-        .strip_suffix(".jpg")
-        .is_some_and(|fp| !fp.is_empty() && fp.chars().all(|c| c.is_ascii_hexdigit()));
+    // Only accept `<hex fingerprint>.jpg` and its frames `<hex fingerprint>-<n>.jpg`, so
+    // nothing outside the cache can be requested.
+    let valid = name.strip_suffix(".jpg").is_some_and(|stem| {
+        let (fp, frame) = stem.split_once('-').unwrap_or((stem, "0"));
+        !fp.is_empty()
+            && fp.chars().all(|c| c.is_ascii_hexdigit())
+            && !frame.is_empty()
+            && frame.chars().all(|c| c.is_ascii_digit())
+    });
     let body = valid.then(|| std::fs::read(thumbs_dir.join(name)).ok()).flatten();
     match body {
         Some(bytes) => Response::builder()
@@ -145,4 +151,21 @@ fn serve_thumbnail(thumbs_dir: &std::path::Path, name: &str) -> tauri::http::Res
             .body(Vec::new()),
     }
     .expect("valid response")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn serves_only_cache_files() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["ab12.jpg", "ab12-3.jpg"] {
+            std::fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        let status = |name: &str| super::serve_thumbnail(dir.path(), name).status().as_u16();
+        assert_eq!(status("ab12.jpg"), 200, "thumbnail");
+        assert_eq!(status("ab12-3.jpg"), 200, "preview frame");
+        for bad in ["ab12-.jpg", "ab12-x.jpg", "../ab12.jpg", "ab12.png", "-3.jpg", "ab12-3-4.jpg"] {
+            assert_eq!(status(bad), 404, "{bad}");
+        }
+    }
 }

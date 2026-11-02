@@ -42,11 +42,16 @@ fn parse_probe(json: &Value) -> Probe {
 /// Grab a frame ~10% into the video (capped at 5 minutes), scaled to 480px wide.
 pub fn thumbnail(ffmpeg: &PathBuf, file: &Path, duration_s: Option<f64>, out: &Path) -> Result<()> {
     let at = duration_s.map(|d| (d * 0.1).min(300.0)).unwrap_or(5.0);
+    frame(ffmpeg, file, at, 480, out)
+}
+
+/// One frame at `at_s` seconds, `width` px wide, written to `out` as a JPEG.
+pub fn frame(ffmpeg: &PathBuf, file: &Path, at_s: f64, width: u32, out: &Path) -> Result<()> {
     let tmp = out.with_extension("tmp.jpg");
     let status = hidden_command(ffmpeg)
-        .args(["-hide_banner", "-loglevel", "error", "-y", "-ss", &format!("{at:.2}"), "-i"])
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-ss", &format!("{at_s:.2}"), "-i"])
         .arg(file)
-        .args(["-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4"])
+        .args(["-frames:v", "1", "-vf", &format!("scale={width}:-2"), "-q:v", "4"])
         .arg(&tmp)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

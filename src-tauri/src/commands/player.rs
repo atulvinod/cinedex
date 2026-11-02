@@ -23,6 +23,7 @@ pub async fn play(
     video_id: Option<i64>,
     subtitle: Option<String>,
     from_start: Option<bool>,
+    start_s: Option<f64>,
 ) -> Result<()> {
     let shared = state.shared.clone();
     let requested = path.map(|p| normalize_path(&p));
@@ -50,7 +51,9 @@ pub async fn play(
         .db()
         .execute("UPDATE videos SET last_known_path = ?1 WHERE id = ?2", rusqlite::params![path, video_id])?;
 
-    let start_s = if from_start.unwrap_or(false) {
+    let start_s = if let Some(at) = start_s {
+        at.max(0.0)
+    } else if from_start.unwrap_or(false) {
         0.0
     } else {
         resume_point(video.last_position_s, video.duration_s, threshold)

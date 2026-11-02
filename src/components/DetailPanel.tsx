@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { CardItem, LibraryVideo } from "../api/types";
 import { formatDuration, formatSize, formatTotalDuration, fromLibrary, progressOf, relativeTime, resolutionLabel, thumbSrc } from "../lib/format";
+import { usePreviewFrames, useSettled } from "../lib/frames";
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
 import { toastError, useUi } from "../store";
 import { DeleteDialog } from "./DeleteDialog";
@@ -107,6 +108,7 @@ function PanelContent({ item }: { item: CardItem }) {
     enabled: id != null,
   });
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null);
+  const [peek, setPeek] = useState<number | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const markWatched = useMarkWatched();
@@ -130,6 +132,9 @@ function PanelContent({ item }: { item: CardItem }) {
   const offline = v?.online === false;
   const onList = id != null && watchlist.videoIds.has(id);
   const current = { ...item, path, video: v ?? null };
+  // Only once the selection rests, so arrowing through a grid doesn't make frames for every video passed.
+  const { data: frames } = usePreviewFrames(v, useSettled(id) && !offline);
+  const peeked = peek != null ? frames?.[peek] : undefined;
 
   return (
     <aside
@@ -145,19 +150,41 @@ function PanelContent({ item }: { item: CardItem }) {
       </div>
 
       <div className="relative aspect-video shrink-0 overflow-hidden rounded-[10px] bg-gradient-to-br from-zinc-800 to-zinc-900">
-        {src ? (
+        {peeked ? (
+          <img src={peeked.url} className="size-full object-cover" draggable={false} />
+        ) : src ? (
           <img src={src} className={clsx("size-full object-cover", offline && "opacity-40 grayscale")} draggable={false} />
         ) : (
           <div className="flex size-full items-center justify-center text-zinc-600">
             <Film className="size-10" strokeWidth={1.5} />
           </div>
         )}
-        {progress != null && progress > 0.01 && (
+        {peeked && v?.durationS != null && (
+          <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-px text-[11px] font-semibold tabular-nums text-zinc-50">
+            {formatDuration(peeked.atS)} / {formatDuration(v.durationS)}
+          </span>
+        )}
+        {progress != null && progress > 0.01 && !peeked && (
           <div className="absolute inset-x-0 bottom-0 h-[3px] bg-black/60">
             <div className="h-full bg-violet-500" style={{ width: `${progress * 100}%` }} />
           </div>
         )}
       </div>
+      {!!frames?.length && (
+        <div className="-mt-2 grid grid-cols-5 gap-1" onMouseLeave={() => setPeek(null)}>
+          {frames.map((f, i) => (
+            <button
+              key={f.url}
+              onMouseEnter={() => setPeek(i)}
+              onClick={() => playItem(current, { startS: f.atS })}
+              className="aspect-video overflow-hidden rounded outline-2 outline-offset-1 outline-violet-400 hover:outline"
+              title={`Play from ${formatDuration(f.atS)}`}
+            >
+              <img src={f.url} className="size-full object-cover" draggable={false} />
+            </button>
+          ))}
+        </div>
+      )}
 
       <div>
         <h2 className="select-text break-words text-lg font-semibold leading-snug text-zinc-50">{name}</h2>

@@ -62,6 +62,14 @@ pub fn thumb_path(thumbs_dir: &Path, fingerprint: &str) -> PathBuf {
     thumbs_dir.join(format!("{fingerprint}.jpg"))
 }
 
+/// Preview frames per video, spread evenly through it (for hover previews and the detail panel).
+pub const FRAME_COUNT: usize = 5;
+
+/// File name of preview frame `i`, beside the thumbnail: `<fingerprint>-<i>.jpg`.
+pub fn frame_name(fingerprint: &str, i: usize) -> String {
+    format!("{fingerprint}-{i}.jpg")
+}
+
 /// Normalise frontend-supplied paths so they compare equal to `read_dir` output.
 pub fn normalize_path(p: &str) -> String {
     let mut s = p.replace('/', "\\");
@@ -149,6 +157,9 @@ pub fn forget_path(conn: &Connection, thumbs_dir: &Path, path: &str) -> Result<b
             conn.execute("DELETE FROM videos WHERE id = ?", [id])?;
             if let Some(fp) = fp {
                 let _ = std::fs::remove_file(thumb_path(thumbs_dir, &fp));
+                for i in 0..FRAME_COUNT {
+                    let _ = std::fs::remove_file(thumbs_dir.join(frame_name(&fp, i)));
+                }
             }
             Ok(true)
         }

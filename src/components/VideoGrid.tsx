@@ -29,12 +29,13 @@ import { CARD_SIZE, toastError, useUi } from "../store";
 import { useLocation, useNavigate } from "react-router-dom";
 import { browseUrl, parentFolder } from "./Sidebar";
 import { DeleteDialog } from "./DeleteDialog";
+import { FrameScrubBars, FrameScrubImages, useFrameScrub } from "./FrameScrub";
 import { RenameDialog } from "./RenameDialog";
 import { TagChip, TagPicker } from "./TagPicker";
 import { VirtualRows } from "./VirtualRows";
 import { Button, ContextMenu, type MenuItem } from "./ui";
 
-export async function playItem(item: CardItem, opts: { subtitle?: string; fromStart?: boolean } = {}) {
+export async function playItem(item: CardItem, opts: { subtitle?: string; fromStart?: boolean; startS?: number } = {}) {
   try {
     // Send the exact path when we have one (it may be a duplicate copy), plus the id if known.
     await api.play({ path: item.path ?? undefined, videoId: item.videoId ?? undefined, ...opts });
@@ -450,13 +451,25 @@ interface CardProps {
   hideTagId?: number;
 }
 
-function Thumb({ item, className, children }: { item: CardItem; className?: string; children?: ReactNode }) {
+function Thumb({
+  item,
+  className,
+  children,
+  ...mouse
+}: {
+  item: CardItem;
+  className?: string;
+  children?: ReactNode;
+  onMouseEnter?: () => void;
+  onMouseLeave?: () => void;
+  onMouseMove?: (e: React.MouseEvent<HTMLDivElement>) => void;
+}) {
   const src = thumbSrc(item.video);
   // Remember which URL failed, so a new URL (e.g. once the thumbnail exists) is tried again.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const failed = !!src && failedSrc === src;
   return (
-    <div className={clsx("relative overflow-hidden bg-gradient-to-br from-zinc-800 to-zinc-900", className)}>
+    <div className={clsx("relative overflow-hidden bg-gradient-to-br from-zinc-800 to-zinc-900", className)} {...mouse}>
       {src && !failed ? (
         <img src={src} onError={() => setFailedSrc(src)} className="size-full object-cover" draggable={false} loading="lazy" />
       ) : (
@@ -536,6 +549,8 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
   const res = resolutionLabel(v?.width ?? null, v?.height ?? null);
   const offline = v?.online === false;
   const facts = [res, item.size > 0 ? formatSize(item.size) : null].filter(Boolean).join(" · ");
+  // Hover preview: after a short rest, moving across the image steps through frames of the video.
+  const scrub = useFrameScrub(v, !offline);
   return (
     <div
       data-key={item.key}
@@ -549,12 +564,14 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
     >
       <Thumb
         item={item}
+        {...scrub.handlers}
         className={clsx(
           "aspect-video rounded-[10px] outline outline-2 outline-offset-2 transition",
           selected ? "outline-violet-500" : "outline-transparent group-hover:outline-zinc-700",
           offline && "opacity-40 grayscale",
         )}
       >
+        <FrameScrubImages scrub={scrub} />
         {/* At rest the image only carries length, progress and the watched mark. */}
         {v?.isWatched && (
           <span className="absolute right-1.5 top-1.5 flex size-[18px] items-center justify-center rounded-full bg-black/65" title="Watched">
@@ -562,10 +579,16 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
           </span>
         )}
         {v?.durationS != null && (
-          <span className="absolute bottom-2 right-1.5 rounded bg-black/75 px-1.5 py-px text-[11px] font-semibold tabular-nums text-zinc-50">
-            {formatDuration(v.durationS)}
+          <span
+            className={clsx(
+              "absolute right-1.5 rounded bg-black/75 px-1.5 py-px text-[11px] font-semibold tabular-nums text-zinc-50",
+              scrub.scrubbing ? "bottom-3.5" : "bottom-2",
+            )}
+          >
+            {scrub.frame ? `${formatDuration(scrub.frame.atS)} / ${formatDuration(v.durationS)}` : formatDuration(v.durationS)}
           </span>
         )}
+        <FrameScrubBars scrub={scrub} />
         {offline && (
           <span className="absolute inset-0 flex items-center justify-center text-xs font-semibold uppercase tracking-wider text-zinc-300">
             Offline
@@ -591,7 +614,7 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
             </div>
           </>
         )}
-        {progress != null && progress > 0.01 && (
+        {progress != null && progress > 0.01 && !scrub.scrubbing && !scrub.loading && (
           <div className="absolute inset-x-0 bottom-0 h-[3px] bg-black/60">
             <div className="h-full bg-violet-500" style={{ width: `${progress * 100}%` }} />
           </div>

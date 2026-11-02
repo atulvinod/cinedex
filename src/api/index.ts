@@ -48,6 +48,7 @@ export const api = {
   listDuplicates: () => invoke<DuplicateGroup[]>("list_duplicates"),
   listSimilar: () => invoke<SimilarGroup[]>("list_similar"),
   videoDetails: (id: number) => invoke<VideoDetails | null>("video_details", { id }),
+  previewFrames: (id: number) => invoke<{ name: string; atS: number }[]>("preview_frames", { id }),
   dismissSimilar: (ids: number[]) => invoke<void>("dismiss_similar", { ids }),
   mergeVideos: (keep: number, others: number[]) => invoke<void>("merge_videos", { keep, others }),
   watchStats: () => invoke<WatchStats>("watch_stats"),
@@ -70,7 +71,7 @@ export const api = {
   removeFromHistory: (videoId: number) => invoke<void>("remove_from_history", { videoId }),
   clearHistory: () => invoke<void>("clear_history"),
 
-  play: (args: { path?: string; videoId?: number; subtitle?: string; fromStart?: boolean }) =>
+  play: (args: { path?: string; videoId?: number; subtitle?: string; fromStart?: boolean; startS?: number }) =>
     invoke<void>("play", args),
 
   getSettings: () => invoke<Record<string, string>>("get_settings"),

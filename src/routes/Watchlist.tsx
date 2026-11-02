@@ -10,6 +10,7 @@ import { Button, ConfirmDialog, ContextMenu, EmptyState, PageHeader, type MenuIt
 import { playItem } from "../components/VideoGrid";
 import { ViewModeToggle } from "../components/ViewModeToggle";
 import { FolderGraphic, folderMeta } from "../components/FolderPreview";
+import { FrameScrubBars, FrameScrubImages, useFrameScrub } from "../components/FrameScrub";
 import { folderName, formatDuration, fromLibrary, progressOf, thumbSrc } from "../lib/format";
 import { useRemoveFromWatchlist, useWatchlist } from "../lib/watchlist";
 import { toastError } from "../store";
@@ -29,8 +30,12 @@ function Thumbnail({ item, className }: { item: WatchItem; className?: string })
   const v = item.video;
   const src = thumbSrc(v);
   const progress = progressOf(v);
+  const scrub = useFrameScrub(v);
   return (
-    <div className={clsx("relative aspect-video shrink-0 overflow-hidden bg-gradient-to-br from-zinc-800 to-zinc-900", className)}>
+    <div
+      {...scrub.handlers}
+      className={clsx("relative aspect-video shrink-0 overflow-hidden bg-gradient-to-br from-zinc-800 to-zinc-900", className)}
+    >
       {src && !failed ? (
         <img src={src} onError={() => setFailed(true)} className="size-full object-cover" draggable={false} />
       ) : (
@@ -38,12 +43,19 @@ function Thumbnail({ item, className }: { item: WatchItem; className?: string })
           <Film className="size-7" strokeWidth={1.5} />
         </div>
       )}
+      <FrameScrubImages scrub={scrub} />
       {v?.durationS != null && (
-        <span className="absolute bottom-1.5 right-1 rounded bg-black/75 px-1 py-px text-[10px] font-medium tabular-nums text-zinc-100">
-          {formatDuration(v.durationS)}
+        <span
+          className={clsx(
+            "absolute right-1 rounded bg-black/75 px-1 py-px text-[10px] font-medium tabular-nums text-zinc-100",
+            scrub.scrubbing ? "bottom-3" : "bottom-1.5",
+          )}
+        >
+          {scrub.frame ? `${formatDuration(scrub.frame.atS)} / ${formatDuration(v.durationS)}` : formatDuration(v.durationS)}
         </span>
       )}
-      {progress != null && progress > 0.01 && (
+      <FrameScrubBars scrub={scrub} />
+      {progress != null && progress > 0.01 && !scrub.scrubbing && !scrub.loading && (
         <div className="absolute inset-x-0 bottom-0 h-1 bg-black/60">
           <div className="h-full bg-violet-500" style={{ width: `${progress * 100}%` }} />
         </div>

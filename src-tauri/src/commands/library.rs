@@ -304,6 +304,55 @@ pub async fn list_duplicates(state: State<'_, AppState>) -> Result<Vec<crate::du
         .map_err(|e| Error::msg(e.to_string()))?
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Frame {
+    /// File in the thumbnail cache, served like a thumbnail.
+    pub name: String,
+    /// Where in the video it was taken, in seconds.
+    pub at_s: f64,
+}
+
+/// Preview frames spread through a video, made with ffmpeg the first time they're asked for.
+#[tauri::command]
+pub async fn preview_frames(state: State<'_, AppState>, id: i64) -> Result<Vec<Frame>> {
+    let shared = state.shared.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (video, ffmpeg) = {
+            let db = shared.db();
+            (load_video(&db, &shared.thumbs_dir, id)?, crate::tools::resolve(&db, crate::tools::Tool::Ffmpeg))
+        };
+        let video = video.ok_or_else(|| Error::msg("Video not found in library"))?;
+        let duration = video.duration_s.filter(|d| *d > 0.0).ok_or_else(|| Error::msg("Length not known yet"))?;
+        let n = crate::library::FRAME_COUNT;
+        let frames: Vec<Frame> = (0..n)
+            .map(|i| Frame {
+                name: crate::library::frame_name(&video.fingerprint, i),
+                at_s: duration * (i + 1) as f64 / (n + 1) as f64,
+            })
+            .collect();
+        let missing: Vec<&Frame> = frames.iter().filter(|f| !shared.thumbs_dir.join(&f.name).exists()).collect();
+        if !missing.is_empty() {
+            let path = video.path.filter(|_| video.online).ok_or_else(|| Error::msg("The video's drive isn't connected"))?;
+            let ffmpeg = ffmpeg.ok_or_else(|| Error::msg("ffmpeg wasn't found"))?;
+            // All at once: each grab is mostly decoding, so in parallel they finish in about the time of one.
+            std::thread::scope(|scope| {
+                let jobs: Vec<_> = missing
+                    .iter()
+                    .map(|f| {
+                        let (ffmpeg, path, out) = (&ffmpeg, Path::new(&path), shared.thumbs_dir.join(&f.name));
+                        scope.spawn(move || crate::media::frame(ffmpeg, path, f.at_s, 320, &out))
+                    })
+                    .collect();
+                jobs.into_iter().try_for_each(|j| j.join().map_err(|_| Error::msg("frame grab panicked"))?)
+            })?;
+        }
+        Ok(frames)
+    })
+    .await
+    .map_err(|e| Error::msg(e.to_string()))?
+}
+
 /// Everything the detail panel shows about one video.
 #[tauri::command]
 pub async fn video_details(state: State<'_, AppState>, id: i64) -> Result<Option<crate::details::VideoDetails>> {
