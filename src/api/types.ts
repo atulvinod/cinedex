@@ -73,6 +73,11 @@ export interface DirListing {
 export interface HomeData {
   continueWatching: LibraryVideo[];
   recent: LibraryVideo[];
+  /** Newest to the library first. */
+  recentlyAdded: LibraryVideo[];
+  addedThisWeek: number;
+  /** Files over a year old that were never played; a different handful each day. */
+  rediscover: LibraryVideo[];
 }
 
 export interface ToolStatus {

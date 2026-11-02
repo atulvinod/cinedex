@@ -1,12 +1,18 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { History, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api";
 import type { LibraryVideo } from "../api/types";
+import { smartLabelUrl } from "../components/SmartLabelDialog";
 import { Button, ConfirmDialog, EmptyState, PageHeader } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
-import { fromLibrary } from "../lib/format";
+import { formatTotalDuration, fromLibrary } from "../lib/format";
 import { toastError } from "../store";
+
+/** Smart labels that get a row of their own. */
+const SMART_ROWS = 3;
+const ROW_SIZE = 20;
 
 function groupByDay(videos: LibraryVideo[]) {
   const startOfToday = new Date();
@@ -27,10 +33,74 @@ function groupByDay(videos: LibraryVideo[]) {
   return groups.filter(([, vs]) => vs.length);
 }
 
+const hours = (s: number) => (s < 60 ? (s > 0 ? "<1m" : "0m") : formatTotalDuration(s));
+
+/** One sideways-scrolling row of videos with a heading and an optional "See all". */
+function Row({ title, hint, seeAll, children }: { title: string; hint?: string; seeAll?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="mb-8">
+      <div className="mb-3 flex items-baseline gap-2.5">
+        <h2 className="text-[17px] font-semibold text-zinc-50">{title}</h2>
+        {hint && <span className="text-[13px] text-zinc-500">{hint}</span>}
+        <span className="flex-1" />
+        {seeAll}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const seeAllClass = "text-[13px] text-violet-300 hover:text-violet-200";
+
+/** "This week" at a glance, from the Stats page's numbers. */
+function WeekStrip({ addedThisWeek }: { addedThisWeek: number }) {
+  const { data: s } = useQuery({ queryKey: ["stats"], queryFn: api.watchStats });
+  if (!s) return null;
+  const diff = s.thisWeekSeconds - s.lastWeekSeconds;
+  const divider = <div className="w-px self-stretch bg-zinc-800" />;
+  return (
+    <section className="mb-8 flex flex-wrap items-center gap-x-7 gap-y-3 rounded-xl border border-zinc-800/80 bg-zinc-900/40 px-5 py-4">
+      <div>
+        <div className="text-xs text-zinc-500">This week</div>
+        <div className="text-[22px] font-semibold tabular-nums text-zinc-50">
+          {hours(s.thisWeekSeconds)}{" "}
+          <span className="text-[13px] font-normal text-zinc-400">
+            watched{s.thisWeekSeconds || s.lastWeekSeconds ? ` · ${diff >= 0 ? "↑" : "↓"} ${hours(Math.abs(diff))} vs last week` : ""}
+          </span>
+        </div>
+      </div>
+      {divider}
+      <div>
+        <div className="text-xs text-zinc-500">Streak</div>
+        <div className="text-[22px] font-semibold tabular-nums text-zinc-50">
+          {s.streakDays} day{s.streakDays === 1 ? "" : "s"}
+        </div>
+      </div>
+      {divider}
+      <div>
+        <div className="text-xs text-zinc-500">Added</div>
+        <div className="text-[22px] font-semibold tabular-nums text-zinc-50">
+          {addedThisWeek} video{addedThisWeek === 1 ? "" : "s"}
+        </div>
+      </div>
+      <span className="flex-1" />
+      <Link to="/stats" className={seeAllClass}>
+        Open stats
+      </Link>
+    </section>
+  );
+}
+
 export function Home() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["home"], queryFn: api.getHome });
+  const { data: smart = [] } = useQuery({ queryKey: ["smart-labels"], queryFn: api.listSmartLabels });
+  const smartRows = smart.filter((s) => s.count > 0).slice(0, SMART_ROWS);
+  const smartResults = useQueries({
+    queries: smartRows.map((s) => ({ queryKey: ["search", s.query], queryFn: () => api.search(s.query) })),
+  });
   const [confirmClear, setConfirmClear] = useState(false);
+  const [allHistory, setAllHistory] = useState(false);
 
   const removeMenu = (videoId: number | null) => [
     {
@@ -48,14 +118,14 @@ export function Home() {
     },
   ];
 
-  if (isLoading) return null;
-  const hasHistory = !!data?.recent.length;
+  if (isLoading || !data) return null;
+  const hasHistory = data.recent.length > 0;
+  const hasLibrary = hasHistory || data.recentlyAdded.length > 0;
 
   return (
     <div>
       <PageHeader
         title="Home"
-        subtitle={hasHistory ? "Pick up where you left off" : undefined}
         actions={
           hasHistory && (
             <Button variant="ghost" onClick={() => setConfirmClear(true)}>
@@ -65,28 +135,83 @@ export function Home() {
         }
       />
 
-      {!hasHistory && (
-        <EmptyState icon={<History className="size-10" />} title="Nothing watched yet">
-          Browse a drive in the sidebar and double-click a video to play it. Your watch history and progress will show up here.
+      {!hasLibrary && (
+        <EmptyState icon={<History className="size-10" />} title="Nothing here yet">
+          Browse a drive in the sidebar and double-click a video to play it. Your progress, new videos and watch history will
+          show up here.
         </EmptyState>
       )}
 
-      {!!data?.continueWatching.length && (
-        <section className="mb-8">
-          <h2 className="mb-3 text-sm font-semibold text-zinc-300">Continue watching</h2>
+      {hasLibrary && <WeekStrip addedThisWeek={data.addedThisWeek} />}
+
+      {data.continueWatching.length > 0 && (
+        <Row title="Continue watching" hint={`${data.continueWatching.length} in progress`}>
           <VideoGrid layout="row" items={data.continueWatching.map(fromLibrary)} extraMenu={(i) => removeMenu(i.videoId)} />
-        </section>
+        </Row>
       )}
 
-      {data &&
-        groupByDay(data.recent).map(([label, videos]) => (
-          <section key={label} className="mb-8">
-            <h2 className="mb-3 text-sm font-semibold text-zinc-300">
-              {label} <span className="font-normal text-zinc-600">· {videos.length}</span>
-            </h2>
-            <VideoGrid items={videos.map(fromLibrary)} extraMenu={(i) => removeMenu(i.videoId)} />
-          </section>
-        ))}
+      {data.recentlyAdded.length > 0 && (
+        <Row
+          title="Recently added"
+          hint={data.addedThisWeek ? `${data.addedThisWeek} this week` : undefined}
+          seeAll={
+            <Link to={`/search?q=${encodeURIComponent("added:30d")}`} className={seeAllClass}>
+              See all
+            </Link>
+          }
+        >
+          <VideoGrid layout="row" items={data.recentlyAdded.map(fromLibrary)} />
+        </Row>
+      )}
+
+      {smartRows.map((s, i) => {
+        const videos = smartResults[i]?.data ?? [];
+        if (!videos.length) return null;
+        return (
+          <Row
+            key={s.id}
+            title={s.name}
+            hint={`smart label · ${s.count.toLocaleString()} video${s.count === 1 ? "" : "s"}`}
+            seeAll={
+              <Link to={smartLabelUrl(s)} className={seeAllClass}>
+                See all
+              </Link>
+            }
+          >
+            <VideoGrid layout="row" items={videos.slice(0, ROW_SIZE).map(fromLibrary)} />
+          </Row>
+        );
+      })}
+
+      {data.rediscover.length > 0 && (
+        <Row title="Rediscover" hint="over a year old, never watched">
+          <VideoGrid layout="row" items={data.rediscover.map(fromLibrary)} />
+        </Row>
+      )}
+
+      {hasHistory && (
+        <Row
+          title="Recently watched"
+          seeAll={
+            <button onClick={() => setAllHistory((a) => !a)} className={seeAllClass}>
+              {allHistory ? "Show less" : "See all"}
+            </button>
+          }
+        >
+          {allHistory ? (
+            groupByDay(data.recent).map(([label, videos]) => (
+              <div key={label} className="mb-6">
+                <h3 className="mb-3 text-sm font-semibold text-zinc-300">
+                  {label} <span className="font-normal text-zinc-600">· {videos.length}</span>
+                </h3>
+                <VideoGrid items={videos.map(fromLibrary)} extraMenu={(i) => removeMenu(i.videoId)} />
+              </div>
+            ))
+          ) : (
+            <VideoGrid layout="row" items={data.recent.slice(0, ROW_SIZE).map(fromLibrary)} extraMenu={(i) => removeMenu(i.videoId)} />
+          )}
+        </Row>
+      )}
 
       {confirmClear && (
         <ConfirmDialog

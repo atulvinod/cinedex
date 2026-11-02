@@ -27,7 +27,15 @@ pub struct TagWithCount {
 pub struct HomeData {
     pub continue_watching: Vec<LibraryVideo>,
     pub recent: Vec<LibraryVideo>,
+    /// Newest to the library first.
+    pub recently_added: Vec<LibraryVideo>,
+    pub added_this_week: i64,
+    /// Files over a year old that were never played; a different handful each day.
+    pub rediscover: Vec<LibraryVideo>,
 }
+
+/// Videos per Home row.
+const HOME_ROW: i64 = 20;
 
 // ---------- videos ----------
 
@@ -255,7 +263,22 @@ pub async fn get_home(state: State<'_, AppState>) -> Result<HomeData> {
         .take(20)
         .cloned()
         .collect();
-    Ok(HomeData { continue_watching, recent })
+    // first_seen is RFC 3339 in UTC, so it compares correctly as text.
+    let ago = |days: i64| (chrono::Utc::now() - chrono::Duration::days(days)).to_rfc3339();
+    let recently_added = load_videos(&db, thumbs, "1", &[], &format!("ORDER BY v.first_seen DESC LIMIT {HOME_ROW}"))?;
+    let added_this_week: i64 =
+        db.query_row("SELECT COUNT(*) FROM videos WHERE first_seen >= ?", [ago(7)], |r| r.get(0))?;
+    // By the file's own date: Cinedex is newer than most of the library, so first_seen won't do.
+    let year_ago = chrono::Utc::now().timestamp() - 365 * 86_400;
+    let rediscover = load_videos(
+        &db,
+        thumbs,
+        &format!("v.mtime < ? AND v.is_watched = 0 AND NOT {watched_sql}"),
+        &[&year_ago],
+        // Shuffled by the day, so the row stays put while you use the app and changes tomorrow.
+        &format!("ORDER BY (v.id * 2654435761 + {day}) % 4294967291 LIMIT {HOME_ROW}", day = year_ago / 86_400),
+    )?;
+    Ok(HomeData { continue_watching, recent, recently_added, added_this_week, rediscover })
 }
 
 #[tauri::command]
