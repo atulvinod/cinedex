@@ -233,7 +233,7 @@ function PanelContent({ item }: { item: CardItem }) {
         <button
           onClick={() => (onList ? removeFromWatchlist({ videoIds: [id!] }) : addToWatchlist({ videos: [current] }))}
           className={clsx("rounded-lg p-2.5 hover:bg-zinc-700", onList ? "bg-violet-500/15 text-violet-300" : "bg-zinc-800 text-zinc-200")}
-          title={onList ? "On today's watchlist; click to remove" : "Add to today's watchlist"}
+          title={onList ? "On the watchlist; click to remove" : "Add to watchlist"}
         >
           {onList ? <ListChecks className="size-4" /> : <ListPlus className="size-4" />}
         </button>

@@ -714,7 +714,7 @@ export function BulkBar() {
         <Button variant="ghost" onClick={(e) => setPicker({ x: e.clientX - 120, y: e.clientY - 340 })}>
           <Tags className="size-4" /> Tags
         </Button>
-        <Button variant="ghost" onClick={() => addToWatchlist({ videos: items })} title="Add to today's watchlist">
+        <Button variant="ghost" onClick={() => addToWatchlist({ videos: items })} title="Add to watchlist">
           <ListPlus className="size-4" /> Watchlist
         </Button>
         <Button variant="ghost" onClick={() => markWatched(items, true)}>

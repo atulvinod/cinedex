@@ -29,9 +29,9 @@ export function useAddToWatchlist() {
         .toast(
           added === 0
             ? asked === 1
-              ? "Already on today's watchlist"
-              : "All of these are already on today's watchlist"
-            : `Added ${added} item${added === 1 ? "" : "s"} to today's watchlist${added < asked ? ` (${asked - added} already there)` : ""}`,
+              ? "Already on the watchlist"
+              : "All of these are already on the watchlist"
+            : `Added ${added} item${added === 1 ? "" : "s"} to the watchlist${added < asked ? ` (${asked - added} already there)` : ""}`,
         );
       qc.invalidateQueries({ queryKey: ["watchlist"] });
     } catch (e) {

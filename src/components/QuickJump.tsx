@@ -80,7 +80,7 @@ export function QuickJump({ onClose }: { onClose: () => void }) {
     const pages: Entry[] = [
       { key: "p-home", group: "Pages", icon: icon(Home), label: "Home", run: go("/") },
       { key: "p-labels", group: "Pages", icon: icon(Tags), label: "Labels", run: go("/labels") },
-      { key: "p-watch", group: "Pages", icon: icon(ListChecks), label: "Today's watchlist", run: go("/watchlist") },
+      { key: "p-watch", group: "Pages", icon: icon(ListChecks), label: "Watchlist", run: go("/watchlist") },
       { key: "p-dupes", group: "Pages", icon: icon(Copy), label: "Duplicates", run: go("/duplicates") },
       { key: "p-drives", group: "Pages", icon: icon(HardDrive), label: "Drives", run: go("/drives") },
       { key: "p-stats", group: "Pages", icon: icon(BarChart3), label: "Stats", run: go("/stats") },

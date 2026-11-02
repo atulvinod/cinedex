@@ -387,7 +387,7 @@ export function Sidebar() {
             <NavItem
               to="/watchlist"
               icon={<ListChecks className="size-4" />}
-              label="Today's watchlist"
+              label="Watchlist"
               badge={watchlist.filter((i) => !i.done).length}
             />
             <NavItem to="/labels" icon={<Tags className="size-4" />} label="Labels" />

@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { FolderPreview, WatchItem } from "../api/types";
 import { browseUrl, parentFolder } from "../components/Sidebar";
-import { Button, ConfirmDialog, ContextMenu, EmptyState, PageHeader, type MenuItem } from "../components/ui";
+import { Button, ConfirmDialog, ContextMenu, EmptyState, type MenuItem } from "../components/ui";
 import { CardSizeSlider } from "../components/CardSizeSlider";
 import { playItem, useCardWidth } from "../components/VideoGrid";
 import { ViewModeToggle } from "../components/ViewModeToggle";
@@ -247,41 +247,44 @@ export function WatchlistPage() {
   };
 
   return (
-    <div className={view === "list" ? "max-w-4xl" : undefined}>
-      <PageHeader
-        title="Today's watchlist"
-        subtitle={items.length ? `${items.length - done} to watch${done ? ` · ${done} done` : ""}` : undefined}
-        actions={
-          items.length > 0 && (
-            <>
-              {done > 0 && (
-                <>
-                  <Button
-                    variant="ghost"
-                    title="Untick every item so the whole list is to watch again (videos keep their watched mark)"
-                    onClick={() =>
-                      Promise.all(items.filter((i) => i.done).map((i) => api.setWatchlistDone(i.id, false))).then(refresh, toastError)
-                    }
-                  >
-                    <RotateCcw className="size-4" /> Mark all unwatched
-                  </Button>
-                  <Button variant="ghost" onClick={() => api.clearWatchlist(true).then(refresh, toastError)}>
-                    <CheckCircle2 className="size-4" /> Clear completed
-                  </Button>
-                </>
-              )}
-              <Button variant="ghost" onClick={() => setConfirmClear(true)}>
-                <Trash2 className="size-4" /> Clear all
-              </Button>
-              {view === "grid" && <CardSizeSlider />}
-              <ViewModeToggle value={view} onChange={setView} />
-            </>
-          )
-        }
-      />
+    <div>
+      {/* Sticky toolbar, flush with the top; spans <main>'s side padding like the folder view. */}
+      <div className="sticky top-0 z-20 -mx-6 mb-5 flex items-center justify-between gap-4 border-b border-zinc-800/70 bg-zinc-950/90 px-6 py-2.5 backdrop-blur">
+        <div className="min-w-0">
+          <h1 className="truncate text-base font-semibold leading-tight text-zinc-100">Watchlist</h1>
+          <div className="truncate text-xs text-zinc-500">
+            {items.length ? `${items.length - done} to watch${done ? ` · ${done} done` : ""}` : "Empty"}
+          </div>
+        </div>
+        {items.length > 0 && (
+          <div className="flex shrink-0 items-center gap-1">
+            {done > 0 && (
+              <>
+                <Button
+                  variant="ghost"
+                  title="Untick every item so the whole list is to watch again (videos keep their watched mark)"
+                  onClick={() =>
+                    Promise.all(items.filter((i) => i.done).map((i) => api.setWatchlistDone(i.id, false))).then(refresh, toastError)
+                  }
+                >
+                  <RotateCcw className="size-4" /> Mark all unwatched
+                </Button>
+                <Button variant="ghost" onClick={() => api.clearWatchlist(true).then(refresh, toastError)}>
+                  <CheckCircle2 className="size-4" /> Clear completed
+                </Button>
+              </>
+            )}
+            <Button variant="ghost" onClick={() => setConfirmClear(true)}>
+              <Trash2 className="size-4" /> Clear all
+            </Button>
+            {view === "grid" && <CardSizeSlider />}
+            <ViewModeToggle value={view} onChange={setView} />
+          </div>
+        )}
+      </div>
 
       {!isLoading && !items.length && (
-        <EmptyState icon={<ListChecks className="size-10" />} title="Nothing on today's watchlist">
+        <EmptyState icon={<ListChecks className="size-10" />} title="Your watchlist is empty">
           Right-click a video or folder and choose <span className="text-zinc-300">Add to watchlist</span>, or use the watchlist button
           in a folder's toolbar.
         </EmptyState>
@@ -290,7 +293,7 @@ export function WatchlistPage() {
       {/* No scroll anchoring: when the item under the cursor moves (e.g. "Move to top"), the browser
           would otherwise scroll along with it. */}
       <ul
-        className={clsx("[overflow-anchor:none]", view === "grid" ? "grid gap-x-4 gap-y-5" : "space-y-1.5")}
+        className={clsx("[overflow-anchor:none]", view === "grid" ? "grid gap-x-4 gap-y-5" : "max-w-4xl space-y-1.5")}
         style={view === "grid" ? { gridTemplateColumns: `repeat(auto-fill, minmax(${cardWidth}px, 1fr))` } : undefined}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
@@ -426,7 +429,7 @@ export function WatchlistPage() {
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
       {confirmClear && (
         <ConfirmDialog
-          title="Clear today's watchlist?"
+          title="Clear the watchlist?"
           message="Removes every item from the list. The videos and folders themselves aren't touched."
           confirmLabel="Clear all"
           danger

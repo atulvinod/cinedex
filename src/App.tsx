@@ -230,7 +230,7 @@ export function App() {
               <Route path="/stats" element={<Page><StatsPage /></Page>} />
               <Route path="/drives" element={<Page><DrivesPage /></Page>} />
               <Route path="/duplicates" element={<Page><DuplicatesPage /></Page>} />
-              <Route path="/watchlist" element={<Page><WatchlistPage /></Page>} />
+              <Route path="/watchlist" element={<WatchlistPage />} />
               <Route path="/search" element={<Page><SearchPage /></Page>} />
               <Route path="/settings" element={<Page><SettingsPage /></Page>} />
             </Routes>

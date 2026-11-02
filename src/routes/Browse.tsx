@@ -276,7 +276,7 @@ function FolderBulkBar({
           Select all
         </Button>
       )}
-      <Button variant="ghost" onClick={onWatchlist} title="Add to today's watchlist">
+      <Button variant="ghost" onClick={onWatchlist} title="Add to watchlist">
         <ListPlus className="size-4" /> Watchlist
       </Button>
       <Button variant="primary" onClick={onTag}>
@@ -568,12 +568,12 @@ export function Browse() {
             },
             inWatchlist
               ? {
-                  label: "Remove from today's watchlist",
+                  label: "Remove from watchlist",
                   icon: <ListChecks className="size-3.5" />,
                   onClick: () => removeFromWatchlist({ folders: [currentFolder] }),
                 }
               : {
-                  label: "Add to today's watchlist",
+                  label: "Add to watchlist",
                   icon: <ListPlus className="size-3.5" />,
                   onClick: () => addToWatchlist({ folders: [currentFolder] }),
                 },
