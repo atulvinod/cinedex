@@ -29,9 +29,13 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// Indexing something in the background right now (visual search or faces).
+    /// Indexing something in the background right now (visual search or faces), about to (waiting
+    /// out the sign-in delay), or scanning folders that may turn up more to index.
     pub fn busy(&self) -> bool {
-        self.visual.status().working || self.faces.status().working
+        self.visual.status().working
+            || self.faces.status().working
+            || self.indexer.status().active
+            || !crate::autostart::indexing_wait().is_zero()
     }
 }
 

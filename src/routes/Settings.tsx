@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { api } from "../api";
 import type { BackupSummary } from "../api/types";
+import { AutostartSwitch } from "../components/AutostartSwitch";
 import { Button, Modal, PageHeader } from "../components/ui";
 import { formatSize } from "../lib/format";
 import { toastError, useUi } from "../store";
@@ -270,6 +271,18 @@ export function SettingsPage() {
             Scan favorites now
           </Button>
         </div>
+      </Section>
+
+      <Section
+        title="Background indexing"
+        description="Visual search and People index your videos in the background. Closing the window while they're working keeps Cinedex in the tray until they're done."
+      >
+        <AutostartSwitch label="Start with Windows to carry on indexing" />
+        <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+          At sign-in Cinedex opens in the tray only (no window), waits a minute for your drives, rescans your favorite folders, indexes
+          whatever is new and then closes by itself. If there's nothing to do it's gone within a minute and a half. Click the tray icon to see
+          progress.
+        </p>
       </Section>
 
       <BackupSection />

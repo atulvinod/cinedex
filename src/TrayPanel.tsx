@@ -5,6 +5,7 @@ import { Pause, Play, Power, ScanSearch, SquareArrowOutUpRight, Users } from "lu
 import { useEffect, type ReactNode } from "react";
 import { api } from "./api";
 import type { FacesStatus, VisualStatus } from "./api/types";
+import { AutostartSwitch } from "./components/AutostartSwitch";
 import { useFacesStatus } from "./lib/faces";
 import { timeLeft, useVisualStatus } from "./lib/visual";
 
@@ -91,7 +92,10 @@ export function TrayPanel() {
       </div>
       <Job icon={<ScanSearch className="size-4" />} title="Visual search" s={visual} onToggle={(on) => api.visualSetEnabled(on)} />
       <Job icon={<Users className="size-4" />} title="People" s={faces} onToggle={(on) => api.facesSetEnabled(on)} />
-      <div className="mt-auto flex gap-2">
+      <div className="mt-auto px-1">
+        <AutostartSwitch small label="Start with Windows to carry on indexing" />
+      </div>
+      <div className="flex gap-2">
         <button
           onClick={() => invoke("tray_open_main")}
           className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-violet-600 py-1.5 text-[13px] font-medium text-white hover:bg-violet-500"

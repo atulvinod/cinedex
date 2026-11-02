@@ -65,6 +65,17 @@ pub async fn thumbnail_cache_size(state: State<'_, AppState>) -> Result<u64> {
         .sum())
 }
 
+/// Whether Cinedex starts (in the tray, to index) when you sign in to Windows.
+#[tauri::command]
+pub async fn get_autostart() -> Result<bool> {
+    Ok(crate::autostart::enabled())
+}
+
+#[tauri::command]
+pub async fn set_autostart(enabled: bool) -> Result<()> {
+    crate::autostart::set(enabled)
+}
+
 #[tauri::command]
 pub async fn clear_thumbnail_cache(state: State<'_, AppState>) -> Result<()> {
     for e in std::fs::read_dir(&state.shared.thumbs_dir)?.flatten() {

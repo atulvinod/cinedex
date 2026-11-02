@@ -265,6 +265,11 @@ impl Visual {
         (self.emit)(&s);
     }
 
+    /// Look for work now (e.g. after a scan found new videos) instead of at the next check.
+    pub fn wake(&self) {
+        self.poke();
+    }
+
     fn poke(&self) {
         let _ = lock(&self.wake).send(());
     }
@@ -337,6 +342,7 @@ impl Visual {
     fn frame_loop(&self, shared: &Shared, wake: Receiver<()>, jobs: std::sync::mpsc::SyncSender<FrameJob>) {
         let mut tried = HashSet::new();
         let mut offline = HashSet::new();
+        std::thread::sleep(crate::autostart::indexing_wait());
         // Clean out frames of videos that left the library while the app was closed.
         self.prune(shared);
         loop {

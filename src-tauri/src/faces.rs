@@ -268,6 +268,11 @@ impl Faces {
         });
     }
 
+    /// Look for work now (e.g. after a scan found new videos) instead of at the next check.
+    pub fn wake(&self) {
+        let _ = lock(&self.wake).send(());
+    }
+
     pub fn set_enabled(&self, shared: &Shared, enabled: bool) -> Result<()> {
         set_setting(&shared.db(), SETTING, if enabled { "on" } else { "off" })?;
         self.update(|s| s.enabled = enabled);
@@ -313,6 +318,7 @@ impl Faces {
     fn frame_loop(&self, shared: &Shared, wake: Receiver<()>, jobs: SyncSender<FrameJob>) {
         let mut tried = HashSet::new();
         let mut offline = HashSet::new();
+        std::thread::sleep(crate::autostart::indexing_wait());
         self.prune(shared);
         loop {
             let ready = {

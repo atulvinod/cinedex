@@ -1,3 +1,4 @@
+mod autostart;
 mod backup;
 mod clip;
 mod commands;
@@ -29,7 +30,7 @@ use state::{AppState, Shared};
 use std::sync::Arc;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Listener, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
@@ -40,7 +41,7 @@ fn show_main(app: &AppHandle) {
 }
 
 /// Size of the tray flyout, in logical pixels.
-const FLYOUT: (f64, f64) = (340.0, 318.0);
+const FLYOUT: (f64, f64) = (340.0, 348.0);
 
 /// When the flyout last hid itself, so the click on the tray icon that took focus away from it
 /// doesn't open it straight back up.
@@ -146,6 +147,11 @@ pub fn run() {
         // Native file drags out of the window (e.g. subtitles onto VLC).
         .plugin(tauri_plugin_drag::init())
         .setup(|app| {
+            // Started with Windows: stay in the tray, and give the drives a minute before indexing.
+            let background = std::env::args().any(|a| a == autostart::BACKGROUND_FLAG);
+            if background {
+                autostart::delay_indexing(autostart::SIGN_IN_DELAY);
+            }
             let data_dir = app.path().app_data_dir()?;
             // Before the first open after the rename, bring over the old "Video Organizer" library.
             legacy::import_library(&data_dir)?;
@@ -173,6 +179,20 @@ pub fn run() {
             }))?;
             app.manage(AppState { shared, indexer, backups_dir, visual, faces });
             tray(app)?;
+            if !background {
+                show_main(app.handle());
+            }
+            // A finished scan may have found new videos: have the indexers look now, before the
+            // quit-when-idle check below sees nothing to do.
+            let handle = app.handle().clone();
+            app.listen_any("scan-status", move |e| {
+                let done = serde_json::from_str::<serde_json::Value>(e.payload()).is_ok_and(|s| s["active"] == false);
+                if done {
+                    let state = handle.state::<AppState>();
+                    state.visual.wake();
+                    state.faces.wake();
+                }
+            });
             // With the window closed for background indexing, quit once there's nothing left to do.
             let handle = app.handle().clone();
             std::thread::spawn(move || loop {
@@ -292,6 +312,8 @@ pub fn run() {
             commands::visual::visual_search,
             commands::visual::visual_similar,
             tray_open_main,
+            commands::settings::get_autostart,
+            commands::settings::set_autostart,
             tray_quit,
             commands::faces::faces_status,
             commands::faces::faces_download_model,
