@@ -23,6 +23,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, resolveVideoIds } from "../api";
 import type { CardItem, Tag } from "../api/types";
 import { dragOutHandler } from "../lib/drag";
+import { pickAndLinkSubtitle } from "../lib/subtitles";
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
 import { folderName, formatDuration, formatSize, progressOf, resolutionLabel, thumbSrc } from "../lib/format";
 import { CARD_SIZE, toastError, useUi } from "../store";
@@ -149,6 +150,7 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }:
   const [deleting, setDeleting] = useState<string[] | null>(null);
   const canModify = (item: CardItem) => !!item.path && item.video?.online !== false;
   const markWatched = useMarkWatched();
+  const qc = useQueryClient();
   const addToWatchlist = useAddToWatchlist();
   const removeFromWatchlist = useRemoveFromWatchlist();
   const watchlist = useWatchlistMembership();
@@ -235,6 +237,12 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }:
             },
           ]
         : []),
+      {
+        label: "Link subtitle…",
+        icon: <Captions className="size-3.5" />,
+        disabled: multi,
+        onClick: () => pickAndLinkSubtitle(qc, item),
+      },
       { separator: true, label: "" },
       {
         label: multi ? `Edit tags (${targets.length})…` : "Edit tags…",

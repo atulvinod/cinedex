@@ -353,6 +353,17 @@ pub async fn preview_frames(state: State<'_, AppState>, id: i64) -> Result<Vec<F
     .map_err(|e| Error::msg(e.to_string()))?
 }
 
+/// Load this subtitle file whenever the video is played.
+#[tauri::command]
+pub async fn link_subtitle(state: State<'_, AppState>, video_id: i64, path: String) -> Result<()> {
+    crate::sublinks::link(&state.shared.db(), video_id, &normalize_path(&path))
+}
+
+#[tauri::command]
+pub async fn unlink_subtitle(state: State<'_, AppState>, video_id: i64) -> Result<()> {
+    crate::sublinks::unlink(&state.shared.db(), video_id)
+}
+
 /// Everything the detail panel shows about one video.
 #[tauri::command]
 pub async fn video_details(state: State<'_, AppState>, id: i64) -> Result<Option<crate::details::VideoDetails>> {

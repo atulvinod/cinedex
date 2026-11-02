@@ -124,7 +124,7 @@ pub fn repoint(conn: &mut Connection, from: &str, to: &str) -> Result<usize> {
         &format!("UPDATE videos SET last_known_path = ?2 || substr(last_known_path, 3) WHERE {}", on_from("last_known_path")),
         params![from, to],
     )?;
-    for (table, col) in [("favorite_folders", "path"), ("watchlist", "folder_path")] {
+    for (table, col) in [("favorite_folders", "path"), ("watchlist", "folder_path"), ("subtitle_links", "path")] {
         tx.execute(&format!("UPDATE OR IGNORE {table} SET {col} = ?2 || substr({col}, 3) WHERE {}", on_from(col)), params![from, to])?;
         tx.execute(&format!("DELETE FROM {table} WHERE {}", on_from(col)), [from])?;
     }
@@ -147,7 +147,7 @@ pub fn forget_drive(conn: &Connection, thumbs_dir: &Path, letter: &str) -> Resul
             removed += 1;
         }
     }
-    for (table, col) in [("favorite_folders", "path"), ("watchlist", "folder_path")] {
+    for (table, col) in [("favorite_folders", "path"), ("watchlist", "folder_path"), ("subtitle_links", "path")] {
         conn.execute(&format!("DELETE FROM {table} WHERE upper(substr({col}, 1, 2)) = ?1"), [letter])?;
     }
     Ok(removed)

@@ -48,6 +48,10 @@ export const api = {
   listDuplicates: () => invoke<DuplicateGroup[]>("list_duplicates"),
   listSimilar: () => invoke<SimilarGroup[]>("list_similar"),
   videoDetails: (id: number) => invoke<VideoDetails | null>("video_details", { id }),
+  folderSubtitles: (videoPath: string) =>
+    invoke<{ name: string; path: string; matches: boolean; lang: string | null }[]>("folder_subtitles", { videoPath }),
+  linkSubtitle: (videoId: number, path: string) => invoke<void>("link_subtitle", { videoId, path }),
+  unlinkSubtitle: (videoId: number) => invoke<void>("unlink_subtitle", { videoId }),
   previewFrames: (id: number) => invoke<{ name: string; atS: number }[]>("preview_frames", { id }),
   dismissSimilar: (ids: number[]) => invoke<void>("dismiss_similar", { ids }),
   mergeVideos: (keep: number, others: number[]) => invoke<void>("merge_videos", { keep, others }),

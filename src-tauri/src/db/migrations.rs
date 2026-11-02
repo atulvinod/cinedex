@@ -92,6 +92,11 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (a, b),
         CHECK (a < b)
     );",
+    // v6: a subtitle file linked to a video, loaded whenever it's played.
+    "CREATE TABLE subtitle_links (
+        video_id INTEGER PRIMARY KEY REFERENCES videos(id) ON DELETE CASCADE,
+        path     TEXT NOT NULL
+    );",
 ];
 
 /// Schema version a fully migrated library has.

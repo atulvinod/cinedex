@@ -51,6 +51,11 @@ pub async fn play(
         .db()
         .execute("UPDATE videos SET last_known_path = ?1 WHERE id = ?2", rusqlite::params![path, video_id])?;
 
+    // No subtitle chosen for this play: use the one linked to the video, if any.
+    let subtitle = match subtitle {
+        Some(s) => Some(s),
+        None => crate::sublinks::for_playback(&shared.db(), video_id)?,
+    };
     let start_s = if let Some(at) = start_s {
         at.max(0.0)
     } else if from_start.unwrap_or(false) {

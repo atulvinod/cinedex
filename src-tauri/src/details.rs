@@ -30,6 +30,8 @@ pub struct VideoDetails {
     pub copies: Vec<String>,
     /// Probably the same video in a different file (see `similar`).
     pub versions: Vec<LibraryVideo>,
+    /// A subtitle linked by hand, loaded whenever the video is played.
+    pub subtitle_link: Option<crate::sublinks::SubtitleLink>,
 }
 
 fn session_seconds(started: &str, ended: Option<&str>, cap: Option<f64>) -> i64 {
@@ -69,7 +71,8 @@ pub fn load(conn: &Connection, thumbs_dir: &Path, id: i64) -> Result<Option<Vide
             .collect()
     };
     let versions = crate::similar::versions_of(conn, thumbs_dir, id)?;
-    Ok(Some(VideoDetails { video, first_seen, plays, history, copies, versions }))
+    let subtitle_link = crate::sublinks::get(conn, id)?;
+    Ok(Some(VideoDetails { video, first_seen, plays, history, copies, versions, subtitle_link }))
 }
 
 #[cfg(test)]

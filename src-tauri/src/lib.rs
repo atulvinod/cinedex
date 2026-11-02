@@ -5,6 +5,7 @@ mod drives;
 mod details;
 mod duplicates;
 mod similar;
+mod sublinks;
 mod error;
 mod fingerprint;
 mod indexer;
@@ -63,6 +64,7 @@ pub fn run() {
             commands::fs::list_subfolders,
             commands::fs::folder_previews,
             commands::fs::search_folders,
+            commands::fs::folder_subtitles,
             commands::fs::reveal_in_explorer,
             commands::fs::open_in_explorer,
             commands::fs::rename_file,
@@ -77,6 +79,8 @@ pub fn run() {
             commands::library::list_similar,
             commands::library::video_details,
             commands::library::preview_frames,
+            commands::library::link_subtitle,
+            commands::library::unlink_subtitle,
             commands::library::dismiss_similar,
             commands::library::merge_videos,
             commands::library::watch_stats,

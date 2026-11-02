@@ -209,6 +209,8 @@ export interface VideoDetails {
   copies: string[];
   /** Probably the same video in other files, each `path` on disk. */
   versions: LibraryVideo[];
+  /** A subtitle linked by hand, loaded whenever the video plays; `exists` is false if the file is gone. */
+  subtitleLink: { path: string; exists: boolean } | null;
 }
 
 /** Different videos that are probably the same one; best copy first, each `path` on disk. */

@@ -355,6 +355,51 @@ fn summarize_folder(dir: &Path) -> FolderSummary {
     }
 }
 
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderSubtitle {
+    pub name: String,
+    pub path: String,
+    /// Named after the video (`Movie.srt`, `Movie.en.srt`), so very likely its own.
+    pub matches: bool,
+    pub lang: Option<String>,
+}
+
+/// Subtitle files beside a video, the ones named after it first, then by name.
+fn subtitles_beside(video_path: &Path) -> Vec<FolderSubtitle> {
+    let (Some(dir), Some(video_name)) = (video_path.parent(), video_path.file_name()) else { return Vec::new() };
+    let video_name = [video_name.to_string_lossy().to_string()];
+    let mut subs: Vec<FolderSubtitle> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            if !is_subtitle(&name) || !e.file_type().is_ok_and(|t| t.is_file()) {
+                return None;
+            }
+            let paired = pair(&video_name, &name);
+            Some(FolderSubtitle {
+                path: dir.join(&name).to_string_lossy().to_string(),
+                matches: paired.is_some(),
+                lang: paired.and_then(|(_, lang)| lang),
+                name,
+            })
+        })
+        .collect();
+    subs.sort_by(|a, b| b.matches.cmp(&a.matches).then_with(|| natural_cmp(&a.name, &b.name)));
+    subs
+}
+
+/// Subtitles in the same folder as a video, as suggestions to link to it.
+#[tauri::command]
+pub async fn folder_subtitles(video_path: String) -> Result<Vec<FolderSubtitle>> {
+    let path = normalize_path(&video_path);
+    tauri::async_runtime::spawn_blocking(move || subtitles_beside(Path::new(&path)))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))
+}
+
 /// Preview thumbnail, video count and size for folder tiles. Previews that aren't ready
 /// are generated in the background and announced with "media-updated".
 #[tauri::command]
@@ -716,6 +761,22 @@ mod tests {
         assert_eq!(super::summarize_folder(&r.join("Ties")).preview.unwrap().0, r.join("Ties").join("a.mkv"), "ties go to the first by name");
 
         assert!(super::summarize_folder(&r.join("Empty")).preview.is_none());
+    }
+
+    #[test]
+    fn suggests_subtitles_beside_a_video() {
+        let dir = tempfile::tempdir().unwrap();
+        for n in ["Movie.mkv", "zz.srt", "Movie.en.srt", "Other.srt", "Movie.srt", "notes.txt"] {
+            std::fs::write(dir.path().join(n), b"x").unwrap();
+        }
+        std::fs::create_dir(dir.path().join("Subs.srt")).unwrap(); // a folder, not a file
+        let subs = super::subtitles_beside(&dir.path().join("Movie.mkv"));
+        let got: Vec<(&str, bool, Option<&str>)> = subs.iter().map(|s| (s.name.as_str(), s.matches, s.lang.as_deref())).collect();
+        assert_eq!(
+            got,
+            vec![("Movie.en.srt", true, Some("en")), ("Movie.srt", true, None), ("Other.srt", false, None), ("zz.srt", false, None)],
+            "the video's own subtitles first, then the rest by name"
+        );
     }
 
     #[test]

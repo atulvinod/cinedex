@@ -1,11 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Check, Film, FolderOpen, ListChecks, ListPlus, Pencil, Play, RotateCcw, Trash2, X } from "lucide-react";
+import { Captions, Check, Film, FolderOpen, ListChecks, ListPlus, Pencil, Play, RotateCcw, Trash2, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { CardItem, LibraryVideo } from "../api/types";
 import { formatDuration, formatSize, formatTotalDuration, fromLibrary, progressOf, relativeTime, resolutionLabel, thumbSrc } from "../lib/format";
 import { usePreviewFrames, useSettled } from "../lib/frames";
+import { linkSubtitle, pickAndLinkSubtitle, unlinkSubtitle } from "../lib/subtitles";
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
 import { toastError, useUi } from "../store";
 import { DeleteDialog } from "./DeleteDialog";
@@ -14,6 +15,9 @@ import { parentFolder } from "./Sidebar";
 import { TagChip, TagPicker } from "./TagPicker";
 import { playItem, useMarkWatched } from "./VideoGrid";
 
+/** Folder subtitles listed before "Show all". */
+const SUGGESTED_SUBS = 5;
+const fileName = (path: string) => path.slice(path.lastIndexOf("\\") + 1);
 const sessionDate = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const watched = (s: number) => (s < 60 ? (s > 0 ? "<1m" : "—") : formatTotalDuration(s));
@@ -101,6 +105,7 @@ export function DetailPanel() {
 
 function PanelContent({ item }: { item: CardItem }) {
   const clearSelection = useUi((s) => s.clearSelection);
+  const qc = useQueryClient();
   const id = item?.videoId ?? item?.video?.id ?? null;
   const { data: details, isFetched } = useQuery({
     queryKey: ["video-details", id],
@@ -109,6 +114,8 @@ function PanelContent({ item }: { item: CardItem }) {
   });
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null);
   const [peek, setPeek] = useState<number | null>(null);
+  const [allSubs, setAllSubs] = useState(false);
+  useEffect(() => setAllSubs(false), [id]);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const markWatched = useMarkWatched();
@@ -132,6 +139,13 @@ function PanelContent({ item }: { item: CardItem }) {
   const offline = v?.online === false;
   const onList = id != null && watchlist.videoIds.has(id);
   const current = { ...item, path, video: v ?? null };
+  // Subtitles in the same folder, as suggestions while none is linked.
+  const { data: folderSubs = [] } = useQuery({
+    queryKey: ["folder-subtitles", path],
+    queryFn: () => api.folderSubtitles(path!),
+    enabled: !!path && !offline && isFetched && !details?.subtitleLink,
+    staleTime: 10_000,
+  });
   // Only once the selection rests, so arrowing through a grid doesn't make frames for every video passed.
   const { data: frames } = usePreviewFrames(v, useSettled(id) && !offline);
   const peeked = peek != null ? frames?.[peek] : undefined;
@@ -247,6 +261,70 @@ function PanelContent({ item }: { item: CardItem }) {
             {v?.tags.length ? "Edit" : "+ Add"}
           </button>
         </div>
+      </Section>
+
+      <Section title="Subtitle">
+        {details?.subtitleLink ? (
+          <div className="flex items-center gap-2 rounded-lg border border-zinc-800 px-2.5 py-2">
+            <Captions className={clsx("size-4 shrink-0", details.subtitleLink.exists ? "text-sky-400" : "text-amber-400")} />
+            <div className="min-w-0 flex-1" title={details.subtitleLink.path}>
+              <div className="truncate text-[13px] text-zinc-200">{fileName(details.subtitleLink.path)}</div>
+              <div className={clsx("truncate text-xs", details.subtitleLink.exists ? "text-zinc-500" : "text-amber-300")}>
+                {details.subtitleLink.exists ? "Loads every time this video plays" : "File not found: moved, deleted or its drive isn't connected"}
+              </div>
+            </div>
+            <button onClick={() => pickAndLinkSubtitle(qc, current)} className={iconBtn} title="Link a different subtitle">
+              <Pencil className="size-3.5" />
+            </button>
+            <button onClick={() => id != null && unlinkSubtitle(qc, id)} className={iconBtn} title="Unlink">
+              <X className="size-3.5" />
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {/* Subtitles in the video's folder, its own first: one click links one. */}
+            {folderSubs.length > 0 && (
+              <ul className="divide-y divide-zinc-800/70 rounded-lg border border-zinc-800">
+                {(allSubs ? folderSubs : folderSubs.slice(0, SUGGESTED_SUBS)).map((s) => (
+                  <li key={s.path}>
+                    <button
+                      onClick={() => linkSubtitle(qc, current, s.path)}
+                      className="group/sub flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-zinc-800/60"
+                      title={`${s.path}
+Link it: load it every time this video plays`}
+                    >
+                      <Captions className={clsx("size-3.5 shrink-0", s.matches ? "text-sky-400" : "text-zinc-500")} />
+                      <span className="min-w-0 flex-1 truncate text-[13px] text-zinc-200">{s.name}</span>
+                      {s.matches && (
+                        <span className="shrink-0 rounded bg-sky-500/15 px-1.5 text-[10px] font-medium text-sky-300">
+                          {s.lang ? s.lang.toUpperCase() : "Same name"}
+                        </span>
+                      )}
+                      <span className="shrink-0 text-xs text-violet-300 opacity-0 group-hover/sub:opacity-100">Link</span>
+                    </button>
+                  </li>
+                ))}
+                {folderSubs.length > SUGGESTED_SUBS && (
+                  <li>
+                    <button
+                      onClick={() => setAllSubs((a) => !a)}
+                      className="w-full px-2.5 py-1.5 text-left text-xs text-zinc-500 hover:text-zinc-300"
+                    >
+                      {allSubs ? "Show fewer" : `Show all ${folderSubs.length} in this folder`}
+                    </button>
+                  </li>
+                )}
+              </ul>
+            )}
+            <button
+              onClick={() => pickAndLinkSubtitle(qc, current)}
+              className="rounded-full border border-dashed border-zinc-700 px-2.5 py-0.5 text-xs text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
+              title="Choose a subtitle file to load every time this video plays"
+            >
+              + Link a subtitle…
+            </button>
+          </div>
+        )}
       </Section>
 
       {details && details.copies.length + details.versions.length > 0 && v && (
