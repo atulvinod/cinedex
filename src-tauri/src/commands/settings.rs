@@ -68,8 +68,9 @@ pub async fn thumbnail_cache_size(state: State<'_, AppState>) -> Result<u64> {
 #[tauri::command]
 pub async fn clear_thumbnail_cache(state: State<'_, AppState>) -> Result<()> {
     for e in std::fs::read_dir(&state.shared.thumbs_dir)?.flatten() {
-        // Visual search frames stay: they can only be made again by indexing the video again.
-        if !e.file_name().to_string_lossy().contains("-v") {
+        // Visual search frames and faces stay: they can only be made again by indexing again.
+        let name = e.file_name().to_string_lossy().to_string();
+        if !name.contains("-v") && !name.contains("-f") {
             let _ = std::fs::remove_file(e.path());
         }
     }

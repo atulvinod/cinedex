@@ -1,0 +1,81 @@
+//! People: faces found in videos, grouped by person.
+use crate::error::{Error, Result};
+use crate::faces::{Appearance, FacesStatus, Person, VideoPerson};
+use crate::state::AppState;
+use tauri::State;
+
+#[tauri::command]
+pub async fn faces_status(state: State<'_, AppState>) -> Result<FacesStatus> {
+    Ok(state.faces.status())
+}
+
+/// Download the face models (about 190 MB, in the background); indexing starts when done.
+#[tauri::command]
+pub async fn faces_download_model(state: State<'_, AppState>) -> Result<()> {
+    state.faces.download(state.shared.clone());
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn faces_cancel_download(state: State<'_, AppState>) -> Result<()> {
+    state.faces.cancel_download();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn faces_set_enabled(state: State<'_, AppState>, enabled: bool) -> Result<()> {
+    state.faces.set_enabled(&state.shared, enabled)
+}
+
+#[tauri::command]
+pub async fn list_people(state: State<'_, AppState>) -> Result<Vec<Person>> {
+    let (faces, shared) = (state.faces.clone(), state.shared.clone());
+    tauri::async_runtime::spawn_blocking(move || faces.people(&shared))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn get_person(state: State<'_, AppState>, id: i64) -> Result<Option<Person>> {
+    let (faces, shared) = (state.faces.clone(), state.shared.clone());
+    tauri::async_runtime::spawn_blocking(move || faces.person(&shared, id))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn person_appearances(state: State<'_, AppState>, id: i64) -> Result<Vec<Appearance>> {
+    let (faces, shared) = (state.faces.clone(), state.shared.clone());
+    tauri::async_runtime::spawn_blocking(move || faces.appearances(&shared, id))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn people_in_video(state: State<'_, AppState>, video_id: i64) -> Result<Vec<VideoPerson>> {
+    let (faces, shared) = (state.faces.clone(), state.shared.clone());
+    tauri::async_runtime::spawn_blocking(move || faces.in_video(&shared, video_id))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn rename_person(state: State<'_, AppState>, id: i64, name: Option<String>) -> Result<()> {
+    state.faces.rename(id, name)
+}
+
+#[tauri::command]
+pub async fn hide_person(state: State<'_, AppState>, id: i64, hidden: bool) -> Result<()> {
+    state.faces.set_hidden(id, hidden)
+}
+
+#[tauri::command]
+pub async fn merge_people(state: State<'_, AppState>, into: i64, others: Vec<i64>) -> Result<()> {
+    state.faces.merge(into, &others)
+}
+
+/// "Not this person": the appearance becomes a separate person. Returns that person's id.
+#[tauri::command]
+pub async fn split_appearance(state: State<'_, AppState>, appearance_id: i64) -> Result<i64> {
+    state.faces.split_off(appearance_id)
+}

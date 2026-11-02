@@ -15,6 +15,7 @@ import {
   Sparkles,
   Star,
   Tags,
+  Users,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -83,6 +84,7 @@ export function QuickJump({ onClose }: { onClose: () => void }) {
       { key: "p-labels", group: "Pages", icon: icon(Tags), label: "Labels", run: go("/labels") },
       { key: "p-watch", group: "Pages", icon: icon(ListChecks), label: "Watchlist", run: go("/watchlist") },
       { key: "p-visual", group: "Pages", icon: icon(ScanSearch), label: "Visual search", run: go("/visual") },
+      { key: "p-people", group: "Pages", icon: icon(Users), label: "People", run: go("/people") },
       { key: "p-dupes", group: "Pages", icon: icon(Copy), label: "Duplicates", run: go("/duplicates") },
       { key: "p-drives", group: "Pages", icon: icon(HardDrive), label: "Drives", run: go("/drives") },
       { key: "p-stats", group: "Pages", icon: icon(BarChart3), label: "Stats", run: go("/stats") },

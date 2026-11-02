@@ -130,6 +130,21 @@ pub fn push_pixels(rgb: &[u8], out: &mut Vec<f32>) {
 pub struct Vision {
     session: Session,
     pub gpu: bool,
+    /// The graphics card's name, when running on one.
+    pub device: Option<String>,
+}
+
+/// Name of the GPU DirectML picks for "high performance": the dedicated card on laptops.
+#[cfg(windows)]
+fn high_performance_gpu() -> Option<String> {
+    use windows::Win32::Graphics::Dxgi::*;
+    unsafe {
+        let factory: IDXGIFactory6 = CreateDXGIFactory1().ok()?;
+        let adapter: IDXGIAdapter1 = factory.EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE).ok()?;
+        let desc = adapter.GetDesc1().ok()?;
+        let len = desc.Description.iter().position(|c| *c == 0).unwrap_or(desc.Description.len());
+        Some(String::from_utf16_lossy(&desc.Description[..len]).trim().to_string()).filter(|n| !n.is_empty())
+    }
 }
 
 impl Vision {
@@ -143,13 +158,17 @@ impl Vision {
                     .map_err(ort_err)?
                     .with_parallel_execution(false)
                     .map_err(ort_err)?
-                    .with_execution_providers([ort::ep::DirectML::default().build().error_on_failure()])
+                    .with_execution_providers([ort::ep::DirectML::default()
+                        // The dedicated graphics card on laptops that also have an integrated one.
+                        .with_performance_preference(ort::ep::directml::PerformancePreference::HighPerformance)
+                        .build()
+                        .error_on_failure()])
                     .map_err(ort_err)?
                     .commit_from_file(model)
                     .map_err(ort_err)
             };
             if let Ok(session) = gpu() {
-                return Ok(Self { session, gpu: true });
+                return Ok(Self { session, gpu: true, device: high_performance_gpu() });
             }
         }
         let session = Session::builder()
@@ -158,7 +177,7 @@ impl Vision {
             .map_err(ort_err)?
             .commit_from_file(model)
             .map_err(ort_err)?;
-        Ok(Self { session, gpu: false })
+        Ok(Self { session, gpu: false, device: None })
     }
 
     /// `pixels` holds `count` frames from [`push_pixels`]; returns one unit vector per frame.
@@ -253,7 +272,7 @@ mod tests {
         let started = std::time::Instant::now();
         vision.embed(pixels, 8).unwrap();
         let ic = cos(&v[0], &read("ref_frame0.txt"));
-        println!("gpu {} · text {tc:.4} · image {ic:.4} · 8 frames {first:?} then {:?}", vision.gpu, started.elapsed());
+        println!("gpu {} {:?} · text {tc:.4} · image {ic:.4} · 8 frames {first:?} then {:?}", vision.gpu, vision.device, started.elapsed());
         // The reference went through a 320px JPEG and PIL resizing, so it can't match exactly.
         assert!(ic > 0.9, "image cosine {ic}");
     }

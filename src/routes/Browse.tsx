@@ -15,7 +15,7 @@ import { RenameDialog } from "../components/RenameDialog";
 import { SortMenu } from "../components/SortMenu";
 import { ViewModeToggle } from "../components/ViewModeToggle";
 import { Button, ContextMenu, EmptyState, Modal } from "../components/ui";
-import { playItem, VideoGrid } from "../components/VideoGrid";
+import { playItem, useCardWidth, VideoGrid } from "../components/VideoGrid";
 import { dragOutHandler } from "../lib/drag";
 import { fromFile, thumbUrl } from "../lib/format";
 import { sortFolders, sortVideos } from "../lib/sort";
@@ -298,6 +298,7 @@ function FolderBulkBar({
 
 
 export function Browse() {
+  const cardWidth = useCardWidth();
   const [params] = useSearchParams();
   const path = params.get("path") ?? "";
   const navigate = useNavigate();
@@ -489,10 +490,9 @@ export function Browse() {
             Folders <span className="text-zinc-600">· {shown(folders.length, allFolders.length)}</span>
           </h2>
           <div
-            className={clsx(
-              "grid gap-2",
-              viewMode === "grid" ? "grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-4 gap-y-3" : "grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]",
-            )}
+            className={clsx("grid gap-2", viewMode === "grid" ? "gap-x-4 gap-y-3" : "grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]")}
+            // Folder tiles follow the card size slider, like the videos below them.
+            style={viewMode === "grid" ? { gridTemplateColumns: `repeat(auto-fill, minmax(${cardWidth}px, 1fr))` } : undefined}
           >
             {folders.map((f) => (
               <FolderTile

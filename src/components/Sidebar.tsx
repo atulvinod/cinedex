@@ -12,6 +12,7 @@ import {
   Pin,
   PinOff,
   ScanSearch,
+  Users,
   Settings,
   Sparkles,
   Star,
@@ -393,6 +394,7 @@ export function Sidebar() {
             />
             <NavItem to="/labels" icon={<Tags className="size-4" />} label="Labels" />
             <NavItem to="/visual" icon={<ScanSearch className="size-4" />} label="Visual search" />
+            <NavItem to="/people" icon={<Users className="size-4" />} label="People" />
 
             {/* Pinned folders and smart labels, together. */}
             {favorites.length + smart.length > 0 && (

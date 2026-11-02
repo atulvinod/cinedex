@@ -35,15 +35,18 @@ function readSort(scope: SortScope): SortPref {
   return { key: "name", dir: "asc" };
 }
 
-/** Card width per page ("browse", "search", "labels"…), set with the size slider. */
+/** Card width (videos and folders, on every page), set with the size slider. */
 export const CARD_SIZE = { min: 160, max: 360, default: 224 };
 
-function readCardSizes(): Record<string, number> {
+function readCardSize(): number {
   try {
-    const parsed = JSON.parse(localStorage.getItem("cardSizes") ?? "{}");
-    return parsed && typeof parsed === "object" ? parsed : {};
+    const saved = Number(localStorage.getItem("cardSize"));
+    if (saved >= CARD_SIZE.min && saved <= CARD_SIZE.max) return saved;
+    // Sizes used to be per page; start from the folder view's.
+    const old = JSON.parse(localStorage.getItem("cardSizes") ?? "{}")?.browse;
+    return typeof old === "number" ? old : CARD_SIZE.default;
   } catch {
-    return {};
+    return CARD_SIZE.default;
   }
 }
 
@@ -72,9 +75,9 @@ interface UiState {
   sidebarPinned: boolean;
   setSidebarPinned: (pinned: boolean) => void;
 
-  /** Minimum card width in px per page, remembered across restarts. */
-  cardSizes: Record<string, number>;
-  setCardSize: (scope: string, px: number) => void;
+  /** Minimum card width in px, remembered across restarts. */
+  cardSize: number;
+  setCardSize: (px: number) => void;
 
   /** Sort per page, remembered across restarts. */
   sorts: Record<SortScope, SortPref>;
@@ -116,15 +119,14 @@ export const useUi = create<UiState>((set, get) => ({
     set({ sidebarPinned, sidebarOpen: false });
   },
 
-  cardSizes: readCardSizes(),
-  setCardSize: (scope, px) => {
-    const cardSizes = { ...get().cardSizes, [scope]: px };
+  cardSize: readCardSize(),
+  setCardSize: (px) => {
     try {
-      localStorage.setItem("cardSizes", JSON.stringify(cardSizes));
+      localStorage.setItem("cardSize", String(px));
     } catch {
       /* storage unavailable */
     }
-    set({ cardSizes });
+    set({ cardSize: px });
   },
 
   sorts: { folder: readSort("folder"), label: readSort("label") },

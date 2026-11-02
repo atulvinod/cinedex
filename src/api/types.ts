@@ -103,7 +103,11 @@ export interface CardItem {
   /** Folder listings know a video's paired subtitles; library views (Home, Search…) don't. */
   source: "folder" | "library";
   /** From a visual search: the moment that matched, shown on the card and played from. */
-  match?: { frameUrl: string; atS: number };
+  match?: {
+    /** The matching frame, shown instead of the thumbnail. */
+    frameUrl?: string;
+    atS: number;
+  };
   size: number;
   /** Unix seconds; null for library items not seen in a folder listing. */
   created: number | null;
@@ -211,7 +215,49 @@ export interface VisualStatus {
   current: string | null;
   secondsPerVideo: number | null;
   gpu: boolean | null;
+  gpuName: string | null;
   error: string | null;
+}
+
+export interface FacesStatus {
+  model: "missing" | "downloading" | "ready";
+  downloaded: number;
+  downloadTotal: number;
+  enabled: boolean;
+  working: boolean;
+  indexed: number;
+  total: number;
+  current: string | null;
+  secondsPerVideo: number | null;
+  gpu: boolean | null;
+  error: string | null;
+}
+
+export interface Person {
+  id: number;
+  name: string | null;
+  hidden: boolean;
+  videos: number;
+  faces: number;
+  /** `thumb://` name of their clearest face. */
+  cover: string;
+}
+
+/** Someone found in a particular video. */
+export interface VideoPerson {
+  personId: number;
+  name: string | null;
+  face: string;
+  atS: number;
+}
+
+/** One person in one video. */
+export interface Appearance {
+  id: number;
+  video: LibraryVideo;
+  face: string;
+  atS: number;
+  faces: number;
 }
 
 export interface VisualHit {

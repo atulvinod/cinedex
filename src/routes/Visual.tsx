@@ -76,8 +76,8 @@ function IndexPanel({ s }: { s: VisualStatus }) {
         {s.error && <div className="mt-1.5 truncate text-xs text-red-300">{s.error}</div>}
       </div>
       {s.gpu != null && (
-        <span className="flex shrink-0 items-center gap-1 text-[11px] text-zinc-500" title={s.gpu ? "Running on the graphics card" : "Running on the processor"}>
-          {s.gpu ? <Zap className="size-3.5" /> : <Cpu className="size-3.5" />} {s.gpu ? "GPU" : "CPU"}
+        <span className="flex shrink-0 items-center gap-1 text-[11px] text-zinc-500" title={s.gpu ? `Running on ${s.gpuName ?? "the graphics card"}` : "Running on the processor"}>
+          {s.gpu ? <Zap className="size-3.5" /> : <Cpu className="size-3.5" />} {s.gpu ? (s.gpuName ?? "GPU") : "CPU"}
         </span>
       )}
       <Button variant="ghost" onClick={() => api.visualSetEnabled(!s.enabled).catch(toastError)}>

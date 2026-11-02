@@ -8,15 +8,14 @@
 //! Two background threads do the indexing: one grabs frames with ffmpeg (reading the disk), the
 //! other runs the model on them, so each overlaps the other.
 use crate::clip;
+use crate::download::{self, ModelFile};
 use crate::error::{Error, Result};
 use crate::library::{load_videos, LibraryVideo};
 use crate::state::{get_setting, set_setting, Shared};
 use crate::tools::{resolve, Tool};
 use rusqlite::{params, Connection, ToSql};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, Sender};
@@ -29,14 +28,7 @@ pub const FRAMES_PER_VIDEO: usize = 8;
 const RESULTS: usize = 60;
 const SETTING: &str = "visual_index";
 
-/// A model file, pinned to one revision of the Hugging Face repo and checked against its hash.
-struct ModelFile {
-    name: &'static str,
-    remote: &'static str,
-    size: u64,
-    sha256: &'static str,
-}
-
+/// The model files, pinned to one revision of the Hugging Face repo.
 const REPO: &str = "https://huggingface.co/Xenova/clip-vit-base-patch16/resolve/342fdf2f67aded64d138ff074745fb4a5d2bba5f";
 const FILES: [ModelFile; 4] = [
     ModelFile {
@@ -65,10 +57,6 @@ const FILES: [ModelFile; 4] = [
     },
 ];
 
-pub fn model_bytes() -> u64 {
-    FILES.iter().map(|f| f.size).sum()
-}
-
 /// File name of indexed frame `i`, beside the thumbnail: `<fingerprint>-v<i>.jpg`.
 pub fn frame_name(fingerprint: &str, i: usize) -> String {
     format!("{fingerprint}-v{i}.jpg")
@@ -93,6 +81,8 @@ pub struct VisualStatus {
     pub seconds_per_video: Option<f64>,
     /// Whether the model runs on the graphics card; unknown until it first loads.
     pub gpu: Option<bool>,
+    /// Which graphics card, when on one.
+    pub gpu_name: Option<String>,
     pub error: Option<String>,
 }
 
@@ -175,6 +165,40 @@ fn open_db(path: &Path) -> rusqlite::Result<Connection> {
     Ok(conn)
 }
 
+/// The next library video to work on, newest first: its fingerprint, file name, length and a path
+/// that's reachable now. Skips videos `done` says are finished (or were tried), and ones whose
+/// drive isn't connected, which go into `offline` so they aren't checked again until it's cleared.
+pub fn next_video(shared: &Shared, done: impl Fn(&str) -> bool, offline: &mut HashSet<String>) -> Option<(String, String, f64, PathBuf)> {
+    let candidates: Vec<(i64, String, String, f64, Option<String>)> = {
+        let db = shared.db();
+        let mut stmt = db
+            .prepare("SELECT id, fingerprint, filename, duration_s, last_known_path FROM videos WHERE duration_s > 0 ORDER BY id DESC")
+            .ok()?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+            .and_then(|r| r.collect::<rusqlite::Result<Vec<_>>>());
+        rows.ok()?
+    };
+    for (id, fp, name, duration, last) in candidates {
+        if done(&fp) || offline.contains(&fp) {
+            continue;
+        }
+        let mut paths: Vec<String> = last.into_iter().collect();
+        if let Ok(mut stmt) = shared.db().prepare("SELECT path FROM video_files WHERE video_id = ?") {
+            if let Ok(rows) = stmt.query_map([id], |r| r.get::<_, String>(0)) {
+                paths.extend(rows.flatten());
+            }
+        }
+        match paths.into_iter().map(PathBuf::from).find(|p| p.is_file()) {
+            Some(path) => return Some((fp, name, duration, path)),
+            None => {
+                offline.insert(fp);
+            }
+        }
+    }
+    None
+}
+
 impl Visual {
     /// Open the index and start the background workers (idle until the model is there and
     /// indexing is switched on).
@@ -225,7 +249,7 @@ impl Visual {
     }
 
     fn model_present(&self) -> bool {
-        FILES.iter().all(|f| std::fs::metadata(self.dir.join(f.name)).is_ok_and(|m| m.len() == f.size))
+        download::present(&self.dir, &FILES)
     }
 
     pub fn status(&self) -> VisualStatus {
@@ -281,7 +305,7 @@ impl Visual {
         self.update(|s| {
             s.model = "downloading";
             s.downloaded = 0;
-            s.download_total = model_bytes();
+            s.download_total = download::total_bytes(&FILES);
             s.error = None;
         });
         let me = self.clone();
@@ -305,96 +329,10 @@ impl Visual {
     }
 
     fn fetch_files(&self) -> Result<()> {
-        let tls = native_tls::TlsConnector::new().map_err(|e| Error::msg(e.to_string()))?;
-        let agent = ureq::AgentBuilder::new()
-            .tls_connector(Arc::new(tls))
-            .timeout_connect(Duration::from_secs(20))
-            .timeout_read(Duration::from_secs(60))
-            .build();
-        let mut done: u64 = 0;
-        for f in &FILES {
-            let dest = self.dir.join(f.name);
-            if std::fs::metadata(&dest).is_ok_and(|m| m.len() == f.size) {
-                done += f.size;
-                self.update(|s| s.downloaded = done);
-                continue;
-            }
-            let part = self.dir.join(format!("{}.part", f.name));
-            let resp = agent.get(&format!("{REPO}/{}", f.remote)).call().map_err(|e| Error::msg(e.to_string()))?;
-            let mut body = resp.into_reader();
-            let mut file = std::io::BufWriter::new(std::fs::File::create(&part)?);
-            let mut hash = Sha256::new();
-            let mut buf = vec![0u8; 256 * 1024];
-            let mut last = Instant::now();
-            let mut got: u64 = 0;
-            loop {
-                if self.cancel_download.load(Ordering::Relaxed) {
-                    drop(file);
-                    let _ = std::fs::remove_file(&part);
-                    return Err(Error::msg("cancelled"));
-                }
-                let n = body.read(&mut buf)?;
-                if n == 0 {
-                    break;
-                }
-                file.write_all(&buf[..n])?;
-                hash.update(&buf[..n]);
-                got += n as u64;
-                if last.elapsed() >= Duration::from_millis(250) {
-                    last = Instant::now();
-                    let now = done + got;
-                    self.update(|s| s.downloaded = now);
-                }
-            }
-            file.flush()?;
-            drop(file);
-            let digest: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-            if got != f.size || digest != f.sha256 {
-                let _ = std::fs::remove_file(&part);
-                return Err(Error::msg(format!("{} didn't match the expected file", f.name)));
-            }
-            std::fs::rename(&part, &dest)?;
-            done += f.size;
-            self.update(|s| s.downloaded = done);
-        }
-        Ok(())
+        download::fetch(&self.dir, REPO, &FILES, &self.cancel_download, |done| self.update(|s| s.downloaded = done))
     }
 
     // ---------- indexing ----------
-
-    /// The next video to index: newest first, skipping ones already tried this session and
-    /// ones whose drive isn't connected (`offline`, retried after the next idle pause).
-    fn next_video(&self, shared: &Shared, tried: &HashSet<String>, offline: &mut HashSet<String>) -> Option<(String, String, f64, PathBuf)> {
-        let candidates: Vec<(i64, String, String, f64, Option<String>)> = {
-            let db = shared.db();
-            let mut stmt = db
-                .prepare("SELECT id, fingerprint, filename, duration_s, last_known_path FROM videos WHERE duration_s > 0 ORDER BY id DESC")
-                .ok()?;
-            let rows = stmt
-                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
-                .and_then(|r| r.collect::<rusqlite::Result<Vec<_>>>());
-            rows.ok()?
-        };
-        let indexed = lock(&self.indexed).clone();
-        for (id, fp, name, duration, last) in candidates {
-            if indexed.contains(&fp) || tried.contains(&fp) || offline.contains(&fp) {
-                continue;
-            }
-            let mut paths: Vec<String> = last.into_iter().collect();
-            if let Ok(mut stmt) = shared.db().prepare("SELECT path FROM video_files WHERE video_id = ?") {
-                if let Ok(rows) = stmt.query_map([id], |r| r.get::<_, String>(0)) {
-                    paths.extend(rows.flatten());
-                }
-            }
-            match paths.into_iter().map(PathBuf::from).find(|p| p.is_file()) {
-                Some(path) => return Some((fp, name, duration, path)),
-                None => {
-                    offline.insert(fp);
-                }
-            }
-        }
-        None
-    }
 
     fn frame_loop(&self, shared: &Shared, wake: Receiver<()>, jobs: std::sync::mpsc::SyncSender<FrameJob>) {
         let mut tried = HashSet::new();
@@ -406,7 +344,12 @@ impl Visual {
                 let s = lock(&self.status);
                 s.enabled && s.model == "ready"
             };
-            let next = if ready { self.next_video(shared, &tried, &mut offline) } else { None };
+            let next = if ready {
+                let indexed = lock(&self.indexed).clone();
+                next_video(shared, |fp| indexed.contains(fp) || tried.contains(fp), &mut offline)
+            } else {
+                None
+            };
             let Some((fp, name, duration, path)) = next else {
                 self.update(|s| {
                     s.working = false;
@@ -477,9 +420,10 @@ impl Visual {
             if vision.is_none() {
                 match clip::Vision::load(&self.dir.join("vision_model.onnx"), threads) {
                     Ok(v) => {
-                        let gpu = v.gpu;
+                        let (gpu, name) = (v.gpu, v.device.clone());
                         self.update(|s| {
                             s.gpu = Some(gpu);
+                            s.gpu_name = name;
                             s.error = None;
                         });
                         vision = Some(v);

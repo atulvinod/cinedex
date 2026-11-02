@@ -1,11 +1,8 @@
-import { useLocation } from "react-router-dom";
 import { CARD_SIZE, useUi } from "../store";
-import { cardSizeScope } from "./VideoGrid";
 
-/** Small-to-large card slider for the grid on this page; each page remembers its own size. */
+/** Small-to-large slider for video and folder cards; one size for every page. */
 export function CardSizeSlider() {
-  const scope = cardSizeScope(useLocation().pathname);
-  const value = useUi((s) => s.cardSizes[scope]) ?? CARD_SIZE.default;
+  const value = useUi((s) => s.cardSize);
   const setCardSize = useUi((s) => s.setCardSize);
   return (
     <label className="flex items-center gap-1.5 px-1 text-zinc-500" title="Card size">
@@ -22,8 +19,8 @@ export function CardSizeSlider() {
         max={CARD_SIZE.max}
         step={8}
         value={value}
-        onChange={(e) => setCardSize(scope, Number(e.target.value))}
-        onDoubleClick={() => setCardSize(scope, CARD_SIZE.default)}
+        onChange={(e) => setCardSize(Number(e.target.value))}
+        onDoubleClick={() => setCardSize(CARD_SIZE.default)}
         className="w-20 accent-zinc-300"
       />
       <svg className="size-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

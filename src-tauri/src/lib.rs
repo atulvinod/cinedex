@@ -2,9 +2,12 @@ mod backup;
 mod clip;
 mod commands;
 mod db;
+mod download;
 mod drives;
 mod details;
 mod duplicates;
+mod face_model;
+mod faces;
 mod similar;
 mod sublinks;
 mod error;
@@ -24,7 +27,117 @@ mod visual;
 
 use state::{AppState, Shared};
 use std::sync::Arc;
-use tauri::{Emitter, Manager};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+/// Size of the tray flyout, in logical pixels.
+const FLYOUT: (f64, f64) = (340.0, 318.0);
+
+/// When the flyout last hid itself, so the click on the tray icon that took focus away from it
+/// doesn't open it straight back up.
+static FLYOUT_HIDDEN_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// The PowerToys-style panel above the tray icon: indexing progress, Open and Quit.
+fn toggle_flyout(app: &AppHandle, icon: tauri::Rect) {
+    if let Some(w) = app.get_webview_window("tray") {
+        if w.is_visible().unwrap_or(false) {
+            let _ = w.hide();
+            return;
+        }
+    }
+    let just_hid = FLYOUT_HIDDEN_AT
+        .lock()
+        .ok()
+        .and_then(|t| *t)
+        .is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(300));
+    if just_hid {
+        return;
+    }
+    let window = match app.get_webview_window("tray") {
+        Some(w) => w,
+        None => {
+            let Ok(w) = WebviewWindowBuilder::new(app, "tray", WebviewUrl::default())
+                .title("Cinedex")
+                .inner_size(FLYOUT.0, FLYOUT.1)
+                .resizable(false)
+                .decorations(false)
+                .skip_taskbar(true)
+                .always_on_top(true)
+                .shadow(true)
+                .visible(false)
+                .build()
+            else {
+                return;
+            };
+            w
+        }
+    };
+    // Centred over the icon, on whichever side of the screen the taskbar is.
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let pos = icon.position.to_physical::<f64>(scale);
+    let size = icon.size.to_physical::<f64>(scale);
+    let (w, h) = (FLYOUT.0 * scale, FLYOUT.1 * scale);
+    let gap = 10.0 * scale;
+    let (cx, cy) = (pos.x + size.width / 2.0, pos.y + size.height / 2.0);
+    let (mut x, mut y) = (cx - w / 2.0, pos.y - h - gap);
+    if let Ok(Some(m)) = window.monitor_from_point(cx, cy) {
+        let area = m.work_area();
+        let (left, top) = (area.position.x as f64, area.position.y as f64);
+        let (right, bottom) = (left + area.size.width as f64, top + area.size.height as f64);
+        x = x.clamp(left + gap, (right - w - gap).max(left));
+        y = if cy > top + (bottom - top) / 2.0 { bottom - h - gap } else { top + gap };
+    }
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
+#[tauri::command]
+fn tray_open_main(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("tray") {
+        let _ = w.hide();
+    }
+    show_main(&app);
+}
+
+#[tauri::command]
+fn tray_quit(app: AppHandle) {
+    app.exit(0);
+}
+
+/// A tray icon: a click shows indexing progress (the flyout); right-click has Open and Quit.
+fn tray(app: &tauri::App) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open Cinedex", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let mut builder = TrayIconBuilder::with_id("main")
+        .tooltip("Cinedex")
+        .menu(&Menu::with_items(app, &[&open, &quit])?)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, e| match e.id.as_ref() {
+            "open" => show_main(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, e| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = e {
+                toggle_flyout(tray.app_handle(), rect);
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    Ok(())
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -54,8 +167,46 @@ pub fn run() {
             let visual = visual::Visual::start(&data_dir, shared.clone(), Box::new(move |s| {
                 let _ = handle.emit("visual-status", s.clone());
             }))?;
-            app.manage(AppState { shared, indexer, backups_dir, visual });
+            let handle = app.handle().clone();
+            let faces = faces::Faces::start(&data_dir, shared.clone(), Box::new(move |s| {
+                let _ = handle.emit("faces-status", s.clone());
+            }))?;
+            app.manage(AppState { shared, indexer, backups_dir, visual, faces });
+            tray(app)?;
+            // With the window closed for background indexing, quit once there's nothing left to do.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(30));
+                let hidden = handle.get_webview_window("main").is_some_and(|w| !w.is_visible().unwrap_or(true));
+                if hidden && !handle.state::<AppState>().busy() {
+                    handle.exit(0);
+                }
+            });
             Ok(())
+        })
+        // Closing the window while indexing hides it instead; the tray icon brings it back.
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } if window.label() == "tray" => {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+            WindowEvent::CloseRequested { api, .. } => {
+                if window.app_handle().state::<AppState>().busy() {
+                    api.prevent_close();
+                    let _ = window.hide();
+                } else {
+                    // The (hidden) flyout would otherwise keep the app running.
+                    window.app_handle().exit(0);
+                }
+            }
+            // The flyout goes away when you click anywhere else, like other tray panels.
+            WindowEvent::Focused(false) if window.label() == "tray" => {
+                let _ = window.hide();
+                if let Ok(mut t) = FLYOUT_HIDDEN_AT.lock() {
+                    *t = Some(std::time::Instant::now());
+                }
+            }
+            _ => {}
         })
         // Thumbnails are served as `thumb://localhost/<fingerprint>.jpg`
         // (`http://thumb.localhost/...` on Windows), only from the thumbnail cache.
@@ -140,6 +291,20 @@ pub fn run() {
             commands::visual::visual_set_enabled,
             commands::visual::visual_search,
             commands::visual::visual_similar,
+            tray_open_main,
+            tray_quit,
+            commands::faces::faces_status,
+            commands::faces::faces_download_model,
+            commands::faces::faces_cancel_download,
+            commands::faces::faces_set_enabled,
+            commands::faces::list_people,
+            commands::faces::get_person,
+            commands::faces::person_appearances,
+            commands::faces::people_in_video,
+            commands::faces::rename_person,
+            commands::faces::hide_person,
+            commands::faces::merge_people,
+            commands::faces::split_appearance,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -148,10 +313,11 @@ pub fn run() {
 fn serve_thumbnail(thumbs_dir: &std::path::Path, name: &str) -> tauri::http::Response<Vec<u8>> {
     use tauri::http::{header, Response, StatusCode};
     // Only accept `<hex fingerprint>.jpg` and its frames `<hex fingerprint>-<n>.jpg` (preview) and
-    // `<hex fingerprint>-v<n>.jpg` (visual search), so nothing outside the cache can be requested.
+    // `<hex fingerprint>-v<n>.jpg` (visual search) and `-f<n>.jpg` (faces), so nothing outside the
+    // cache can be requested.
     let valid = name.strip_suffix(".jpg").is_some_and(|stem| {
         let (fp, frame) = stem.split_once('-').unwrap_or((stem, "0"));
-        let frame = frame.strip_prefix('v').unwrap_or(frame);
+        let frame = frame.strip_prefix(['v', 'f']).unwrap_or(frame);
         !fp.is_empty()
             && fp.chars().all(|c| c.is_ascii_hexdigit())
             && !frame.is_empty()
@@ -183,6 +349,7 @@ mod tests {
         assert_eq!(status("ab12.jpg"), 200, "thumbnail");
         assert_eq!(status("ab12-3.jpg"), 200, "preview frame");
         assert_eq!(status("ab12-v7.jpg"), 200, "visual search frame");
+        assert_eq!(status("ab12-f2.jpg"), 404, "a face that isn't there");
         for bad in ["ab12-.jpg", "ab12-x.jpg", "ab12-v.jpg", "ab12-vv1.jpg", "../ab12.jpg", "ab12.png", "-3.jpg", "ab12-3-4.jpg"] {
             assert_eq!(status(bad), 404, "{bad}");
         }

@@ -15,6 +15,8 @@ import { LabelDetail } from "./routes/LabelDetail";
 import { Labels } from "./routes/Labels";
 import { SearchPage } from "./routes/Search";
 import { VisualPage } from "./routes/Visual";
+import { PeoplePage } from "./routes/People";
+import { PersonPage } from "./routes/Person";
 import { SettingsPage } from "./routes/Settings";
 import { StatsPage } from "./routes/Stats";
 import { WatchlistPage } from "./routes/Watchlist";
@@ -234,6 +236,8 @@ export function App() {
               <Route path="/watchlist" element={<WatchlistPage />} />
               <Route path="/search" element={<Page><SearchPage /></Page>} />
               <Route path="/visual" element={<VisualPage />} />
+              <Route path="/people" element={<PeoplePage />} />
+              <Route path="/people/:id" element={<PersonPage />} />
               <Route path="/settings" element={<Page><SettingsPage /></Page>} />
             </Routes>
           </main>

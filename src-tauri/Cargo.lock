@@ -354,6 +354,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "jpeg-encoder",
  "native-tls",
  "ort",
  "rand",
@@ -372,6 +373,7 @@ dependencies = [
  "ureq 2.12.1",
  "uuid",
  "which",
+ "windows 0.62.2",
  "windows-sys 0.59.0",
  "xxhash-rust",
 ]
@@ -1782,6 +1784,12 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "jpeg-encoder"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b454d911ac55068f53495488d8ccd0646eaa540c033a28ee15b07838afafb01f"
 
 [[package]]
 name = "js-sys"

@@ -8,6 +8,7 @@ import { formatDuration, formatSize, formatTotalDuration, fromLibrary, progressO
 import { usePreviewFrames, useSettled } from "../lib/frames";
 import { linkSubtitle, pickAndLinkSubtitle, unlinkSubtitle } from "../lib/subtitles";
 import { fromHit, useVisualStatus } from "../lib/visual";
+import { faceUrl, personName, useFacesStatus } from "../lib/faces";
 import { useNavigate } from "react-router-dom";
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
 import { toastError, useUi } from "../store";
@@ -43,6 +44,43 @@ function Fact({ label, value }: { label: string; value: ReactNode }) {
 }
 
 const iconBtn = "rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100";
+
+/** Who's in this video (faces), once it's been looked at. */
+function PeopleInVideo({ id }: { id: number }) {
+  const navigate = useNavigate();
+  const { data: status } = useFacesStatus();
+  const settled = useSettled(id);
+  const { data: people } = useQuery({
+    queryKey: ["people", "in-video", id],
+    queryFn: () => api.peopleInVideo(id),
+    enabled: status?.model === "ready" && settled,
+  });
+  if (!people?.length) return null;
+  return (
+    <Section title="People">
+      <div className="flex flex-wrap gap-3">
+        {people.map((p) => (
+          <button
+            key={p.personId}
+            onClick={() => navigate(`/people/${p.personId}`)}
+            className="group/person flex w-16 flex-col items-center gap-1"
+            title={`${personName({ id: p.personId, name: p.name })}: see every video they're in`}
+          >
+            <img
+              src={faceUrl(p.face)}
+              className="size-14 rounded-full object-cover outline-2 outline-offset-2 outline-transparent group-hover/person:outline-violet-400"
+              draggable={false}
+              loading="lazy"
+            />
+            <span className={clsx("w-full truncate text-center text-[11px]", p.name ? "text-zinc-200" : "text-zinc-500")}>
+              {personName({ id: p.personId, name: p.name })}
+            </span>
+          </button>
+        ))}
+      </div>
+    </Section>
+  );
+}
 
 const LOOKS_LIKE = 6;
 
@@ -386,6 +424,8 @@ Link it: load it every time this video plays`}
           </ul>
         </Section>
       )}
+
+      {id != null && <PeopleInVideo id={id} />}
 
       {id != null && <LooksLike id={id} />}
 

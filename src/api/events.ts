@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import type { ScanStatus, VisualStatus } from "./types";
+import type { FacesStatus, ScanStatus, VisualStatus } from "./types";
 
 /** Refetch visible data when the backend reports indexing, thumbnail or playback progress. */
 export function useBackendEvents() {
@@ -13,7 +13,7 @@ export function useBackendEvents() {
       timer = window.setTimeout(() => {
         qc.invalidateQueries({
           predicate: (q) =>
-            !["drives", "subfolders", "settings", "tools", "scan-status", "visual-status", "visual"].includes(q.queryKey[0] as string),
+            !["drives", "subfolders", "settings", "tools", "scan-status", "visual-status", "visual", "faces-status"].includes(q.queryKey[0] as string),
         });
       }, 400);
     };
@@ -23,6 +23,9 @@ export function useBackendEvents() {
       listen("history-changed", refresh),
       listen<VisualStatus>("visual-status", (e) => {
         qc.setQueryData(["visual-status"], e.payload);
+      }),
+      listen<FacesStatus>("faces-status", (e) => {
+        qc.setQueryData(["faces-status"], e.payload);
       }),
       listen<ScanStatus>("scan-status", (e) => {
         qc.setQueryData(["scan-status"], e.payload);

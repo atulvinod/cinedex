@@ -89,6 +89,25 @@ pub fn clip_frame(ffmpeg: &PathBuf, file: &Path, at_s: f64, jpg: &Path) -> Resul
     Ok(out.stdout)
 }
 
+/// One frame at `at_s` for finding faces: `width`×`height` RGB bytes, the picture fitted inside
+/// and the rest black.
+pub fn raw_frame(ffmpeg: &PathBuf, file: &Path, at_s: f64, width: usize, height: usize) -> Result<Vec<u8>> {
+    let filter = format!(
+        "scale={width}:{height}:force_original_aspect_ratio=decrease:flags=bicubic,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
+    );
+    let out = hidden_command(ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-ss", &format!("{at_s:.2}"), "-i"])
+        .arg(file)
+        .args(["-an", "-sn", "-frames:v", "1", "-vf", &filter, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()?;
+    if !out.status.success() || out.stdout.len() != width * height * 3 {
+        return Err(Error::msg("ffmpeg failed to extract a frame"));
+    }
+    Ok(out.stdout)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

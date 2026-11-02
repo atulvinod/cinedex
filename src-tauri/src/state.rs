@@ -25,6 +25,14 @@ pub struct AppState {
     /// Automatic backups and pre-restore safety copies.
     pub backups_dir: PathBuf,
     pub visual: Arc<crate::visual::Visual>,
+    pub faces: Arc<crate::faces::Faces>,
+}
+
+impl AppState {
+    /// Indexing something in the background right now (visual search or faces).
+    pub fn busy(&self) -> bool {
+        self.visual.status().working || self.faces.status().working
+    }
 }
 
 pub fn get_setting(conn: &Connection, key: &str) -> Option<String> {

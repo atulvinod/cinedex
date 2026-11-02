@@ -26,7 +26,7 @@ import { dragOutHandler } from "../lib/drag";
 import { pickAndLinkSubtitle } from "../lib/subtitles";
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
 import { folderName, formatDuration, formatSize, progressOf, resolutionLabel, thumbSrc } from "../lib/format";
-import { CARD_SIZE, toastError, useUi } from "../store";
+import { toastError, useUi } from "../store";
 import { useLocation, useNavigate } from "react-router-dom";
 import { browseUrl, parentFolder } from "./Sidebar";
 import { DeleteDialog } from "./DeleteDialog";
@@ -92,15 +92,9 @@ function useEnsureMedia(items: CardItem[]) {
   }, [items]);
 }
 
-/** The page a card size belongs to: the first part of the route ("browse", "search", "labels"…). */
-export function cardSizeScope(pathname: string) {
-  return pathname.split("/")[1] || "home";
-}
-
-/** Minimum card width for the page on screen, from its size slider. */
+/** Minimum card width, from the size slider (the same on every page). */
 export function useCardWidth() {
-  const scope = cardSizeScope(useLocation().pathname);
-  return useUi((s) => s.cardSizes[scope]) ?? CARD_SIZE.default;
+  return useUi((s) => s.cardSize);
 }
 
 const VIRTUALIZE_FROM = 60;
@@ -486,7 +480,7 @@ function Thumb({
   // A visual-search match shows the frame that matched; the thumbnail if that's gone.
   const own = thumbSrc(item.video);
   const [matchFailed, setMatchFailed] = useState(false);
-  const src = item.match && !matchFailed ? item.match.frameUrl : own;
+  const src = item.match?.frameUrl && !matchFailed ? item.match.frameUrl : own;
   // Remember which URL failed, so a new URL (e.g. once the thumbnail exists) is tried again.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const failed = !!src && failedSrc === src;
