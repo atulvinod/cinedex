@@ -24,6 +24,7 @@ pub struct AppState {
     pub indexer: Indexer,
     /// Automatic backups and pre-restore safety copies.
     pub backups_dir: PathBuf,
+    pub visual: Arc<crate::visual::Visual>,
 }
 
 pub fn get_setting(conn: &Connection, key: &str) -> Option<String> {

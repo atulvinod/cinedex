@@ -102,6 +102,8 @@ export interface CardItem {
   subtitles: SubFile[];
   /** Folder listings know a video's paired subtitles; library views (Home, Search…) don't. */
   source: "folder" | "library";
+  /** From a visual search: the moment that matched, shown on the card and played from. */
+  match?: { frameUrl: string; atS: number };
   size: number;
   /** Unix seconds; null for library items not seen in a folder listing. */
   created: number | null;
@@ -195,6 +197,29 @@ export interface DuplicateGroup {
   video: LibraryVideo;
   copies: DuplicateCopy[];
   reclaimable: number;
+}
+
+export interface VisualStatus {
+  model: "missing" | "downloading" | "ready";
+  downloaded: number;
+  downloadTotal: number;
+  /** Indexing is switched on (paused when off). */
+  enabled: boolean;
+  working: boolean;
+  indexed: number;
+  total: number;
+  current: string | null;
+  secondsPerVideo: number | null;
+  gpu: boolean | null;
+  error: string | null;
+}
+
+export interface VisualHit {
+  video: LibraryVideo;
+  /** `thumb://` name of the best-matching frame. */
+  frame: string;
+  atS: number;
+  score: number;
 }
 
 /** Everything the detail panel shows about one video. */

@@ -7,6 +7,8 @@ import type { CardItem, LibraryVideo } from "../api/types";
 import { formatDuration, formatSize, formatTotalDuration, fromLibrary, progressOf, relativeTime, resolutionLabel, thumbSrc } from "../lib/format";
 import { usePreviewFrames, useSettled } from "../lib/frames";
 import { linkSubtitle, pickAndLinkSubtitle, unlinkSubtitle } from "../lib/subtitles";
+import { fromHit, useVisualStatus } from "../lib/visual";
+import { useNavigate } from "react-router-dom";
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
 import { toastError, useUi } from "../store";
 import { DeleteDialog } from "./DeleteDialog";
@@ -41,6 +43,46 @@ function Fact({ label, value }: { label: string; value: ReactNode }) {
 }
 
 const iconBtn = "rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100";
+
+const LOOKS_LIKE = 6;
+
+/** Videos that look like this one (visual search), once it's been indexed. */
+function LooksLike({ id }: { id: number }) {
+  const navigate = useNavigate();
+  const setSelection = useUi((s) => s.setSelection);
+  const { data: status } = useVisualStatus();
+  const settled = useSettled(id);
+  const { data: hits } = useQuery({
+    queryKey: ["visual", "", id],
+    queryFn: () => api.visualSimilar(id),
+    enabled: status?.model === "ready" && settled,
+    staleTime: 60_000,
+  });
+  if (!hits?.length) return null;
+  return (
+    <Section title="Looks like this">
+      <div className="grid grid-cols-3 gap-1.5">
+        {hits.slice(0, LOOKS_LIKE).map((h) => {
+          const item = fromHit(h);
+          return (
+            <button
+              key={h.video.id}
+              onClick={() => setSelection([item], item.key)}
+              onDoubleClick={() => playItem(item, { startS: h.atS })}
+              className="aspect-video overflow-hidden rounded outline-2 outline-offset-1 outline-transparent hover:outline-violet-400"
+              title={`${h.video.filename}\nClick for details, double-click to play from ${formatDuration(h.atS)}`}
+            >
+              <img src={item.match!.frameUrl} className="size-full object-cover" draggable={false} loading="lazy" />
+            </button>
+          );
+        })}
+      </div>
+      <button onClick={() => navigate(`/visual?like=${id}`)} className="mt-1.5 text-xs text-violet-300 hover:text-violet-200">
+        See more like this
+      </button>
+    </Section>
+  );
+}
 
 /** Another file of the same video: an identical copy, or a version in another quality. */
 function VersionRow({ video, path, note }: { video: LibraryVideo; path: string; note: string }) {
@@ -191,7 +233,7 @@ function PanelContent({ item }: { item: CardItem }) {
               key={f.url}
               onMouseEnter={() => setPeek(i)}
               onClick={() => playItem(current, { startS: f.atS })}
-              className="aspect-video overflow-hidden rounded outline-2 outline-offset-1 outline-violet-400 hover:outline"
+              className="aspect-video overflow-hidden rounded outline-2 outline-offset-1 outline-transparent hover:outline-violet-400"
               title={`Play from ${formatDuration(f.atS)}`}
             >
               <img src={f.url} className="size-full object-cover" draggable={false} />
@@ -344,6 +386,8 @@ Link it: load it every time this video plays`}
           </ul>
         </Section>
       )}
+
+      {id != null && <LooksLike id={id} />}
 
       {!!details?.history.length && (
         <Section title="History">

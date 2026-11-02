@@ -65,6 +65,30 @@ pub fn frame(ffmpeg: &PathBuf, file: &Path, at_s: f64, width: u32, out: &Path) -
     Ok(())
 }
 
+/// One frame at `at_s` for visual search, from a single decode: 224×224 RGB bytes, centre-cropped
+/// the way CLIP expects, plus a 320px JPEG at `jpg` to show in results.
+pub fn clip_frame(ffmpeg: &PathBuf, file: &Path, at_s: f64, jpg: &Path) -> Result<Vec<u8>> {
+    let side = crate::clip::SIDE;
+    let filter = format!(
+        "[0:v]split=2[a][b];[a]scale={side}:{side}:force_original_aspect_ratio=increase:flags=bicubic,crop={side}:{side}[c];[b]scale=320:-2[d]"
+    );
+    let out = hidden_command(ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-ss", &format!("{at_s:.2}"), "-i"])
+        .arg(file)
+        .args(["-an", "-sn", "-filter_complex", &filter])
+        .args(["-map", "[c]", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"])
+        .args(["-map", "[d]", "-frames:v", "1", "-q:v", "5"])
+        .arg(jpg)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()?;
+    if !out.status.success() || out.stdout.len() != side * side * 3 {
+        let _ = std::fs::remove_file(jpg);
+        return Err(Error::msg("ffmpeg failed to extract a frame"));
+    }
+    Ok(out.stdout)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

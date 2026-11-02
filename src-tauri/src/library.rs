@@ -160,6 +160,9 @@ pub fn forget_path(conn: &Connection, thumbs_dir: &Path, path: &str) -> Result<b
                 for i in 0..FRAME_COUNT {
                     let _ = std::fs::remove_file(thumbs_dir.join(frame_name(&fp, i)));
                 }
+                for i in 0..crate::visual::FRAMES_PER_VIDEO {
+                    let _ = std::fs::remove_file(thumbs_dir.join(crate::visual::frame_name(&fp, i)));
+                }
             }
             Ok(true)
         }

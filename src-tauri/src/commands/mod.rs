@@ -5,4 +5,5 @@ pub mod library;
 pub mod player;
 pub mod settings;
 pub mod smart;
+pub mod visual;
 pub mod watchlist;

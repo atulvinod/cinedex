@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Pencil, Save, SearchX, Sparkles, Trash2, Undo2 } from "lucide-react";
+import { Pencil, Save, ScanSearch, SearchX, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
@@ -83,6 +83,11 @@ export function SearchPage() {
   const driveChips: [string, string][] = drives.map((d) => [`drive:${d.path[0].toLowerCase()}`, `${d.label} (${d.path.slice(0, 2)})`]);
   const rows = [...FILTER_ROWS, ...(driveChips.length > 1 ? [{ label: "Drive", chips: driveChips }] : [])];
   const changed = !!smart && q.trim() !== smart.query.trim();
+  // The words that aren't filters, which visual search can look for instead.
+  const plainWords = tokens(q)
+    .filter((t) => !/^-?[a-z]+:/i.test(t))
+    .join(" ")
+    .replace(/"/g, "");
   const count = `${results.length}${results.length === 1000 ? "+" : ""} video${results.length === 1 ? "" : "s"}`;
 
   return (
@@ -187,6 +192,14 @@ export function SearchPage() {
         </div>
       </div>
 
+      {plainWords && (
+        <button
+          onClick={() => navigate(`/visual?q=${encodeURIComponent(plainWords)}`)}
+          className="mb-4 flex items-center gap-2 text-[13px] text-violet-300 hover:text-violet-200"
+        >
+          <ScanSearch className="size-4" /> Search for “{plainWords}” by what's on screen instead
+        </button>
+      )}
       {!isFetching && !results.length && <EmptyState icon={<SearchX className="size-10" />} title="No matching videos" />}
       {results.length > 0 && (
         <div className="mb-3 flex items-center justify-end gap-1">

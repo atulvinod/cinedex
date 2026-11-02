@@ -222,6 +222,16 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }:
     const multi = targets.length > 1;
     const watched = item.video?.isWatched;
     return [
+      ...(item.match
+        ? [
+            {
+              label: `Play from ${formatDuration(item.match.atS)}`,
+              icon: <Play className="size-3.5" />,
+              onClick: () => playItem(item, { startS: item.match!.atS }),
+              disabled: multi,
+            },
+          ]
+        : []),
       { label: "Play", icon: <Play className="size-3.5" />, onClick: () => playItem(item), disabled: multi },
       ...(item.video?.lastPositionS
         ? [{ label: "Play from start", icon: <RotateCcw className="size-3.5" />, onClick: () => playItem(item, { fromStart: true }), disabled: multi }]
@@ -305,7 +315,7 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }:
       hideTagId,
       selected: selection.has(item.key),
       onClick: (e: React.MouseEvent) => onClick(e, item, i),
-      onDoubleClick: () => playItem(item),
+      onDoubleClick: () => playItem(item, item.match ? { startS: item.match.atS } : {}),
       onContextMenu: (e: React.MouseEvent) => onContextMenu(e, item),
       onTagsClick: (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -473,14 +483,23 @@ function Thumb({
   onMouseLeave?: () => void;
   onMouseMove?: (e: React.MouseEvent<HTMLDivElement>) => void;
 }) {
-  const src = thumbSrc(item.video);
+  // A visual-search match shows the frame that matched; the thumbnail if that's gone.
+  const own = thumbSrc(item.video);
+  const [matchFailed, setMatchFailed] = useState(false);
+  const src = item.match && !matchFailed ? item.match.frameUrl : own;
   // Remember which URL failed, so a new URL (e.g. once the thumbnail exists) is tried again.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const failed = !!src && failedSrc === src;
   return (
     <div className={clsx("relative overflow-hidden bg-gradient-to-br from-zinc-800 to-zinc-900", className)} {...mouse}>
       {src && !failed ? (
-        <img src={src} onError={() => setFailedSrc(src)} className="size-full object-cover" draggable={false} loading="lazy" />
+        <img
+          src={src}
+          onError={() => (src === item.match?.frameUrl ? setMatchFailed(true) : setFailedSrc(src))}
+          className="size-full object-cover"
+          draggable={false}
+          loading="lazy"
+        />
       ) : (
         <div className="flex size-full items-center justify-center text-zinc-600">
           <Film className="size-8" strokeWidth={1.5} />
@@ -590,11 +609,17 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
         {v?.durationS != null && (
           <span
             className={clsx(
-              "absolute right-1.5 rounded bg-black/75 px-1.5 py-px text-[11px] font-semibold tabular-nums text-zinc-50",
+              "absolute right-1.5 rounded px-1.5 py-px text-[11px] font-semibold tabular-nums text-zinc-50",
+              item.match && !scrub.frame ? "bg-violet-600/90" : "bg-black/75",
               scrub.scrubbing ? "bottom-3.5" : "bottom-2",
             )}
+            title={item.match && !scrub.frame ? `Matches at ${formatDuration(item.match.atS)}; play starts there` : undefined}
           >
-            {scrub.frame ? `${formatDuration(scrub.frame.atS)} / ${formatDuration(v.durationS)}` : formatDuration(v.durationS)}
+            {scrub.frame
+              ? `${formatDuration(scrub.frame.atS)} / ${formatDuration(v.durationS)}`
+              : item.match
+                ? `${formatDuration(item.match.atS)} / ${formatDuration(v.durationS)}`
+                : formatDuration(v.durationS)}
           </span>
         )}
         <FrameScrubBars scrub={scrub} />
@@ -610,10 +635,10 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                playItem(item);
+                playItem(item, item.match ? { startS: item.match.atS } : {});
               }}
               className="absolute inset-0 m-auto flex size-11 cursor-pointer items-center justify-center rounded-full bg-violet-600 text-white opacity-0 shadow-lg transition group-hover:opacity-100 hover:scale-105"
-              title={progress && progress < 0.9 ? "Resume" : "Play"}
+              title={item.match ? `Play from ${formatDuration(item.match.atS)}` : progress && progress < 0.9 ? "Resume" : "Play"}
             >
               <Play className="ml-0.5 size-4 fill-current" />
             </button>

@@ -11,6 +11,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  ScanSearch,
   Settings,
   Sparkles,
   Star,
@@ -391,6 +392,7 @@ export function Sidebar() {
               badge={watchlist.filter((i) => !i.done).length}
             />
             <NavItem to="/labels" icon={<Tags className="size-4" />} label="Labels" />
+            <NavItem to="/visual" icon={<ScanSearch className="size-4" />} label="Visual search" />
 
             {/* Pinned folders and smart labels, together. */}
             {favorites.length + smart.length > 0 && (

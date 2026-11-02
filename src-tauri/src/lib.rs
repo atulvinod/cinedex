@@ -1,4 +1,5 @@
 mod backup;
+mod clip;
 mod commands;
 mod db;
 mod drives;
@@ -19,10 +20,11 @@ mod srt;
 mod stats;
 mod state;
 mod tools;
+mod visual;
 
 use state::{AppState, Shared};
 use std::sync::Arc;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -48,7 +50,11 @@ pub fn run() {
                     indexer.scan(path.into());
                 }
             }
-            app.manage(AppState { shared, indexer, backups_dir });
+            let handle = app.handle().clone();
+            let visual = visual::Visual::start(&data_dir, shared.clone(), Box::new(move |s| {
+                let _ = handle.emit("visual-status", s.clone());
+            }))?;
+            app.manage(AppState { shared, indexer, backups_dir, visual });
             Ok(())
         })
         // Thumbnails are served as `thumb://localhost/<fingerprint>.jpg`
@@ -128,6 +134,12 @@ pub fn run() {
             commands::watchlist::set_watchlist_done,
             commands::watchlist::reorder_watchlist,
             commands::watchlist::clear_watchlist,
+            commands::visual::visual_status,
+            commands::visual::visual_download_model,
+            commands::visual::visual_cancel_download,
+            commands::visual::visual_set_enabled,
+            commands::visual::visual_search,
+            commands::visual::visual_similar,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -135,10 +147,11 @@ pub fn run() {
 
 fn serve_thumbnail(thumbs_dir: &std::path::Path, name: &str) -> tauri::http::Response<Vec<u8>> {
     use tauri::http::{header, Response, StatusCode};
-    // Only accept `<hex fingerprint>.jpg` and its frames `<hex fingerprint>-<n>.jpg`, so
-    // nothing outside the cache can be requested.
+    // Only accept `<hex fingerprint>.jpg` and its frames `<hex fingerprint>-<n>.jpg` (preview) and
+    // `<hex fingerprint>-v<n>.jpg` (visual search), so nothing outside the cache can be requested.
     let valid = name.strip_suffix(".jpg").is_some_and(|stem| {
         let (fp, frame) = stem.split_once('-').unwrap_or((stem, "0"));
+        let frame = frame.strip_prefix('v').unwrap_or(frame);
         !fp.is_empty()
             && fp.chars().all(|c| c.is_ascii_hexdigit())
             && !frame.is_empty()
@@ -163,13 +176,14 @@ mod tests {
     #[test]
     fn serves_only_cache_files() {
         let dir = tempfile::tempdir().unwrap();
-        for name in ["ab12.jpg", "ab12-3.jpg"] {
+        for name in ["ab12.jpg", "ab12-3.jpg", "ab12-v7.jpg"] {
             std::fs::write(dir.path().join(name), b"x").unwrap();
         }
         let status = |name: &str| super::serve_thumbnail(dir.path(), name).status().as_u16();
         assert_eq!(status("ab12.jpg"), 200, "thumbnail");
         assert_eq!(status("ab12-3.jpg"), 200, "preview frame");
-        for bad in ["ab12-.jpg", "ab12-x.jpg", "../ab12.jpg", "ab12.png", "-3.jpg", "ab12-3-4.jpg"] {
+        assert_eq!(status("ab12-v7.jpg"), 200, "visual search frame");
+        for bad in ["ab12-.jpg", "ab12-x.jpg", "ab12-v.jpg", "ab12-vv1.jpg", "../ab12.jpg", "ab12.png", "-3.jpg", "ab12-3-4.jpg"] {
             assert_eq!(status(bad), 404, "{bad}");
         }
     }
