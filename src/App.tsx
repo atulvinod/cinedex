@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Command, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, Command, Folder, Menu, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useBackendEvents } from "./api/events";
@@ -60,25 +60,22 @@ function SearchBox() {
   );
 }
 
-function SidebarToggle() {
-  const { sidebarOpen, toggleSidebar } = useUi();
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
-        e.preventDefault();
-        toggleSidebar();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [toggleSidebar]);
+/** Opens the floating sidebar; hidden while it's pinned beside the page (that one has the logo). */
+function MenuButton() {
+  const pinned = useUi((s) => s.sidebarPinned);
+  const setSidebarOpen = useUi((s) => s.setSidebarOpen);
+  if (pinned) return null;
   return (
     <button
-      onClick={toggleSidebar}
-      className="-ml-2 shrink-0 rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-      title={`${sidebarOpen ? "Hide" : "Show"} sidebar (Ctrl+B)`}
+      onClick={() => setSidebarOpen(true)}
+      className="-ml-2 flex shrink-0 items-center gap-2.5 rounded-lg border border-zinc-800 bg-zinc-900 py-1 pl-1.5 pr-3 text-zinc-200 hover:border-zinc-700 hover:bg-zinc-800"
+      title="Open the sidebar (Ctrl+B)"
     >
-      {sidebarOpen ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
+      <Menu className="size-4" />
+      <span className="flex size-[22px] items-center justify-center rounded-md bg-violet-600 text-white">
+        <Folder className="size-3 fill-current" />
+      </span>
+      <span className="text-sm font-semibold">Cinedex</span>
     </button>
   );
 }
@@ -200,7 +197,7 @@ export function App() {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-800/80 px-6">
-          <SidebarToggle />
+          <MenuButton />
           <HistoryButtons />
           <SearchBox />
           <div className="ml-auto flex shrink-0 items-center gap-2">

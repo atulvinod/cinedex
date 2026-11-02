@@ -16,7 +16,7 @@ const SHORTCUTS: [keys: string, what: string][] = [
   ["F2", "Rename the selected video"],
   ["Delete", "Delete the selected videos"],
   ["Esc", "Clear the selection"],
-  ["Ctrl+B", "Show / hide the sidebar"],
+  ["Ctrl+B", "Open / close the sidebar (unpins it if pinned)"],
   ["?", "This list"],
 ];
 

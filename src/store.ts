@@ -47,11 +47,11 @@ function readCardSizes(): Record<string, number> {
   }
 }
 
-function readSidebarOpen(): boolean {
+function readSidebarPinned(): boolean {
   try {
-    return localStorage.getItem("sidebarOpen") !== "false";
+    return localStorage.getItem("sidebarPinned") === "true";
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -65,8 +65,12 @@ interface UiState {
   viewMode: "grid" | "list";
   setViewMode: (m: "grid" | "list") => void;
 
+  /** The floating sidebar is showing (when not pinned). */
   sidebarOpen: boolean;
-  toggleSidebar: () => void;
+  setSidebarOpen: (open: boolean) => void;
+  /** Docked beside the page instead of floating; remembered across restarts. */
+  sidebarPinned: boolean;
+  setSidebarPinned: (pinned: boolean) => void;
 
   /** Minimum card width in px per page, remembered across restarts. */
   cardSizes: Record<string, number>;
@@ -100,15 +104,16 @@ export const useUi = create<UiState>((set, get) => ({
     set({ viewMode });
   },
 
-  sidebarOpen: readSidebarOpen(),
-  toggleSidebar: () => {
-    const sidebarOpen = !get().sidebarOpen;
+  sidebarOpen: false,
+  setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
+  sidebarPinned: readSidebarPinned(),
+  setSidebarPinned: (sidebarPinned) => {
     try {
-      localStorage.setItem("sidebarOpen", String(sidebarOpen));
+      localStorage.setItem("sidebarPinned", String(sidebarPinned));
     } catch {
       /* storage unavailable */
     }
-    set({ sidebarOpen });
+    set({ sidebarPinned, sidebarOpen: false });
   },
 
   cardSizes: readCardSizes(),

@@ -9,12 +9,15 @@ import {
   Loader2,
   Network,
   Pencil,
+  Pin,
+  PinOff,
   Settings,
   Sparkles,
   Star,
   Tags,
   Trash2,
   Usb,
+  X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
@@ -310,121 +313,170 @@ export function Sidebar() {
     .slice(0, MAX_SIDEBAR_LABELS);
   const navigate = useNavigate();
   const current = useCurrentFolder();
-  const open = useUi((s) => s.sidebarOpen);
+  const loc = useLocation();
+  const { sidebarOpen: open, setSidebarOpen, sidebarPinned: pinned, setSidebarPinned } = useUi();
+  const floating = !pinned;
+
+  // Picking a page or folder closes the floating sidebar, so you land on what you chose.
+  useEffect(() => setSidebarOpen(false), [loc.pathname, loc.search, setSidebarOpen]);
+
+  // Ctrl+B opens/closes it (when pinned: unpins it); Esc closes it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        if (pinned) setSidebarPinned(false);
+        else setSidebarOpen(!useUi.getState().sidebarOpen);
+      } else if (e.key === "Escape" && floating && useUi.getState().sidebarOpen && !document.querySelector("[data-overlay]")) {
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pinned, floating, setSidebarOpen, setSidebarPinned]);
+
+  const hidden = floating && !open;
+  const iconBtn = "rounded-md p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200";
 
   return (
-    // The outer element animates its width; the inner one keeps a fixed width so
-    // contents slide out of view instead of reflowing.
-    <aside
-      className={clsx(
-        "shrink-0 overflow-hidden border-zinc-800/80 bg-zinc-900/40 transition-[width] duration-200 ease-out",
-        open ? "w-64 border-r" : "w-0",
+    <>
+      {floating && (
+        // Dims the page; clicking it closes the sidebar.
+        <div
+          onClick={() => setSidebarOpen(false)}
+          className={clsx(
+            "fixed inset-0 z-40 bg-black/35 transition-opacity duration-200",
+            open ? "opacity-100" : "pointer-events-none opacity-0",
+          )}
+        />
       )}
-      aria-hidden={!open}
-      // Keep hidden links out of the Tab order (React 18 types lack `inert`).
-      {...(!open && { inert: "" })}
-    >
-      <div className="flex h-full w-64 flex-col">
-        <div className="flex h-14 items-center gap-2 px-4">
-          <div className="flex size-7 items-center justify-center rounded-lg bg-violet-600 text-white">
-            <Folder className="size-4 fill-current" />
+      <aside
+        className={clsx(
+          "overflow-hidden",
+          floating
+            ? // Slides by `left`, not a transform: a transform would trap its menus and dialogs inside it.
+              "fixed bottom-3 top-3 z-50 w-[272px] rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl shadow-black/60 transition-[left] duration-200 ease-out"
+            : "w-64 shrink-0 border-r border-zinc-800/80 bg-zinc-900/40",
+        )}
+        style={floating ? { left: open ? 12 : -300 } : undefined}
+        aria-hidden={hidden}
+        // Keep hidden links out of the Tab order (React 18 types lack `inert`).
+        {...(hidden && { inert: "" })}
+      >
+        <div className="flex h-full w-full flex-col">
+          <div className={clsx("flex items-center gap-2 pl-4 pr-2", floating ? "h-12" : "h-14")}>
+            <div className="flex size-7 items-center justify-center rounded-lg bg-violet-600 text-white">
+              <Folder className="size-4 fill-current" />
+            </div>
+            <span className="flex-1 font-semibold text-zinc-100">Cinedex</span>
+            <button
+              onClick={() => setSidebarPinned(!pinned)}
+              className={clsx(iconBtn, pinned && "text-zinc-300")}
+              title={pinned ? "Unpin: float the sidebar over the page instead (Ctrl+B)" : "Keep open beside the page"}
+            >
+              {pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
+            </button>
+            {floating && (
+              <button onClick={() => setSidebarOpen(false)} className={iconBtn} title="Close (Esc)">
+                <X className="size-4" />
+              </button>
+            )}
           </div>
-          <span className="font-semibold text-zinc-100">Cinedex</span>
-        </div>
-        <nav className="flex-1 overflow-y-auto px-2 pb-4">
-          <NavItem to="/" icon={<Home className="size-4" />} label="Home" />
-          <NavItem
-            to="/watchlist"
-            icon={<ListChecks className="size-4" />}
-            label="Today's watchlist"
-            badge={watchlist.filter((i) => !i.done).length}
-          />
-          <NavItem to="/labels" icon={<Tags className="size-4" />} label="Labels" />
+          <nav className="flex-1 overflow-y-auto px-2 pb-4">
+            <NavItem to="/" icon={<Home className="size-4" />} label="Home" />
+            <NavItem
+              to="/watchlist"
+              icon={<ListChecks className="size-4" />}
+              label="Today's watchlist"
+              badge={watchlist.filter((i) => !i.done).length}
+            />
+            <NavItem to="/labels" icon={<Tags className="size-4" />} label="Labels" />
 
-          {/* Pinned folders and smart labels, together. */}
-          {favorites.length + smart.length > 0 && (
-            <Section id="pinned" title="Pinned" count={favorites.length + smart.length}>
-              {favorites.map((f) => {
-                const letter = f.path.slice(0, 2).toUpperCase();
-                const drive = drives.find((d) => d.path.slice(0, 2).toUpperCase() === letter);
-                return (
-                  <div
-                    key={f.id}
-                    onClick={() => navigate(browseUrl(f.path))}
-                    title={f.path}
-                    className={clsx(
-                      "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
-                      current?.toLowerCase() === f.path.toLowerCase()
-                        ? "bg-zinc-800 text-zinc-50"
-                        : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
-                    )}
-                  >
-                    <Star className="size-4 shrink-0 fill-amber-400/80 text-amber-400/80" />
-                    <span className="min-w-0 flex-1 truncate">{f.label}</span>
-                    {/* Which drive it's on; just the letter, dimmed, when that drive isn't connected. */}
-                    <span
-                      title={drive ? `${drive.label} (${letter})` : `${letter} (not connected)`}
+            {/* Pinned folders and smart labels, together. */}
+            {favorites.length + smart.length > 0 && (
+              <Section id="pinned" title="Pinned" count={favorites.length + smart.length}>
+                {favorites.map((f) => {
+                  const letter = f.path.slice(0, 2).toUpperCase();
+                  const drive = drives.find((d) => d.path.slice(0, 2).toUpperCase() === letter);
+                  return (
+                    <div
+                      key={f.id}
+                      onClick={() => navigate(browseUrl(f.path))}
+                      title={f.path}
                       className={clsx(
-                        "max-w-[5.5rem] shrink-0 truncate rounded bg-zinc-800 px-1.5 py-px text-[10px] font-medium",
-                        drive ? "text-zinc-400" : "text-zinc-600",
+                        "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
+                        current?.toLowerCase() === f.path.toLowerCase()
+                          ? "bg-zinc-800 text-zinc-50"
+                          : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
                       )}
                     >
-                      {drive ? drive.label : letter}
-                    </span>
-                  </div>
-                );
-              })}
-              <SmartLabelItems />
+                      <Star className="size-4 shrink-0 fill-amber-400/80 text-amber-400/80" />
+                      <span className="min-w-0 flex-1 truncate">{f.label}</span>
+                      {/* Which drive it's on; just the letter, dimmed, when that drive isn't connected. */}
+                      <span
+                        title={drive ? `${drive.label} (${letter})` : `${letter} (not connected)`}
+                        className={clsx(
+                          "max-w-[5.5rem] shrink-0 truncate rounded bg-zinc-800 px-1.5 py-px text-[10px] font-medium",
+                          drive ? "text-zinc-400" : "text-zinc-600",
+                        )}
+                      >
+                        {drive ? drive.label : letter}
+                      </span>
+                    </div>
+                  );
+                })}
+                <SmartLabelItems />
+              </Section>
+            )}
+
+
+            {topLabels.length > 0 && (
+            <Section id="labels" title="Labels" count={tags.length}>
+              {topLabels.map((t) => (
+                <NavLink
+                  key={t.id}
+                  to={`/labels/${t.id}`}
+                  title={t.name}
+                  className={({ isActive }) =>
+                    clsx(
+                      "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
+                      isActive ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
+                    )
+                  }
+                >
+                  <span className="ml-1 size-2.5 shrink-0 rounded-full" style={{ backgroundColor: t.color }} />
+                  <span className="flex-1 truncate">{t.name}</span>
+                  <span className="text-xs tabular-nums text-zinc-600">{t.count}</span>
+                </NavLink>
+              ))}
+              {tags.length > MAX_SIDEBAR_LABELS && (
+                <NavLink to="/labels" end className="block px-2.5 py-1 pl-8 text-xs text-zinc-500 hover:text-zinc-300">
+                  All labels ({tags.length})…
+                </NavLink>
+              )}
             </Section>
           )}
 
-
-          {topLabels.length > 0 && (
-          <Section id="labels" title="Labels" count={tags.length}>
-            {topLabels.map((t) => (
-              <NavLink
-                key={t.id}
-                to={`/labels/${t.id}`}
-                title={t.name}
-                className={({ isActive }) =>
-                  clsx(
-                    "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
-                    isActive ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
-                  )
-                }
-              >
-                <span className="ml-1 size-2.5 shrink-0 rounded-full" style={{ backgroundColor: t.color }} />
-                <span className="flex-1 truncate">{t.name}</span>
-                <span className="text-xs tabular-nums text-zinc-600">{t.count}</span>
-              </NavLink>
-            ))}
-            {tags.length > MAX_SIDEBAR_LABELS && (
-              <NavLink to="/labels" end className="block px-2.5 py-1 pl-8 text-xs text-zinc-500 hover:text-zinc-300">
-                All labels ({tags.length})…
-              </NavLink>
-            )}
+          <Section id="drives" title="Drives" count={drives.length}>
+              {drives.map((d) => (
+                <FolderNode
+                  key={d.path}
+                  name={`${d.label} (${d.path.slice(0, 2)})`}
+                  path={d.path}
+                  depth={0}
+                  icon={driveIcon(d)}
+                  below={<DriveSpaceBar drive={d} compact />}
+                />
+              ))}
           </Section>
-        )}
-
-        <Section id="drives" title="Drives" count={drives.length}>
-            {drives.map((d) => (
-              <FolderNode
-                key={d.path}
-                name={`${d.label} (${d.path.slice(0, 2)})`}
-                path={d.path}
-                depth={0}
-                icon={driveIcon(d)}
-                below={<DriveSpaceBar drive={d} compact />}
-              />
-            ))}
-        </Section>
-        </nav>
-        <div className="border-t border-zinc-800/80 p-2">
-          <ScanIndicator />
-          <LibraryTools />
-          <NavItem to="/settings" icon={<Settings className="size-4" />} label="Settings" />
+          </nav>
+          <div className="border-t border-zinc-800/80 p-2">
+            <ScanIndicator />
+            <LibraryTools />
+            <NavItem to="/settings" icon={<Settings className="size-4" />} label="Settings" />
+          </div>
         </div>
-      </div>
-    </aside>
+      </aside>
+    </>
   );
 }
