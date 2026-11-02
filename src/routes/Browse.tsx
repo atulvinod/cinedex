@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowUp, Captions, Check, ChevronRight, Folder, FolderOpen, ListChecks, ListPlus, ListX, Loader2, Pencil, ScanSearch, Star, Tags, Trash2, X } from "lucide-react";
+import { ArrowUp, Captions, Check, ChevronRight, Folder, FolderOpen, ListChecks, ListPlus, ListX, Loader2, MoreHorizontal, Pencil, ScanSearch, Star, Tags, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
@@ -9,6 +9,7 @@ import { browseUrl } from "../components/Sidebar";
 import { DeleteDialog } from "../components/DeleteDialog";
 import { DeleteFoldersDialog } from "../components/DeleteFoldersDialog";
 import { QuickFilter, matchesFilter } from "../components/QuickFilter";
+import { CardSizeSlider } from "../components/CardSizeSlider";
 import { FolderGraphic, folderMeta } from "../components/FolderPreview";
 import { RenameDialog } from "../components/RenameDialog";
 import { SortMenu } from "../components/SortMenu";
@@ -314,6 +315,7 @@ export function Browse() {
   // Type-to-filter for this folder's contents; starts over in each folder.
   const [filter, setFilter] = useState("");
   useEffect(() => setFilter(""), [path]);
+  const [actionsMenu, setActionsMenu] = useState<{ x: number; y: number } | null>(null);
 
   // Folder selection (Ctrl/Shift-click or checkboxes), separate from the video selection.
   const [selectedFolders, setSelectedFolders] = useState<string[]>([]);
@@ -439,6 +441,16 @@ export function Browse() {
             <ArrowUp className="size-4" />
           </button>
           <Breadcrumbs path={data?.path ?? path} />
+          <button
+            onClick={toggleFavorite}
+            className={clsx(
+              "shrink-0 rounded-md p-1 hover:bg-zinc-800",
+              isFavorite ? "text-amber-400" : "text-zinc-600 hover:text-zinc-300",
+            )}
+            title={isFavorite ? "Remove from favorites" : "Add to favorites"}
+          >
+            <Star className={clsx("size-4", isFavorite && "fill-current")} />
+          </button>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {indexing && (
@@ -446,40 +458,26 @@ export function Browse() {
               <Loader2 className="size-3.5 animate-spin" /> Indexing…
             </span>
           )}
-          <Button variant="ghost" onClick={toggleFavorite} title={isFavorite ? "Remove from favorites" : "Add to favorites"}>
-            <Star className={clsx("size-4", isFavorite && "fill-amber-400 text-amber-400")} />
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() =>
-              inWatchlist ? removeFromWatchlist({ folders: [currentFolder] }) : addToWatchlist({ folders: [currentFolder] })
-            }
-            title={inWatchlist ? "Remove this folder from today's watchlist" : "Add this folder to today's watchlist"}
-          >
-            {inWatchlist ? <ListChecks className="size-4 text-violet-400" /> : <ListPlus className="size-4" />}
-          </Button>
-          <Button
-            variant="ghost"
-            disabled={!data?.folders.length}
-            title="Index every video in all subfolders in the background, so search and labels cover them"
-            onClick={() =>
-              api.scanFolder(data?.path ?? path).then(() => useUi.getState().toast("Scanning subfolders in the background…"), toastError)
-            }
-          >
-            <ScanSearch className="size-4" /> Scan
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() => setTagDialog({ folders: [data?.path ?? path], recursive: false })}
-            disabled={!items.length && !data?.folders.length}
-          >
-            <Tags className="size-4" /> Tag folder
-          </Button>
           <div className="mr-1">
             <QuickFilter value={filter} onChange={setFilter} onEnter={openFirst} />
           </div>
           <SortMenu scope="folder" />
+          {viewMode === "grid" && <CardSizeSlider />}
           <ViewModeToggle />
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              setActionsMenu({ x: r.right - 224, y: r.bottom + 4 });
+            }}
+            className={clsx(
+              "ml-1 rounded-md border border-zinc-800 p-1.5 hover:bg-zinc-800 hover:text-zinc-100",
+              inWatchlist ? "text-violet-300" : "text-zinc-400",
+            )}
+            title="Folder actions: watchlist, scan, tag, open in Explorer"
+          >
+            <MoreHorizontal className="size-4" />
+          </button>
         </div>
       </div>
 
@@ -555,6 +553,52 @@ export function Browse() {
         <EmptyState icon={<FolderOpen className="size-10" />} title={`Nothing here matches "${filter}"`}>
           Only this folder is filtered, not its subfolders. Press Esc to clear, or use the search bar to look through the whole library.
         </EmptyState>
+      )}
+
+      {actionsMenu && (
+        <ContextMenu
+          x={actionsMenu.x}
+          y={actionsMenu.y}
+          onClose={() => setActionsMenu(null)}
+          items={[
+            {
+              label: isFavorite ? "Remove from favorites" : "Add to favorites",
+              icon: <Star className="size-3.5" />,
+              onClick: toggleFavorite,
+            },
+            inWatchlist
+              ? {
+                  label: "Remove from today's watchlist",
+                  icon: <ListChecks className="size-3.5" />,
+                  onClick: () => removeFromWatchlist({ folders: [currentFolder] }),
+                }
+              : {
+                  label: "Add to today's watchlist",
+                  icon: <ListPlus className="size-3.5" />,
+                  onClick: () => addToWatchlist({ folders: [currentFolder] }),
+                },
+            { separator: true, label: "" },
+            {
+              label: "Scan subfolders",
+              icon: <ScanSearch className="size-3.5" />,
+              disabled: !data?.folders.length,
+              onClick: () =>
+                api.scanFolder(currentFolder).then(() => useUi.getState().toast("Scanning subfolders in the background…"), toastError),
+            },
+            {
+              label: "Tag every video…",
+              icon: <Tags className="size-3.5" />,
+              disabled: !allItems.length && !data?.folders.length,
+              onClick: () => setTagDialog({ folders: [currentFolder], recursive: false }),
+            },
+            { separator: true, label: "" },
+            {
+              label: "Open in Explorer",
+              icon: <FolderOpen className="size-3.5" />,
+              onClick: () => api.openInExplorer(currentFolder).catch(toastError),
+            },
+          ]}
+        />
       )}
 
       {selectedFolders.length > 0 && (

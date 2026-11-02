@@ -4,11 +4,13 @@ import { Pencil, Save, SearchX, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import { CardSizeSlider } from "../components/CardSizeSlider";
 import { SmartLabelDialog } from "../components/SmartLabelDialog";
 import { Button, ConfirmDialog, EmptyState, PageHeader } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
+import { ViewModeToggle } from "../components/ViewModeToggle";
 import { fromLibrary } from "../lib/format";
-import { toastError } from "../store";
+import { toastError, useUi } from "../store";
 
 const quote = (name: string) => (/\s/.test(name) ? `"${name}"` : name);
 
@@ -40,6 +42,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 }
 
 export function SearchPage() {
+  const viewMode = useUi((s) => s.viewMode);
   const [params] = useSearchParams();
   const q = params.get("q") ?? "";
   const smartId = Number(params.get("smart")) || null;
@@ -185,6 +188,12 @@ export function SearchPage() {
       </div>
 
       {!isFetching && !results.length && <EmptyState icon={<SearchX className="size-10" />} title="No matching videos" />}
+      {results.length > 0 && (
+        <div className="mb-3 flex items-center justify-end gap-1">
+          {viewMode === "grid" && <CardSizeSlider />}
+          <ViewModeToggle />
+        </div>
+      )}
       <VideoGrid items={results.map(fromLibrary)} />
 
       {dialog === "save" && <SmartLabelDialog query={q} onClose={() => setDialog(null)} />}

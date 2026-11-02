@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
+  Check,
   CheckCircle2,
   Circle,
   CircleCheck,
@@ -20,11 +21,11 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, resolveVideoIds } from "../api";
-import type { CardItem } from "../api/types";
+import type { CardItem, Tag } from "../api/types";
 import { dragOutHandler } from "../lib/drag";
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
 import { folderName, formatDuration, formatSize, progressOf, resolutionLabel, thumbSrc } from "../lib/format";
-import { toastError, useUi } from "../store";
+import { CARD_SIZE, toastError, useUi } from "../store";
 import { useLocation, useNavigate } from "react-router-dom";
 import { browseUrl, parentFolder } from "./Sidebar";
 import { DeleteDialog } from "./DeleteDialog";
@@ -88,19 +89,37 @@ function useEnsureMedia(items: CardItem[]) {
   }, [items]);
 }
 
+/** The page a card size belongs to: the first part of the route ("browse", "search", "labels"…). */
+export function cardSizeScope(pathname: string) {
+  return pathname.split("/")[1] || "home";
+}
+
+/** Minimum card width for the page on screen, from its size slider. */
+export function useCardWidth() {
+  const scope = cardSizeScope(useLocation().pathname);
+  return useUi((s) => s.cardSizes[scope]) ?? CARD_SIZE.default;
+}
+
 const VIRTUALIZE_FROM = 60;
 const LIST_ROW_HEIGHT = 58;
-// Same sizing as the plain grid: cards at least 14rem wide, 1rem apart, rows 1.25rem apart.
-const CARD_MIN_WIDTH = 224;
+// Same sizing as the plain grid: cards at least the page's card size wide, 1rem apart, rows 1.25rem apart.
 const CARD_GAP_X = 16;
 const CARD_GAP_Y = 20;
-/** Below the 16:9 thumbnail: 8px gap plus the card's fixed 66px text area. */
-const CARD_TEXT_HEIGHT = 74;
+/** Below the 16:9 thumbnail: 8px gap plus the card's fixed 38px text area. */
+const CARD_TEXT_HEIGHT = 46;
 
-function VirtualCardGrid({ items, renderCard }: { items: CardItem[]; renderCard: (item: CardItem, i: number) => ReactNode }) {
+function VirtualCardGrid({
+  items,
+  minWidth,
+  renderCard,
+}: {
+  items: CardItem[];
+  minWidth: number;
+  renderCard: (item: CardItem, i: number) => ReactNode;
+}) {
   const [width, setWidth] = useState(0);
-  const cols = Math.max(1, Math.floor((width + CARD_GAP_X) / (CARD_MIN_WIDTH + CARD_GAP_X)));
-  const cardWidth = width ? (width - CARD_GAP_X * (cols - 1)) / cols : CARD_MIN_WIDTH;
+  const cols = Math.max(1, Math.floor((width + CARD_GAP_X) / (minWidth + CARD_GAP_X)));
+  const cardWidth = width ? (width - CARD_GAP_X * (cols - 1)) / cols : minWidth;
   const rows = Math.ceil(items.length / cols);
   return (
     <VirtualRows
@@ -121,6 +140,7 @@ function VirtualCardGrid({ items, renderCard }: { items: CardItem[]; renderCard:
 export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }: Props) {
   const { viewMode, selection, anchorKey, setSelection, clearSelection } = useUi();
   const mode = layout ?? viewMode;
+  const cardWidth = useCardWidth();
   useEnsureMedia(items);
   const [menu, setMenu] = useState<{ x: number; y: number; item: CardItem } | null>(null);
   const [picker, setPicker] = useState<{ x: number; y: number; items: CardItem[] } | null>(null);
@@ -316,9 +336,11 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }:
       ) : mode === "row" ? (
         <div className="-mx-1 flex gap-4 overflow-x-auto px-1 pb-3 [&>*]:w-64 [&>*]:shrink-0">{cards}</div>
       ) : virtual ? (
-        <VirtualCardGrid items={items} renderCard={renderCard} />
+        <VirtualCardGrid items={items} minWidth={cardWidth} renderCard={renderCard} />
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-4 gap-y-5">{cards}</div>
+        <div className="grid gap-x-4 gap-y-5" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${cardWidth}px, 1fr))` }}>
+          {cards}
+        </div>
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
       {picker && <TagPicker {...picker} onClose={() => setPicker(null)} />}
@@ -378,6 +400,32 @@ function FolderChip({ item }: { item: CardItem }) {
   );
 }
 
+/** "F: · Travel" in the card's facts line; the folder opens with the video highlighted. */
+function LocationText({ item }: { item: CardItem }) {
+  const navigate = useNavigate();
+  if (!item.path) return null;
+  const folder = parentFolder(item.path);
+  const offline = item.video?.online === false;
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span aria-hidden="true">·</span>
+      <span className="shrink-0">{item.path.slice(0, 2).toUpperCase()}</span>
+      <button
+        disabled={offline}
+        onClick={(e) => {
+          e.stopPropagation();
+          navigate(browseUrl(folder, item.path!));
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+        title={offline ? `${folder} (not available)` : `Open ${folder}`}
+        className="min-w-0 truncate hover:text-zinc-200 hover:underline disabled:pointer-events-none"
+      >
+        {folderName(folder)}
+      </button>
+    </span>
+  );
+}
+
 function LocationBadges({ item }: { item: CardItem }) {
   return (
     <>
@@ -424,11 +472,14 @@ function Thumb({ item, className, children }: { item: CardItem; className?: stri
 const MAX_SUB_CHIPS = 3;
 
 /** One chip per subtitle file; each can be dragged out to a player such as VLC. */
-function SubtitleBadges({ item }: { item: CardItem }) {
+function SubtitleBadges({ item, overlay }: { item: CardItem; overlay?: boolean }) {
   if (!item.subtitles.length) return null;
   const shown = item.subtitles.slice(0, MAX_SUB_CHIPS);
   const rest = item.subtitles.slice(MAX_SUB_CHIPS);
-  const chip = "inline-flex cursor-grab items-center gap-1 rounded bg-zinc-800 px-1.5 py-px text-[10px] font-medium text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 active:cursor-grabbing";
+  const chip = clsx(
+    "inline-flex cursor-grab items-center gap-1 rounded px-1.5 py-px text-[10px] font-medium active:cursor-grabbing",
+    overlay ? "bg-black/70 font-semibold text-zinc-100 hover:bg-black/90" : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100",
+  );
   return (
     <>
       {shown.map((s) => {
@@ -453,12 +504,38 @@ function SubtitleBadges({ item }: { item: CardItem }) {
   );
 }
 
+/** Labels as one compact chip for the card's hover layer: the first label's name, then "+N". */
+function LabelSummary({ tags, onClick }: { tags: Tag[]; onClick: (e: React.MouseEvent) => void }) {
+  const first = tags[0];
+  return (
+    <button
+      onClick={onClick}
+      onDoubleClick={(e) => e.stopPropagation()}
+      title={tags.length ? `${tags.map((t) => t.name).join(", ")}\nClick to edit labels` : "Add labels"}
+      className="inline-flex max-w-full items-center gap-1 rounded bg-black/70 px-1.5 py-px text-[10px] font-semibold text-zinc-100 hover:bg-black/90"
+    >
+      {first ? (
+        <>
+          <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: first.color }} />
+          <span className="truncate">{first.name}</span>
+          {tags.length > 1 && <span className="text-zinc-300">+{tags.length - 1}</span>}
+        </>
+      ) : (
+        <>
+          <Tags className="size-3" /> Label
+        </>
+      )}
+    </button>
+  );
+}
+
 function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTagsClick, showLocation, hideTagId }: CardProps) {
   const v = item.video;
   const tags = visibleTags(item, hideTagId);
   const progress = progressOf(v);
   const res = resolutionLabel(v?.width ?? null, v?.height ?? null);
   const offline = v?.online === false;
+  const facts = [res, item.size > 0 ? formatSize(item.size) : null].filter(Boolean).join(" · ");
   return (
     <div
       data-key={item.key}
@@ -473,28 +550,19 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
       <Thumb
         item={item}
         className={clsx(
-          "aspect-video rounded-lg ring-2 transition",
-          selected ? "ring-violet-500" : "ring-transparent group-hover:ring-zinc-700",
+          "aspect-video rounded-[10px] outline outline-2 outline-offset-2 transition",
+          selected ? "outline-violet-500" : "outline-transparent group-hover:outline-zinc-700",
           offline && "opacity-40 grayscale",
         )}
       >
-        {res && (
-          <span className="absolute left-1.5 top-1.5 rounded bg-black/70 px-1.5 py-px text-[10px] font-semibold text-zinc-200">
-            {res}
-          </span>
-        )}
+        {/* At rest the image only carries length, progress and the watched mark. */}
         {v?.isWatched && (
-          <span className="absolute right-1.5 top-1.5 rounded-full bg-black/60 text-emerald-400" title="Watched">
-            <CheckCircle2 className="size-5" />
-          </span>
-        )}
-        {item.size > 0 && (
-          <span className="absolute bottom-2 left-1.5 rounded bg-black/75 px-1.5 py-px text-[11px] font-medium tabular-nums text-zinc-100">
-            {formatSize(item.size)}
+          <span className="absolute right-1.5 top-1.5 flex size-[18px] items-center justify-center rounded-full bg-black/65" title="Watched">
+            <Check className="size-3 text-emerald-400" strokeWidth={3} />
           </span>
         )}
         {v?.durationS != null && (
-          <span className="absolute bottom-2 right-1.5 rounded bg-black/75 px-1.5 py-px text-[11px] font-medium tabular-nums text-zinc-100">
+          <span className="absolute bottom-2 right-1.5 rounded bg-black/75 px-1.5 py-px text-[11px] font-semibold tabular-nums text-zinc-50">
             {formatDuration(v.durationS)}
           </span>
         )}
@@ -503,42 +571,41 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
             Offline
           </span>
         )}
+        {/* Hover layer: play, plus subtitles (drag them to a player) and labels. */}
         {!offline && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              playItem(item);
-            }}
-            className="absolute inset-0 m-auto flex size-12 cursor-pointer items-center justify-center rounded-full bg-violet-600/90 text-white opacity-0 shadow-lg transition group-hover:opacity-100 hover:scale-105"
-            title={progress && progress < 0.9 ? "Resume" : "Play"}
-          >
-            <Play className="ml-0.5 size-5 fill-current" />
-          </button>
+          <>
+            <div className="pointer-events-none absolute inset-0 bg-black/25 opacity-0 transition group-hover:opacity-100" />
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                playItem(item);
+              }}
+              className="absolute inset-0 m-auto flex size-11 cursor-pointer items-center justify-center rounded-full bg-violet-600 text-white opacity-0 shadow-lg transition group-hover:opacity-100 hover:scale-105"
+              title={progress && progress < 0.9 ? "Resume" : "Play"}
+            >
+              <Play className="ml-0.5 size-4 fill-current" />
+            </button>
+            <div className="absolute left-1.5 right-8 top-1.5 flex items-center gap-1 overflow-hidden opacity-0 transition group-hover:opacity-100 [&>*]:shrink-0">
+              <SubtitleBadges item={item} overlay />
+              <LabelSummary tags={tags} onClick={onTagsClick} />
+            </div>
+          </>
         )}
         {progress != null && progress > 0.01 && (
-          <div className="absolute inset-x-0 bottom-0 h-1 bg-black/60">
+          <div className="absolute inset-x-0 bottom-0 h-[3px] bg-black/60">
             <div className="h-full bg-violet-500" style={{ width: `${progress * 100}%` }} />
           </div>
         )}
       </Thumb>
-      {/* Fixed height (two title lines, one row of chips), so every card in a grid is the
+      {/* Fixed height (one title line, one line of facts), so every card in a grid is the
           same size: long lists can then be scrolled back to exactly where you were. */}
-      <div className="mt-2 h-[66px] overflow-hidden px-0.5">
-        <div className={clsx("line-clamp-2 h-[38.5px] text-sm leading-snug", selected ? "text-violet-200" : "text-zinc-200")} title={item.name}>
+      <div className="mt-2 h-[38px] overflow-hidden px-0.5">
+        <div className={clsx("truncate text-sm leading-5", selected ? "text-violet-200" : "text-zinc-200")} title={item.name}>
           {item.name}
         </div>
-        <div className="mt-1.5 flex items-center gap-1 overflow-hidden whitespace-nowrap [&>*]:shrink-0">
-          {showLocation && <LocationBadges item={item} />}
-          <SubtitleBadges item={item} />
-          {tags.slice(0, 3).map((t) => <TagChip key={t.id} tag={t} small />)}
-          {tags.length > 3 && <span className="text-[10px] text-zinc-500">+{tags.length - 3}</span>}
-          <button
-            onClick={onTagsClick}
-            className="rounded px-1 text-[10px] text-zinc-500 opacity-0 transition hover:bg-zinc-800 hover:text-zinc-200 group-hover:opacity-100"
-            title="Edit tags"
-          >
-            <Tags className="inline size-3" />
-          </button>
+        <div className="mt-0.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs leading-4 text-zinc-500">
+          {facts && <span className="shrink-0">{facts}</span>}
+          {showLocation && <LocationText item={item} />}
         </div>
       </div>
     </div>

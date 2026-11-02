@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Search, Tags, X } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
+import { CardSizeSlider } from "../components/CardSizeSlider";
 import { SortMenu } from "../components/SortMenu";
 import { Button, EmptyState } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
@@ -20,6 +21,7 @@ export function LabelDetail() {
   const { data: videos = [], isLoading } = useQuery({ queryKey: ["label", id], queryFn: () => api.videosByTag(id) });
   const tag = tags.find((t) => t.id === id);
   const sort = useUi((s) => s.sorts.label);
+  const viewMode = useUi((s) => s.viewMode);
 
   if (!tag && !isLoading && tags.length) {
     return (
@@ -67,6 +69,7 @@ export function LabelDetail() {
               <Search className="size-4" /> Refine
             </Button>
             <SortMenu scope="label" />
+            {viewMode === "grid" && <CardSizeSlider />}
             <ViewModeToggle />
           </div>
         )}

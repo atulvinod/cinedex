@@ -35,6 +35,18 @@ function readSort(scope: SortScope): SortPref {
   return { key: "name", dir: "asc" };
 }
 
+/** Card width per page ("browse", "search", "labels"…), set with the size slider. */
+export const CARD_SIZE = { min: 160, max: 360, default: 224 };
+
+function readCardSizes(): Record<string, number> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem("cardSizes") ?? "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 function readSidebarOpen(): boolean {
   try {
     return localStorage.getItem("sidebarOpen") !== "false";
@@ -55,6 +67,10 @@ interface UiState {
 
   sidebarOpen: boolean;
   toggleSidebar: () => void;
+
+  /** Minimum card width in px per page, remembered across restarts. */
+  cardSizes: Record<string, number>;
+  setCardSize: (scope: string, px: number) => void;
 
   /** Sort per page, remembered across restarts. */
   sorts: Record<SortScope, SortPref>;
@@ -93,6 +109,17 @@ export const useUi = create<UiState>((set, get) => ({
       /* storage unavailable */
     }
     set({ sidebarOpen });
+  },
+
+  cardSizes: readCardSizes(),
+  setCardSize: (scope, px) => {
+    const cardSizes = { ...get().cardSizes, [scope]: px };
+    try {
+      localStorage.setItem("cardSizes", JSON.stringify(cardSizes));
+    } catch {
+      /* storage unavailable */
+    }
+    set({ cardSizes });
   },
 
   sorts: { folder: readSort("folder"), label: readSort("label") },

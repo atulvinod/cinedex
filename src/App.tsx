@@ -1,7 +1,6 @@
-import { ArrowLeft, ArrowRight, Command, FolderOpen, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, Command, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
-import { api } from "./api";
 import { useBackendEvents } from "./api/events";
 import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/ui";
@@ -17,7 +16,7 @@ import { SearchPage } from "./routes/Search";
 import { SettingsPage } from "./routes/Settings";
 import { StatsPage } from "./routes/Stats";
 import { WatchlistPage } from "./routes/Watchlist";
-import { toastError, useUi } from "./store";
+import { useUi } from "./store";
 
 function SearchBox() {
   const navigate = useNavigate();
@@ -113,23 +112,6 @@ function HistoryButtons() {
         <ArrowRight className="size-4" />
       </button>
     </div>
-  );
-}
-
-/** Opens the folder being browsed in Windows Explorer; only shown on folder screens. */
-function OpenFolderButton() {
-  const loc = useLocation();
-  const folder = loc.pathname === "/browse" ? new URLSearchParams(loc.search).get("path") : null;
-  if (!folder) return null;
-  return (
-    <button
-      onClick={() => api.openInExplorer(folder).catch(toastError)}
-      className="flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-      title={`Open ${folder} in File Explorer`}
-    >
-      <FolderOpen className="size-4" />
-      Open in Explorer
-    </button>
   );
 }
 
@@ -229,7 +211,6 @@ export function App() {
               <Command className="size-4" />
               <kbd className="rounded border border-zinc-700 px-1 font-mono text-[10px] text-zinc-500">Ctrl K</kbd>
             </button>
-            <OpenFolderButton />
             {import.meta.env.DEV && (
               <span
                 className="rounded-md border border-amber-500/50 bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold tracking-wider text-amber-300"
