@@ -3,6 +3,7 @@ import clsx from "clsx";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { ArchiveRestore, CheckCircle2, DatabaseBackup, FolderOpen, Loader2, XCircle } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
 import { api } from "../api";
 import type { BackupSummary } from "../api/types";
 import { Button, Modal, PageHeader } from "../components/ui";
@@ -17,9 +18,9 @@ const TOOL_HELP: Record<string, string> = {
   ffprobe: "Reads duration and resolution. Ships with ffmpeg.",
 };
 
-function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+function Section({ id, title, description, children }: { id?: string; title: string; description?: string; children: ReactNode }) {
   return (
-    <section className="mb-6 rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-5">
+    <section id={id} className="mb-6 scroll-mt-5 rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-5">
       <h2 className="font-medium text-zinc-100">{title}</h2>
       {description && <p className="mt-0.5 text-sm text-zinc-500">{description}</p>}
       <div className="mt-4">{children}</div>
@@ -90,6 +91,7 @@ function BackupSection() {
 
   return (
     <Section
+      id="backup"
       title="Library backup"
       description="Saves your labels, watch history, resume points, watchlist, favorites and settings to a single file. Thumbnails aren't included; they regenerate."
     >
@@ -152,6 +154,14 @@ export function SettingsPage() {
   const { data: scan } = useQuery({ queryKey: ["scan-status"], queryFn: api.scanStatus, staleTime: Infinity });
   const { data: cacheSize = 0 } = useQuery({ queryKey: ["cache-size"], queryFn: api.thumbnailCacheSize });
   const [paths, setPaths] = useState<Record<string, string>>({});
+  const loc = useLocation();
+
+  // "Backup" in the sidebar links to #backup.
+  useEffect(() => {
+    if (!loc.hash) return;
+    const t = setTimeout(() => document.getElementById(loc.hash.slice(1))?.scrollIntoView({ behavior: "smooth" }), 100);
+    return () => clearTimeout(t);
+  }, [loc.key, loc.hash]);
 
   useEffect(() => {
     if (settings) setPaths(Object.fromEntries(tools.map((t) => [t.name, settings[`${t.name}_path`] ?? ""])));

@@ -1,9 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
-  BarChart3,
   ChevronRight,
-  Copy,
   Folder,
   HardDrive,
   Home,
@@ -185,6 +183,41 @@ function driveIcon(d: Drive) {
   return <HardDrive className={cls} />;
 }
 
+/** Pages for looking after the library, kept small at the bottom of the sidebar. */
+function LibraryTools() {
+  const tools: [to: string, label: string, title: string][] = [
+    ["/duplicates", "Duplicates", "Find extra copies of videos"],
+    ["/drives", "Drives", "Library health per drive"],
+    ["/stats", "Stats", "What you've been watching"],
+    ["/settings#backup", "Backup", "Back up or restore your library"],
+  ];
+  return (
+    <div className="mb-1 px-1 pt-1">
+      <div className="mb-1.5 px-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Library tools</div>
+      <div className="flex flex-wrap gap-1">
+        {tools.map(([to, label, title]) => (
+          <NavLink
+            key={to}
+            to={to}
+            end
+            title={title}
+            className={({ isActive }) =>
+              clsx(
+                "rounded-md border px-1.5 py-0.5 text-xs",
+                isActive && !to.includes("#")
+                  ? "border-zinc-600 bg-zinc-800 text-zinc-50"
+                  : "border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200",
+              )
+            }
+          >
+            {label}
+          </NavLink>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Progress of the background folder scan, shown while one is running. */
 function ScanIndicator() {
   const { data: scan } = useQuery({ queryKey: ["scan-status"], queryFn: api.scanStatus, staleTime: Infinity });
@@ -204,8 +237,8 @@ function ScanIndicator() {
   );
 }
 
-/** Saved searches; right-click to rename or delete. */
-function SmartLabelsSection() {
+/** Saved searches, listed under Pinned; right-click to rename or delete. */
+function SmartLabelItems() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const loc = useLocation();
@@ -218,8 +251,7 @@ function SmartLabelsSection() {
 
   return (
     <>
-      <Section id="smart-labels" title="Smart labels" count={smart.length}>
-        {smart.map((s) => (
+      {smart.map((s) => (
           <div
             key={s.id}
             onClick={() => navigate(smartLabelUrl(s))}
@@ -238,7 +270,6 @@ function SmartLabelsSection() {
             <span className="text-xs tabular-nums text-zinc-600">{s.count}</span>
           </div>
         ))}
-      </Section>
       {menu && (
         <ContextMenu
           x={menu.x}
@@ -270,6 +301,7 @@ function SmartLabelsSection() {
 export function Sidebar() {
   const { data: drives = [] } = useQuery({ queryKey: ["drives"], queryFn: api.listDrives, refetchInterval: 15_000 });
   const { data: favorites = [] } = useQuery({ queryKey: ["favorites"], queryFn: api.listFavorites });
+  const { data: smart = [] } = useQuery({ queryKey: ["smart-labels"], queryFn: api.listSmartLabels });
   const { data: tags = [] } = useQuery({ queryKey: ["tags"], queryFn: api.listTags });
   const { data: watchlist = [] } = useWatchlist();
   // Most-used labels first; ties alphabetical.
@@ -301,19 +333,17 @@ export function Sidebar() {
         </div>
         <nav className="flex-1 overflow-y-auto px-2 pb-4">
           <NavItem to="/" icon={<Home className="size-4" />} label="Home" />
-          <NavItem to="/labels" icon={<Tags className="size-4" />} label="Labels" />
           <NavItem
             to="/watchlist"
             icon={<ListChecks className="size-4" />}
             label="Today's watchlist"
             badge={watchlist.filter((i) => !i.done).length}
           />
-          <NavItem to="/duplicates" icon={<Copy className="size-4" />} label="Duplicates" />
-          <NavItem to="/drives" icon={<HardDrive className="size-4" />} label="Drives" />
-          <NavItem to="/stats" icon={<BarChart3 className="size-4" />} label="Stats" />
+          <NavItem to="/labels" icon={<Tags className="size-4" />} label="Labels" />
 
-          {favorites.length > 0 && (
-            <Section id="favorites" title="Favorites" count={favorites.length}>
+          {/* Pinned folders and smart labels, together. */}
+          {favorites.length + smart.length > 0 && (
+            <Section id="pinned" title="Pinned" count={favorites.length + smart.length}>
               {favorites.map((f) => {
                 const letter = f.path.slice(0, 2).toUpperCase();
                 const drive = drives.find((d) => d.path.slice(0, 2).toUpperCase() === letter);
@@ -325,7 +355,7 @@ export function Sidebar() {
                     className={clsx(
                       "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
                       current?.toLowerCase() === f.path.toLowerCase()
-                        ? "bg-violet-600/25 text-violet-100"
+                        ? "bg-zinc-800 text-zinc-50"
                         : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
                     )}
                   >
@@ -344,10 +374,10 @@ export function Sidebar() {
                   </div>
                 );
               })}
+              <SmartLabelItems />
             </Section>
           )}
 
-          <SmartLabelsSection />
 
           {topLabels.length > 0 && (
           <Section id="labels" title="Labels" count={tags.length}>
@@ -391,6 +421,7 @@ export function Sidebar() {
         </nav>
         <div className="border-t border-zinc-800/80 p-2">
           <ScanIndicator />
+          <LibraryTools />
           <NavItem to="/settings" icon={<Settings className="size-4" />} label="Settings" />
         </div>
       </div>

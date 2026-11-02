@@ -447,7 +447,7 @@ export function Browse() {
               "shrink-0 rounded-md p-1 hover:bg-zinc-800",
               isFavorite ? "text-amber-400" : "text-zinc-600 hover:text-zinc-300",
             )}
-            title={isFavorite ? "Remove from favorites" : "Add to favorites"}
+            title={isFavorite ? "Unpin from the sidebar" : "Pin to the sidebar"}
           >
             <Star className={clsx("size-4", isFavorite && "fill-current")} />
           </button>
@@ -562,7 +562,7 @@ export function Browse() {
           onClose={() => setActionsMenu(null)}
           items={[
             {
-              label: isFavorite ? "Remove from favorites" : "Add to favorites",
+              label: isFavorite ? "Unpin from the sidebar" : "Pin to the sidebar",
               icon: <Star className="size-3.5" />,
               onClick: toggleFavorite,
             },
