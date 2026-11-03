@@ -1,17 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Cpu, Download, Pause, Play, Users, Zap } from "lucide-react";
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Cpu, Download, EyeOff, Pause, Play, Users, Zap } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { FacesStatus, Person } from "../api/types";
+import { WhoQueue } from "../components/WhoQueue";
+import { QuickFilter, matchesFilter } from "../components/QuickFilter";
 import { Button, EmptyState } from "../components/ui";
 import { faceUrl, personName, useFacesStatus } from "../lib/faces";
 import { formatSize } from "../lib/format";
 import { timeLeft } from "../lib/visual";
 import { toastError } from "../store";
-
-type Filter = "main" | "named" | "once" | "hidden";
 
 /** Downloading the models, then indexing progress with pause/resume. */
 function FacesPanel({ s }: { s: FacesStatus }) {
@@ -90,38 +90,53 @@ function FacesPanel({ s }: { s: FacesStatus }) {
   );
 }
 
-export function PersonCard({ person, onClick, selected }: { person: Person; onClick?: () => void; selected?: boolean }) {
-  const body = (
-    <>
-      <div
-        className={clsx(
-          "aspect-square overflow-hidden rounded-2xl bg-zinc-800 outline outline-2 outline-offset-2 transition",
-          selected ? "outline-violet-500" : "outline-transparent group-hover:outline-violet-500/60",
-        )}
-      >
-        <img src={faceUrl(person.cover)} className="size-full object-cover" draggable={false} loading="lazy" />
-      </div>
-      <div className="mt-2 px-0.5">
-        <div className={clsx("truncate text-sm", person.name ? "text-zinc-100" : "text-zinc-400")}>{personName(person)}</div>
-        <div className="text-xs text-zinc-500">
-          {person.videos} video{person.videos === 1 ? "" : "s"}
-        </div>
-      </div>
-    </>
-  );
-  return onClick ? (
-    <button onClick={onClick} className="group text-left">
-      {body}
-    </button>
-  ) : (
-    <Link to={`/people/${person.id}`} className="group">
-      {body}
+/** A person as a round face with their name and how many videos they're in. */
+/** Size of a face in the people grids, in px. */
+const FACE = 136;
+
+function PersonFace({ person, size = FACE }: { person: Person; size?: number }) {
+  return (
+    <Link
+      to={`/people/${person.id}`}
+      className="group/face flex flex-col items-center gap-1.5 rounded-xl px-1 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+      title={personName(person)}
+    >
+      <img
+        src={faceUrl(person.cover)}
+        style={{ width: size, height: size }}
+        className="rounded-full object-cover outline outline-2 outline-offset-2 outline-transparent transition group-hover/face:outline-violet-500/70"
+        draggable={false}
+        loading="lazy"
+      />
+      <span className={clsx("max-w-full truncate text-sm", person.name ? "text-zinc-100" : "text-zinc-400")}>{personName(person)}</span>
+      <span className="-mt-1 text-xs text-zinc-400">
+        {person.videos} video{person.videos === 1 ? "" : "s"}
+      </span>
     </Link>
   );
 }
 
-/** Someone found in only one video, from fewer than this many frames, is likely a passer-by. */
+function SectionHead({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
+  return (
+    <div className="mb-3 flex items-baseline gap-2.5">
+      <h2 className="text-[17px] font-semibold text-zinc-50">{title}</h2>
+      {hint && <span className="text-[13px] text-zinc-400">{hint}</span>}
+      <span className="flex-1" />
+      {action}
+    </div>
+  );
+}
+
+/** Unnamed people in at least this many videos are worth asking about. */
+const ASK_FROM_VIDEOS = 3;
+/** Someone in only one video, from fewer frames than this, is a passer-by and not listed. */
 const MIN_FACES_ONCE = 3;
+const PAGE = 120;
+
+type Tab = "people" | "who" | "others" | "hidden";
+
+/** Every grid of faces uses the same size, so the tabs look alike. */
+const FACE_GRID = { gridTemplateColumns: `repeat(auto-fill, minmax(${FACE + 32}px, 1fr))` };
 
 export function PeoplePage() {
   const { data: status } = useFacesStatus();
@@ -131,60 +146,133 @@ export function PeoplePage() {
     enabled: status?.model === "ready",
     placeholderData: (prev) => prev,
   });
-  const [filter, setFilter] = useState<Filter>("main");
+  const [search, setSearch] = useState("");
+  const [tab, setTab] = useState<Tab>("people");
+  const [othersShown, setOthersShown] = useState(PAGE);
+  const navigate = useNavigate();
+
   const visible = people.filter((p) => !p.hidden);
-  const groups: Record<Filter, Person[]> = {
-    main: visible.filter((p) => p.videos > 1 || p.name),
-    named: visible.filter((p) => p.name),
-    once: visible.filter((p) => p.videos === 1 && !p.name && p.faces >= MIN_FACES_ONCE),
-    hidden: people.filter((p) => p.hidden),
-  };
-  const chips: [Filter, string][] = [
-    ["main", "In several videos"],
-    ["named", "Named"],
-    ["once", "In one video"],
-    ["hidden", "Hidden"],
+  const named = visible.filter((p) => p.name);
+  const who = visible.filter((p) => !p.name && p.videos >= ASK_FROM_VIDEOS);
+  const others = visible.filter((p) => !p.name && p.videos < ASK_FROM_VIDEOS && (p.videos > 1 || p.faces >= MIN_FACES_ONCE));
+  const hidden = people.filter((p) => p.hidden);
+  // Typing searches everyone but hidden people, whichever tab is open.
+  const found = search ? visible.filter((p) => matchesFilter(personName(p), search)) : [];
+  const ready = status?.model === "ready";
+  const tabs: [Tab, string, number | null][] = [
+    ["people", "People", named.length],
+    ["who", "Who's this?", who.length + others.length],
+    ["others", "Everyone else", others.length],
+    ["hidden", "Hidden", hidden.length],
   ];
-  const shown = groups[filter];
+
+  const grid = (list: Person[]) => (
+    <div className="grid gap-2" style={FACE_GRID}>
+      {list.map((p) => (
+        <PersonFace key={p.id} person={p} />
+      ))}
+    </div>
+  );
 
   return (
     <div>
       {/* Sticky toolbar, flush with the top; spans <main>'s side padding like the folder view. */}
-      <div className="sticky top-0 z-20 -mx-6 mb-5 flex items-center gap-4 border-b border-zinc-800/70 bg-zinc-950/90 px-6 py-2.5 backdrop-blur">
+      <div className="sticky top-0 z-20 -mx-6 mb-6 flex flex-wrap items-center gap-4 border-b border-zinc-800/70 bg-zinc-950/90 px-6 py-2.5 backdrop-blur">
         <div className="shrink-0">
           <h1 className="text-base font-semibold leading-tight text-zinc-100">People</h1>
-          <div className="text-xs text-zinc-500">{status?.model === "ready" ? `${groups.main.length} people in more than one video` : "Faces found in your videos"}</div>
+          <div className="text-xs text-zinc-400">
+            {!ready ? "Faces found in your videos" : `${named.length} named · ${who.length} waiting for a name`}
+          </div>
         </div>
-        {status?.model === "ready" && (
-          <div className="flex flex-wrap gap-1.5">
-            {chips.map(([f, label]) => (
+        {ready && (
+          <div role="tablist" className="flex gap-1 rounded-[10px] border border-zinc-800 bg-zinc-900/60 p-[3px]">
+            {tabs.map(([t, label, count]) => (
               <button
-                key={f}
-                onClick={() => setFilter(f)}
+                key={t}
+                role="tab"
+                aria-selected={tab === t && !search}
+                onClick={() => {
+                  setTab(t);
+                  setSearch("");
+                }}
                 className={clsx(
-                  "rounded-full border px-2.5 py-0.5 text-xs",
-                  filter === f ? "border-violet-500 bg-violet-600 text-white" : "border-zinc-700 text-zinc-400 hover:text-zinc-200",
+                  "rounded-[7px] px-3 py-1 text-[13px]",
+                  tab === t && !search ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:text-zinc-200",
                 )}
               >
-                {label} <span className="opacity-70">{groups[f].length}</span>
+                {label}
+                {count != null && <span className="ml-1.5 text-zinc-500">{count.toLocaleString()}</span>}
               </button>
             ))}
           </div>
+        )}
+        {ready && (
+          <QuickFilter value={search} onChange={setSearch} onEnter={() => found[0] && navigate(`/people/${found[0].id}`)} placeholder="Find a person" />
         )}
       </div>
 
       {status && <FacesPanel s={status} />}
 
-      {status?.model === "ready" && !isLoading && !shown.length && (
-        <EmptyState icon={<Users className="size-10" />} title={filter === "main" ? "Nobody yet" : "No one here"}>
-          {filter === "main" ? "People show up as Cinedex finds the same face in more than one video." : null}
-        </EmptyState>
+      {ready && search && (
+        <>
+          {!found.length && <EmptyState icon={<Users className="size-10" />} title={`No one called “${search}”`} />}
+          {grid(found.slice(0, PAGE))}
+        </>
       )}
-      <div className="grid gap-x-4 gap-y-5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(132px, 1fr))" }}>
-        {shown.map((p) => (
-          <PersonCard key={p.id} person={p} />
-        ))}
-      </div>
+
+      {ready && !search && tab === "people" && (
+        <>
+          {!isLoading && !named.length && (
+            <EmptyState icon={<Users className="size-10" />} title="No one named yet">
+              {who.length ? (
+                <>
+                  Cinedex has found {who.length} people in several videos.{" "}
+                  <button onClick={() => setTab("who")} className="text-violet-300 hover:text-violet-200">
+                    Name them under Who's this?
+                  </button>
+                </>
+              ) : (
+                "People show up as Cinedex finds the same face in several videos."
+              )}
+            </EmptyState>
+          )}
+
+          {named.length > 0 && (
+            <section className="mb-10">
+              <SectionHead title="Your people" hint="named by you · most videos first" />
+              {grid(named)}
+            </section>
+          )}
+
+        </>
+      )}
+
+      {/* People seen in only a video or two come last: worth merging, but less likely to matter. */}
+      {ready && !search && tab === "who" && <WhoQueue people={[...who, ...others]} named={named} frequentFrom={ASK_FROM_VIDEOS} />}
+
+      {ready && !search && tab === "others" && (
+        <>
+          <p className="mb-4 text-[13px] text-zinc-400">
+            Seen in only one or two videos: mostly passers-by. They also come last in Who's this?, after everyone seen more often.
+          </p>
+          {!others.length && <EmptyState icon={<Users className="size-10" />} title="No one here" />}
+          {grid(others.slice(0, othersShown))}
+          {others.length > othersShown && (
+            <div className="mt-5 flex justify-center">
+              <Button onClick={() => setOthersShown((n) => n + PAGE)}>Show more ({(others.length - othersShown).toLocaleString()} left)</Button>
+            </div>
+          )}
+        </>
+      )}
+
+      {ready && !search && tab === "hidden" && (
+        <>
+          <p className="mb-4 text-[13px] text-zinc-400">People you hid or skipped. Open one and choose Unhide to bring them back.</p>
+          {!hidden.length && <EmptyState icon={<EyeOff className="size-10" />} title="No one is hidden" />}
+          {grid(hidden)}
+        </>
+      )}
+
     </div>
   );
 }

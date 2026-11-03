@@ -97,6 +97,97 @@ pub struct Appearance {
     pub faces: usize,
 }
 
+/// Another person and how alike their faces are to someone's (average similarity, 0–1).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SimilarPerson {
+    pub person: Person,
+    pub similarity: f32,
+}
+
+/// A likely name for someone: words that keep coming up in their videos' file and folder names.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NameSuggestion {
+    pub name: String,
+    /// In how many of `of` videos the name appears.
+    pub videos: usize,
+    pub of: usize,
+}
+
+/// Words in file names that are never anyone's name.
+const NOT_NAMES: &[&str] = &[
+    "xxx", "com", "www", "net", "org", "p2p", "part", "scene", "the", "and", "with", "her", "his", "for", "in", "on", "of", "to",
+    "my", "you", "video", "videos", "clip", "full", "sd", "web", "dl", "rip", "webrip", "x264", "x265", "h264", "h265", "hevc",
+    "aac", "mov", "avi", "wmv", "mp4", "mkv", "new", "hd", "uhd", "fhd", "4k",
+];
+
+/// Name-like words of a file or folder name: letters only, no noise.
+fn name_words(text: &str) -> Vec<String> {
+    crate::similar::name_tokens(text)
+        .into_iter()
+        .filter(|w| w.chars().count() >= 2 && w.chars().all(char::is_alphabetic) && !NOT_NAMES.contains(&w.as_str()))
+        .collect()
+}
+
+fn title_case(words: &str) -> String {
+    words
+        .split(' ')
+        .map(|w| {
+            let mut c = w.chars();
+            c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Names shared by most of `names` (one file + folder name per video), most common first.
+/// Words found all over the library (`common`, e.g. a site's name) aren't names of one person.
+fn suggest_names(names: &[String], common: &HashSet<String>) -> Vec<NameSuggestion> {
+    let n = names.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    // In how many videos each word, and each pair of neighbouring words, appears.
+    let (mut pairs, mut singles): (HashMap<String, usize>, HashMap<String, usize>) = (HashMap::new(), HashMap::new());
+    for text in names {
+        let mut seen_pairs = HashSet::new();
+        let mut seen_words = HashSet::new();
+        for part in text.split('\n') {
+            let words = name_words(part);
+            for w in &words {
+                if !common.contains(w) {
+                    seen_words.insert(w.clone());
+                }
+            }
+            for p in words.windows(2) {
+                if p[0] != p[1] && !common.contains(&p[0]) && !common.contains(&p[1]) {
+                    seen_pairs.insert(format!("{} {}", p[0], p[1]));
+                }
+            }
+        }
+        for p in seen_pairs {
+            *pairs.entry(p).or_default() += 1;
+        }
+        for w in seen_words {
+            *singles.entry(w).or_default() += 1;
+        }
+    }
+    let need_pair = 2.max((n * 3).div_ceil(10));
+    let need_single = 2.max(n.div_ceil(2));
+    let mut found: Vec<(String, usize)> = pairs.into_iter().filter(|(_, c)| *c >= need_pair).collect();
+    found.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    // A single word only when it isn't already part of a two-word name.
+    let mut words: Vec<(String, usize)> = singles
+        .into_iter()
+        .filter(|(w, c)| *c >= need_single && w.chars().count() >= 3 && !found.iter().any(|(p, _)| p.split(' ').any(|x| x == w)))
+        .collect();
+    words.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    found.extend(words);
+    found.truncate(3);
+    found.into_iter().map(|(name, videos)| NameSuggestion { name: title_case(&name), videos, of: n }).collect()
+}
+
 /// Someone found in a particular video.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -581,7 +672,69 @@ impl Faces {
         Ok(self.people(shared)?.into_iter().find(|p| p.id == id))
     }
 
-    /// The videos a person is in, each with their face and when they appear.
+    /// Everyone else, the most alike first: the average similarity between this person's
+    /// appearances and theirs, the same measure that groups appearances into people.
+    /// Likely names for a person, from the file and folder names of the videos they're in.
+    pub fn name_suggestions(&self, shared: &Shared, id: i64) -> Result<Vec<NameSuggestion>> {
+        let paths: Vec<String> = self
+            .appearances(shared, id)?
+            .into_iter()
+            .map(|a| a.video.path.unwrap_or(a.video.filename))
+            .collect();
+        let names: Vec<String> = paths
+            .iter()
+            .map(|p| {
+                let path = Path::new(p);
+                let file = path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+                let folder = path.parent().and_then(|d| d.file_name()).map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+                format!("{file}\n{folder}")
+            })
+            .collect();
+        // Words in more than 5% of all file names belong to sites and series, not to one person.
+        let common: HashSet<String> = {
+            let db = shared.db();
+            let mut stmt = db.prepare("SELECT filename FROM videos")?;
+            let all: Vec<String> = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            let mut df: HashMap<String, usize> = HashMap::new();
+            for f in &all {
+                for w in name_words(f).into_iter().collect::<HashSet<_>>() {
+                    *df.entry(w).or_default() += 1;
+                }
+            }
+            let limit = (all.len() / 20).max(20);
+            df.into_iter().filter(|(_, c)| *c > limit).map(|(w, _)| w).collect()
+        };
+        Ok(suggest_names(&names, &common))
+    }
+
+    pub fn similar_people(&self, shared: &Shared, id: i64) -> Result<Vec<SimilarPerson>> {
+        let scores: HashMap<i64, f32> = {
+            let known = lock(&self.known);
+            let mine: Vec<usize> = (0..known.ids.len()).filter(|&k| known.people[k] == id).collect();
+            let mut sums: HashMap<i64, (f32, usize)> = HashMap::new();
+            for (j, other) in known.people.iter().enumerate() {
+                if *other == id {
+                    continue;
+                }
+                let theirs = &known.vectors[j * DIM..(j + 1) * DIM];
+                let e = sums.entry(*other).or_insert((0.0, 0));
+                for &k in &mine {
+                    e.0 += dot(&known.vectors[k * DIM..(k + 1) * DIM], theirs);
+                    e.1 += 1;
+                }
+            }
+            sums.into_iter().filter(|(_, (_, n))| *n > 0).map(|(p, (sum, n))| (p, sum / n as f32)).collect()
+        };
+        let mut out: Vec<SimilarPerson> = self
+            .people(shared)?
+            .into_iter()
+            .filter_map(|p| scores.get(&p.id).map(|&similarity| SimilarPerson { person: p, similarity }))
+            .collect();
+        out.sort_by(|a, b| b.similarity.total_cmp(&a.similarity));
+        Ok(out)
+    }
+
+    /// The videos a person is in, each once, with their clearest face there and when it appears.
     pub fn appearances(&self, shared: &Shared, person: i64) -> Result<Vec<Appearance>> {
         let rows: Vec<(i64, String, i64, i64, f64)> = {
             let db = lock(&self.db);
@@ -598,9 +751,12 @@ impl Faces {
         let params: Vec<&dyn ToSql> = rows.iter().map(|r| &r.1 as &dyn ToSql).collect();
         let videos = load_videos(&shared.db(), &shared.thumbs_dir, &format!("v.fingerprint IN ({marks})"), &params, "")?;
         let by_fp: HashMap<String, LibraryVideo> = videos.into_iter().map(|v| (v.fingerprint.clone(), v)).collect();
-        // After a merge a video can hold two appearances of the same person; both are listed.
+        // Someone can be found twice in one video (two groups of faces that a merge or a name put
+        // together); rows come clearest first, so the first per video is the one shown.
+        let mut seen = HashSet::new();
         Ok(rows
             .into_iter()
+            .filter(|r| seen.insert(r.1.clone()))
             .filter_map(|(id, fp, n, faces, at_s)| {
                 by_fp
                     .get(&fp)
@@ -666,19 +822,29 @@ impl Faces {
         Ok(())
     }
 
-    /// "Not this person": the appearance becomes a person of its own.
+    /// "Not this person": they're taken out of that video (every appearance of them there), which
+    /// becomes a person of its own.
     pub fn split_off(&self, appearance: i64) -> Result<i64> {
         let mut known = lock(&self.known);
         let mut db = lock(&self.db);
         let tx = db.transaction()?;
-        let old: i64 = tx.query_row("SELECT person_id FROM appearances WHERE id = ?", [appearance], |r| r.get(0))?;
+        let (old, fp): (i64, String) =
+            tx.query_row("SELECT person_id, fingerprint FROM appearances WHERE id = ?", [appearance], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let moved: Vec<i64> = {
+            let mut stmt = tx.prepare("SELECT id FROM appearances WHERE person_id = ?1 AND fingerprint = ?2")?;
+            let rows = stmt.query_map(params![old, fp], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            rows
+        };
         tx.execute("INSERT INTO people DEFAULT VALUES", [])?;
         let new = tx.last_insert_rowid();
-        tx.execute("UPDATE appearances SET person_id = ?1 WHERE id = ?2", params![new, appearance])?;
+        tx.execute("UPDATE appearances SET person_id = ?1 WHERE person_id = ?2 AND fingerprint = ?3", params![new, old, fp])?;
         tx.execute("DELETE FROM people WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM appearances WHERE person_id = ?1)", [old])?;
         tx.commit()?;
-        if let Some(k) = known.ids.iter().position(|i| *i == appearance) {
-            known.people[k] = new;
+        let known = &mut *known;
+        for (id, person) in known.ids.iter().zip(known.people.iter_mut()) {
+            if moved.contains(id) {
+                *person = new;
+            }
         }
         Ok(new)
     }
@@ -772,6 +938,24 @@ mod tests {
     }
 
     #[test]
+    fn suggests_names_shared_by_file_names() {
+        let names: Vec<String> = [
+            "skye-blue-bbc2_2160p.mp4\nskye-blue",
+            "EPORNER.COM - [ICBy6CQppGX] Whats For Dessert - Skye Blue.mp4\nskye-blue",
+            "blacked_skye_blue.mp4\nvixen",
+            "160928_2160p.mp4\nskye-blue",
+            "skye blue, manuel ferrera.mp4\nvixen",
+        ]
+        .map(String::from)
+        .to_vec();
+        let common: HashSet<String> = ["eporner".to_string()].into();
+        let s = suggest_names(&names, &common);
+        assert_eq!(s[0], NameSuggestion { name: "Skye Blue".into(), videos: 5, of: 5 });
+        assert!(s.iter().all(|x| !x.name.to_lowercase().contains("eporner")), "{s:?}");
+        assert!(suggest_names(&["a.mp4".into(), "b.mp4".into()], &HashSet::new()).is_empty());
+    }
+
+    #[test]
     fn appearances_join_people_and_user_edits_stick() {
         let data = tempfile::tempdir().unwrap();
         let thumbs = tempfile::tempdir().unwrap();
@@ -796,17 +980,21 @@ mod tests {
         faces.merge(a, &[b]).unwrap();
         let people = faces.people(&shared).unwrap();
         assert_eq!(people.len(), 2);
+        let alike = faces.similar_people(&shared, a).unwrap();
+        assert_eq!(alike.len(), 1, "everyone but Alice");
+        assert!(alike[0].similarity < 0.5, "the stranger in v3 isn't much like her");
         assert_eq!((people[0].name.as_deref(), people[0].videos), (Some("Alice"), 2));
 
         let apps = faces.appearances(&shared, a).unwrap();
-        assert_eq!(apps.len(), 3);
+        assert_eq!(apps.len(), 2, "v1 holds two appearances of Alice but is listed once");
         let v1 = shared.db().query_row("SELECT id FROM videos WHERE fingerprint = 'v1'", [], |r| r.get(0)).unwrap();
         let in_v1 = faces.in_video(&shared, v1).unwrap();
         assert_eq!(in_v1.len(), 1, "two appearances of Alice in v1 show once");
         assert_eq!(in_v1[0].name.as_deref(), Some("Alice"));
-        let wrong = apps.iter().find(|x| x.face == "v1-f1.jpg").unwrap().id;
+        let wrong = apps.iter().find(|x| x.face.starts_with("v1-")).unwrap().id;
         faces.split_off(wrong).unwrap();
-        assert_eq!(faces.appearances(&shared, a).unwrap().len(), 2);
+        let left = faces.appearances(&shared, a).unwrap();
+        assert_eq!(left.iter().map(|x| x.face.as_str()).collect::<Vec<_>>(), ["v2-f0.jpg"], "both v1 appearances moved out");
         assert_eq!(faces.people(&shared).unwrap().len(), 3);
     }
 }

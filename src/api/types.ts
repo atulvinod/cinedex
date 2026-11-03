@@ -243,6 +243,19 @@ export interface Person {
   cover: string;
 }
 
+/** A likely name for someone, found in `videos` of the `of` file and folder names of their videos. */
+export interface NameSuggestion {
+  name: string;
+  videos: number;
+  of: number;
+}
+
+/** Another person and how alike their faces are (average similarity, 0–1). */
+export interface SimilarPerson {
+  person: Person;
+  similarity: number;
+}
+
 /** Someone found in a particular video. */
 export interface VideoPerson {
   personId: number;

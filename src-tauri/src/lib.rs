@@ -323,6 +323,8 @@ pub fn run() {
             commands::faces::get_person,
             commands::faces::person_appearances,
             commands::faces::people_in_video,
+            commands::faces::similar_people,
+            commands::faces::name_suggestions,
             commands::faces::rename_person,
             commands::faces::hide_person,
             commands::faces::merge_people,

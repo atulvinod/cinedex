@@ -1,6 +1,6 @@
 //! People: faces found in videos, grouped by person.
 use crate::error::{Error, Result};
-use crate::faces::{Appearance, FacesStatus, Person, VideoPerson};
+use crate::faces::{Appearance, FacesStatus, NameSuggestion, Person, SimilarPerson, VideoPerson};
 use crate::state::AppState;
 use tauri::State;
 
@@ -47,6 +47,24 @@ pub async fn get_person(state: State<'_, AppState>, id: i64) -> Result<Option<Pe
 pub async fn person_appearances(state: State<'_, AppState>, id: i64) -> Result<Vec<Appearance>> {
     let (faces, shared) = (state.faces.clone(), state.shared.clone());
     tauri::async_runtime::spawn_blocking(move || faces.appearances(&shared, id))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))?
+}
+
+/// Likely names for a person, from their videos' file and folder names.
+#[tauri::command]
+pub async fn name_suggestions(state: State<'_, AppState>, id: i64) -> Result<Vec<NameSuggestion>> {
+    let (faces, shared) = (state.faces.clone(), state.shared.clone());
+    tauri::async_runtime::spawn_blocking(move || faces.name_suggestions(&shared, id))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))?
+}
+
+/// Everyone else, the most alike to this person first (for merging).
+#[tauri::command]
+pub async fn similar_people(state: State<'_, AppState>, id: i64) -> Result<Vec<SimilarPerson>> {
+    let (faces, shared) = (state.faces.clone(), state.shared.clone());
+    tauri::async_runtime::spawn_blocking(move || faces.similar_people(&shared, id))
         .await
         .map_err(|e| Error::msg(e.to_string()))?
 }

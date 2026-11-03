@@ -1,15 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Eye, EyeOff, Merge, Pencil, UserMinus, Users } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Loader2, Merge, Pencil, UserMinus, Users } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import type { CardItem } from "../api/types";
 import { CardSizeSlider } from "../components/CardSizeSlider";
+import { MergePeopleDialog } from "../components/MergePeopleDialog";
 import { Button, EmptyState, Modal } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
 import { faceUrl, fromAppearance, personName } from "../lib/faces";
 import { toastError, useUi } from "../store";
-import { PersonCard } from "./People";
 
 function RenameDialog({ id, name, onClose }: { id: number; name: string | null; onClose: () => void }) {
   const qc = useQueryClient();
@@ -41,64 +41,16 @@ function RenameDialog({ id, name, onClose }: { id: number; name: string | null; 
   );
 }
 
-/** Pick people who are really this one; they're folded into it. */
-function MergeDialog({ id, onClose }: { id: number; onClose: () => void }) {
-  const qc = useQueryClient();
-  const { data: people = [] } = useQuery({ queryKey: ["people", "all"], queryFn: api.listPeople });
-  const [query, setQuery] = useState("");
-  const [picked, setPicked] = useState<Set<number>>(new Set());
-  const q = query.trim().toLowerCase();
-  const others = people.filter((p) => p.id !== id && (!q || personName(p).toLowerCase().includes(q))).slice(0, 120);
-  const toggle = (pid: number) =>
-    setPicked((s) => {
-      const next = new Set(s);
-      if (next.has(pid)) next.delete(pid);
-      else next.add(pid);
-      return next;
-    });
-  return (
-    <Modal title="Merge people into this one" onClose={onClose}>
-      <p className="mb-3 text-[13px] text-zinc-400">Pick everyone who is really this person. Their videos move here; if this person has no name, they take one of theirs.</p>
-      <input
-        autoFocus
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Filter by name"
-        className="mb-3 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-violet-500"
-      />
-      <div className="grid max-h-[50vh] grid-cols-4 gap-3 overflow-y-auto pr-1">
-        {others.map((p) => (
-          <PersonCard key={p.id} person={p} selected={picked.has(p.id)} onClick={() => toggle(p.id)} />
-        ))}
-      </div>
-      <div className="mt-4 flex justify-end gap-2">
-        <Button variant="ghost" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button
-          variant="primary"
-          disabled={!picked.size}
-          onClick={() =>
-            api
-              .mergePeople(id, [...picked])
-              .then(() => qc.invalidateQueries({ queryKey: ["people"] }))
-              .then(onClose, toastError)
-          }
-        >
-          <Merge className="size-4" /> Merge {picked.size || ""}
-        </Button>
-      </div>
-    </Modal>
-  );
-}
-
 export function PersonPage() {
   const id = Number(useParams().id);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const clearSelection = useUi((s) => s.clearSelection);
   const { data: person, isLoading } = useQuery({ queryKey: ["people", "one", id], queryFn: () => api.getPerson(id) });
-  const { data: appearances = [] } = useQuery({ queryKey: ["people", "appearances", id], queryFn: () => api.personAppearances(id) });
+  const { data: appearances = [], isLoading: loadingVideos } = useQuery({
+    queryKey: ["people", "appearances", id],
+    queryFn: () => api.personAppearances(id),
+  });
   const [dialog, setDialog] = useState<"rename" | "merge" | null>(null);
   const items = appearances.map(fromAppearance);
   const appearanceOf = new Map(items.map((item, i) => [item.key, appearances[i].id]));
@@ -167,6 +119,12 @@ export function PersonPage() {
       <p className="mb-4 text-xs text-zinc-500">
         Play starts where they appear. If a video isn't them, right-click it and choose <span className="text-zinc-300">Not this person</span>.
       </p>
+      {loadingVideos && (
+        <div className="flex flex-col items-center gap-3 py-24 text-sm text-zinc-500">
+          <Loader2 className="size-7 animate-spin text-violet-400" />
+          Finding {person ? personName(person) : "their"}'s videos…
+        </div>
+      )}
       <VideoGrid
         layout="grid"
         showLocation
@@ -177,7 +135,14 @@ export function PersonPage() {
       />
 
       {dialog === "rename" && person && <RenameDialog id={id} name={person.name} onClose={() => setDialog(null)} />}
-      {dialog === "merge" && <MergeDialog id={id} onClose={() => setDialog(null)} />}
+      {dialog === "merge" && person && (
+        <MergePeopleDialog
+          person={person}
+          onClose={() => setDialog(null)}
+          // An unnamed person merged with a named one lives on under the named one.
+          onMerged={(into) => into !== id && navigate(`/people/${into}`, { replace: true })}
+        />
+      )}
     </div>
   );
 }
