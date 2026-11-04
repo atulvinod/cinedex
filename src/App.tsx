@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Command, Folder, Menu, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, Command, Folder, Home as HomeIcon, ListChecks, Menu, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useBackendEvents } from "./api/events";
@@ -21,6 +21,8 @@ import { SettingsPage } from "./routes/Settings";
 import { StatsPage } from "./routes/Stats";
 import { WatchlistPage } from "./routes/Watchlist";
 import { useUi } from "./store";
+import { useWatchlist } from "./lib/watchlist";
+import clsx from "clsx";
 
 function SearchBox() {
   const navigate = useNavigate();
@@ -84,6 +86,36 @@ function MenuButton() {
 }
 
 /** Back/forward through in-app navigation; also wired to the mouse's side buttons. */
+/** One-click Home and Watchlist, next to back/forward; the watchlist shows what's left on it. */
+function QuickLinks() {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const { data: watchlist = [] } = useWatchlist();
+  const left = watchlist.filter((i) => !i.done).length;
+  const link = (active: boolean) =>
+    clsx("relative rounded-md p-1.5", active ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100");
+  return (
+    <div className="flex shrink-0 items-center gap-0.5 border-l border-zinc-800 pl-2">
+      <button className={link(pathname === "/")} onClick={() => navigate("/")} title="Home" aria-label="Home">
+        <HomeIcon className="size-4" />
+      </button>
+      <button
+        className={link(pathname === "/watchlist")}
+        onClick={() => navigate("/watchlist")}
+        title={left ? `Watchlist · ${left} to watch` : "Watchlist"}
+        aria-label="Watchlist"
+      >
+        <ListChecks className="size-4" />
+        {left > 0 && (
+          <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-violet-600 px-1 text-center text-[10px] font-semibold leading-4 text-white">
+            {left > 99 ? "99+" : left}
+          </span>
+        )}
+      </button>
+    </div>
+  );
+}
+
 function HistoryButtons() {
   const navigate = useNavigate();
   const loc = useLocation();
@@ -202,6 +234,7 @@ export function App() {
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-800/80 px-6">
           <MenuButton />
           <HistoryButtons />
+          <QuickLinks />
           <SearchBox />
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <button
