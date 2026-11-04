@@ -188,6 +188,14 @@ fn suggest_names(names: &[String], common: &HashSet<String>) -> Vec<NameSuggesti
     found.into_iter().map(|(name, videos)| NameSuggestion { name: title_case(&name), videos, of: n }).collect()
 }
 
+/// Someone who shares videos with a person, and how many.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Companion {
+    pub person: Person,
+    pub together: usize,
+}
+
 /// Someone in the videos you've watched lately.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -777,6 +785,30 @@ impl Faces {
             .collect())
     }
 
+    /// Who else appears in this person's videos, the most shared videos first. Hidden people are
+    /// left out, and unnamed ones unless they're in at least `min_videos` videos.
+    pub fn companions(&self, shared: &Shared, id: i64, limit: usize, min_videos: usize) -> Result<Vec<Companion>> {
+        let together: HashMap<i64, usize> = {
+            let db = lock(&self.db);
+            let mut stmt = db.prepare(
+                "SELECT b.person_id, COUNT(DISTINCT b.fingerprint) FROM appearances a
+                 JOIN appearances b ON b.fingerprint = a.fingerprint AND b.person_id != a.person_id
+                 WHERE a.person_id = ?1 GROUP BY b.person_id",
+            )?;
+            let rows = stmt.query_map([id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? as usize)))?.collect::<rusqlite::Result<_>>()?;
+            rows
+        };
+        let mut out: Vec<Companion> = self
+            .people(shared)?
+            .into_iter()
+            .filter(|p| !p.hidden && (p.name.is_some() || p.videos >= min_videos))
+            .filter_map(|p| together.get(&p.id).map(|&n| Companion { person: p, together: n }))
+            .collect();
+        out.sort_by(|a, b| b.together.cmp(&a.together).then(b.person.videos.cmp(&a.person.videos)));
+        out.truncate(limit);
+        Ok(out)
+    }
+
     /// People in the videos you've watched, the most recently watched first. Hidden people are
     /// left out, and unnamed ones unless they're in at least `min_videos` videos (passers-by).
     pub fn recently_watched(&self, shared: &Shared, limit: usize, min_videos: usize) -> Result<Vec<RecentPerson>> {
@@ -1029,6 +1061,8 @@ mod tests {
         assert_eq!((people[0].videos, people[0].faces), (2, 9), "A is in two videos");
         assert_eq!(people[0].cover, "v2-f0.jpg", "the clearest face is the cover");
         let a = people[0].id;
+        let with_a = faces.companions(&shared, a, 10, 1).unwrap();
+        assert_eq!(with_a.iter().map(|c| (c.person.cover.as_str(), c.together)).collect::<Vec<_>>(), [("v1-f1.jpg", 1)], "B shares v1");
 
         faces.rename(a, Some("  Alice ".into())).unwrap();
         let b = people.iter().find(|p| p.cover == "v1-f1.jpg").unwrap().id;
@@ -1045,6 +1079,7 @@ mod tests {
                 .unwrap();
             }
         }
+        assert!(faces.companions(&shared, a, 10, 1).unwrap().is_empty(), "Alice is alone in her videos");
         let recent = faces.recently_watched(&shared, 10, 1).unwrap();
         assert_eq!(recent[0].person.id, a);
         assert_eq!((recent[0].last_watched_at.as_str(), recent[0].watched), ("2026-01-02T10:00:00Z", 2));

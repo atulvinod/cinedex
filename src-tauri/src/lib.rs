@@ -326,6 +326,7 @@ pub fn run() {
             commands::faces::similar_people,
             commands::faces::name_suggestions,
             commands::faces::recently_watched_people,
+            commands::faces::person_companions,
             commands::faces::rename_person,
             commands::faces::hide_person,
             commands::faces::merge_people,

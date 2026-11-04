@@ -243,6 +243,12 @@ export interface Person {
   cover: string;
 }
 
+/** Someone who shares videos with a person. */
+export interface Companion {
+  person: Person;
+  together: number;
+}
+
 /** Someone in the videos you watched lately. */
 export interface RecentPerson {
   person: Person;
