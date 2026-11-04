@@ -8,9 +8,13 @@ import type { Person } from "../api/types";
 import { faceUrl } from "../lib/faces";
 import { formatDuration, fromLibrary, thumbSrc } from "../lib/format";
 import { toastError } from "../store";
+import { matchesFilter } from "./QuickFilter";
 import { playItem } from "./VideoGrid";
 
 type Outcome = "named" | "skipped";
+
+/** People already named offered while typing. */
+const MATCHES = 6;
 
 function Key({ children }: { children: string }) {
   return <kbd className="rounded-[5px] border border-b-2 border-zinc-600 bg-zinc-800 px-1.5 font-sans text-[11px] text-zinc-300">{children}</kbd>;
@@ -29,6 +33,9 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
   const [at, setAt] = useState(0);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  // The highlighted entry in the dropdown of people already named (-1: none), and whether it's open.
+  const [pick, setPick] = useState(-1);
+  const [listOpen, setListOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   // People who turn up while indexing join the end of the queue.
@@ -52,6 +59,20 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
     input.current?.focus();
   }, [id]);
 
+  // People already named that match what's typed: names starting with it first, then the most videos.
+  const typed = name.trim();
+  const matches = typed
+    ? named
+        .filter((p) => matchesFilter(p.name!, typed))
+        .sort((a, b) => {
+          const sa = a.name!.toLowerCase().startsWith(typed.toLowerCase()) ? 0 : 1;
+          const sb = b.name!.toLowerCase().startsWith(typed.toLowerCase()) ? 0 : 1;
+          return sa - sb || b.videos - a.videos;
+        })
+        .slice(0, MATCHES)
+    : [];
+  const showList = listOpen && matches.length > 0;
+
   /** The next person still to do, after `from` (wrapping round), or the end. */
   const advance = (from: number, marks: Map<number, Outcome>) => {
     for (let step = 1; step <= queue.length; step++) {
@@ -68,8 +89,8 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
     qc.invalidateQueries({ queryKey: ["people"] });
   };
 
-  const save = async () => {
-    const typed = name.trim();
+  const save = async (chosen?: string) => {
+    const typed = (chosen ?? name).trim();
     if (!typed || !current || busy) return;
     setBusy(true);
     try {
@@ -159,17 +180,35 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
               </div>
             </div>
 
-            <label className="flex flex-col gap-2">
+            <label className="relative flex flex-col gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Who is this?</span>
               <input
                 ref={input}
                 value={name}
-                list="known-people"
-                onChange={(e) => setName(e.target.value)}
+                role="combobox"
+                aria-expanded={showList}
+                aria-autocomplete="list"
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setPick(-1);
+                  setListOpen(true);
+                }}
+                onBlur={() => setListOpen(false)}
+                onFocus={() => setListOpen(true)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") {
+                  if (showList && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
                     e.preventDefault();
-                    save();
+                    const step = e.key === "ArrowDown" ? 1 : -1;
+                    // Wraps through "nothing highlighted" (-1), so Enter can still save what's typed.
+                    setPick((i) => ((i + 1 + step + matches.length + 1) % (matches.length + 1)) - 1);
+                  } else if (e.key === "Enter") {
+                    e.preventDefault();
+                    // A highlighted person: this is them, merge straight away.
+                    save(showList && pick >= 0 && pick < matches.length ? matches[pick].name! : undefined);
+                  } else if (e.key === "Escape" && showList) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setListOpen(false);
                   } else if (e.key === "Tab" && !e.shiftKey) {
                     e.preventDefault();
                     advance(at, done);
@@ -182,11 +221,35 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
                 placeholder="Type a name, or pick a suggestion"
                 className="rounded-xl border-2 border-violet-600 bg-zinc-950 px-4 py-3 text-lg text-zinc-50 outline-none placeholder:text-zinc-600 focus:border-violet-400"
               />
-              <datalist id="known-people">
-                {named.map((p) => (
-                  <option key={p.id} value={p.name!} />
-                ))}
-              </datalist>
+              {showList && (
+                <ul
+                  role="listbox"
+                  aria-label="People you've named"
+                  className="absolute inset-x-0 top-full z-30 mt-1.5 overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900 py-1 shadow-2xl shadow-black/60"
+                >
+                  {matches.map((p, i) => (
+                    <li key={p.id} role="option" aria-selected={i === pick}>
+                      <button
+                        type="button"
+                        // Before the input loses focus, which would close the list.
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          save(p.name!);
+                        }}
+                        onMouseEnter={() => setPick(i)}
+                        className={clsx("flex w-full items-center gap-3 px-3 py-2 text-left", i === pick && "bg-zinc-800")}
+                      >
+                        <img src={faceUrl(p.cover)} className="size-9 shrink-0 rounded-full object-cover" draggable={false} />
+                        <span className="min-w-0 flex-1 truncate text-sm text-zinc-100">{p.name}</span>
+                        <span className="text-xs text-zinc-400">
+                          {p.videos} video{p.videos === 1 ? "" : "s"}
+                        </span>
+                        <span className={clsx("text-xs", i === pick ? "text-violet-300" : "text-zinc-500")}>It's them · merge</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </label>
 
             {(suggestions.length > 0 || lookalikes.length > 0) && (
@@ -230,7 +293,7 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
 
             <div className="mt-1 flex flex-wrap items-center gap-2.5">
               <button
-                onClick={save}
+                onClick={() => save()}
                 disabled={!name.trim() || busy}
                 className="flex items-center gap-2 rounded-[10px] bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-500 disabled:opacity-40"
               >
