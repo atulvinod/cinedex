@@ -243,6 +243,19 @@ export interface Person {
   cover: string;
 }
 
+/** A named person at a glance, for their card on the People page. */
+export interface PersonSummary {
+  person: Person;
+  watched: number;
+  totalSeconds: number;
+  lastWatchedAt: string | null;
+  topLabel: Tag | null;
+  /** Fingerprints of a few of their videos with thumbnails. */
+  thumbs: string[];
+  /** Their unwatched video with the most screen time, and when they appear in it. */
+  next: { video: LibraryVideo; atS: number } | null;
+}
+
 /** Someone who shares videos with a person. */
 export interface Companion {
   person: Person;

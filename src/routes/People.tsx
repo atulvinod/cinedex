@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import { Cpu, Download, EyeOff, Pause, Play, Users, Zap } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { FacesStatus, Person } from "../api/types";
+import { NamedPeople } from "../components/NamedPeople";
 import { WhoQueue } from "../components/WhoQueue";
 import { QuickFilter, matchesFilter } from "../components/QuickFilter";
 import { Button, EmptyState } from "../components/ui";
@@ -113,17 +114,6 @@ function PersonFace({ person, size = FACE }: { person: Person; size?: number }) 
         {person.videos} video{person.videos === 1 ? "" : "s"}
       </span>
     </Link>
-  );
-}
-
-function SectionHead({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
-  return (
-    <div className="mb-3 flex items-baseline gap-2.5">
-      <h2 className="text-[17px] font-semibold text-zinc-50">{title}</h2>
-      {hint && <span className="text-[13px] text-zinc-400">{hint}</span>}
-      <span className="flex-1" />
-      {action}
-    </div>
   );
 }
 
@@ -237,12 +227,7 @@ export function PeoplePage() {
             </EmptyState>
           )}
 
-          {named.length > 0 && (
-            <section className="mb-10">
-              <SectionHead title="Your people" hint="named by you · most videos first" />
-              {grid(named)}
-            </section>
-          )}
+          {named.length > 0 && <NamedPeople named={named} faceGrid={grid} />}
 
         </>
       )}

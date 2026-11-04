@@ -11,7 +11,7 @@
 use crate::download::{self, ModelFile};
 use crate::error::{Error, Result};
 use crate::face_model::{self, FaceModel, DIM, FRAME_H, FRAME_W};
-use crate::library::{load_videos, LibraryVideo};
+use crate::library::{load_videos, LibraryVideo, Tag};
 use crate::state::{get_setting, set_setting, Shared};
 use crate::tools::{resolve, Tool};
 use rusqlite::{params, Connection, OptionalExtension, ToSql};
@@ -186,6 +186,29 @@ fn suggest_names(names: &[String], common: &HashSet<String>) -> Vec<NameSuggesti
     found.extend(words);
     found.truncate(3);
     found.into_iter().map(|(name, videos)| NameSuggestion { name: title_case(&name), videos, of: n }).collect()
+}
+
+/// A named person at a glance, for their card on the People page.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonSummary {
+    pub person: Person,
+    pub watched: usize,
+    pub total_seconds: f64,
+    pub last_watched_at: Option<String>,
+    /// The label used most on their videos.
+    pub top_label: Option<Tag>,
+    /// Fingerprints of a few of their videos (the most screen time first) that have thumbnails.
+    pub thumbs: Vec<String>,
+    /// Their unwatched video with the most screen time, and when they appear in it.
+    pub next: Option<NextUp>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NextUp {
+    pub video: LibraryVideo,
+    pub at_s: f64,
 }
 
 /// Someone who shares videos with a person, and how many.
@@ -753,6 +776,66 @@ impl Faces {
         Ok(out)
     }
 
+    /// Everyone you've named (not hidden), each with their watched count, total length, last watch,
+    /// top label, a few thumbnails and what to play next. One pass over all their videos.
+    pub fn summaries(&self, shared: &Shared) -> Result<Vec<PersonSummary>> {
+        let people: Vec<Person> = self.people(shared)?.into_iter().filter(|p| p.name.is_some() && !p.hidden).collect();
+        if people.is_empty() {
+            return Ok(Vec::new());
+        }
+        // Each person's videos, the most screen time first: (fingerprint, faces, when they appear).
+        let mut theirs: HashMap<i64, Vec<(String, i64, f64)>> = HashMap::new();
+        {
+            let db = lock(&self.db);
+            let mut stmt = db.prepare("SELECT person_id, fingerprint, faces, at_s FROM appearances ORDER BY faces DESC")?;
+            let wanted: HashSet<i64> = people.iter().map(|p| p.id).collect();
+            let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, f64>(3)?)))?;
+            for row in rows {
+                let (person, fp, faces, at) = row?;
+                if wanted.contains(&person) {
+                    let list = theirs.entry(person).or_default();
+                    // Someone found twice in a video counts it once.
+                    if !list.iter().any(|(f, ..)| *f == fp) {
+                        list.push((fp, faces, at));
+                    }
+                }
+            }
+        }
+        let fps: Vec<String> = theirs.values().flatten().map(|(fp, ..)| fp.clone()).collect::<HashSet<_>>().into_iter().collect();
+        let mut videos: HashMap<String, LibraryVideo> = HashMap::new();
+        for chunk in fps.chunks(500) {
+            let marks = vec!["?"; chunk.len()].join(",");
+            let params: Vec<&dyn ToSql> = chunk.iter().map(|f| f as &dyn ToSql).collect();
+            for v in load_videos(&shared.db(), &shared.thumbs_dir, &format!("v.fingerprint IN ({marks})"), &params, "")? {
+                videos.insert(v.fingerprint.clone(), v);
+            }
+        }
+        Ok(people
+            .into_iter()
+            .map(|person| {
+                let list: Vec<(&LibraryVideo, f64)> = theirs
+                    .get(&person.id)
+                    .map(|l| l.iter().filter_map(|(fp, _, at)| videos.get(fp).map(|v| (v, *at))).collect())
+                    .unwrap_or_default();
+                let mut tags: HashMap<i64, (Tag, usize)> = HashMap::new();
+                for (v, _) in &list {
+                    for t in &v.tags {
+                        tags.entry(t.id).or_insert_with(|| (t.clone(), 0)).1 += 1;
+                    }
+                }
+                PersonSummary {
+                    watched: list.iter().filter(|(v, _)| v.is_watched).count(),
+                    total_seconds: list.iter().map(|(v, _)| v.duration_s.unwrap_or(0.0)).sum(),
+                    last_watched_at: list.iter().filter_map(|(v, _)| v.last_watched_at.clone()).max(),
+                    top_label: tags.into_values().max_by(|a, b| a.1.cmp(&b.1).then(b.0.name.cmp(&a.0.name))).map(|(t, _)| t),
+                    thumbs: list.iter().filter(|(v, _)| v.thumb.is_some()).take(4).map(|(v, _)| v.fingerprint.clone()).collect(),
+                    next: list.iter().find(|(v, _)| !v.is_watched && v.online).map(|(v, at)| NextUp { video: (*v).clone(), at_s: *at }),
+                    person,
+                }
+            })
+            .collect())
+    }
+
     /// The videos a person is in, each once, with their clearest face there and when it appears.
     pub fn appearances(&self, shared: &Shared, person: i64) -> Result<Vec<Appearance>> {
         let rows: Vec<(i64, String, i64, i64, f64)> = {
@@ -1089,6 +1172,9 @@ mod tests {
         assert!(alike[0].similarity < 0.5, "the stranger in v3 isn't much like her");
         assert_eq!((people[0].name.as_deref(), people[0].videos), (Some("Alice"), 2));
 
+        let sums = faces.summaries(&shared).unwrap();
+        assert_eq!(sums.len(), 1, "only named people");
+        assert_eq!((sums[0].person.id, sums[0].watched), (a, 0));
         let apps = faces.appearances(&shared, a).unwrap();
         assert_eq!(apps.len(), 2, "v1 holds two appearances of Alice but is listed once");
         let v1 = shared.db().query_row("SELECT id FROM videos WHERE fingerprint = 'v1'", [], |r| r.get(0)).unwrap();
