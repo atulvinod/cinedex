@@ -1,6 +1,6 @@
 import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { History, Shuffle, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { History, Play, Shuffle, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
@@ -9,9 +9,9 @@ import { HomeLayoutDialog } from "../components/HomeLayoutDialog";
 import { ScrollRow } from "../components/ScrollRow";
 import { smartLabelUrl } from "../components/SmartLabelDialog";
 import { Button, ConfirmDialog, EmptyState, PageHeader } from "../components/ui";
-import { VideoGrid } from "../components/VideoGrid";
+import { playItem, VideoGrid } from "../components/VideoGrid";
 import { faceUrl, personName, useFacesStatus } from "../lib/faces";
-import { formatTotalDuration, fromLibrary, relativeTime } from "../lib/format";
+import { formatTotalDuration, fromLibrary, relativeTime, thumbSrc } from "../lib/format";
 import { useHomeLayout, type HomeSectionId } from "../lib/homeSections";
 import { toastError } from "../store";
 
@@ -96,6 +96,61 @@ function WeekStrip({ addedThisWeek }: { addedThisWeek: number }) {
         Open stats
       </Link>
     </section>
+  );
+}
+
+/** New videos whose faces didn't match anyone you've named: who's in them is yours to say. */
+function UnknownFacesRow() {
+  const { data: status } = useFacesStatus();
+  const { data: videos = [] } = useQuery({ queryKey: ["people", "unknown-faces"], queryFn: api.unknownFaces, enabled: status?.model === "ready" });
+  if (!videos.length) return null;
+  return (
+    <Row
+      title="Who's in these?"
+      hint="new videos with faces Cinedex couldn't match to anyone you've named"
+      seeAll={
+        <Link to="/people?tab=who" className={seeAllClass}>
+          Name them
+        </Link>
+      }
+    >
+      <ScrollRow className="-mx-1 flex gap-4 px-1 pb-1 pt-1">
+        {videos.map(({ video, people }) => {
+          const src = thumbSrc(video);
+          return (
+            <div key={video.id} className="flex w-64 shrink-0 flex-col gap-2">
+              <button
+                onClick={() => playItem(fromLibrary(video), { startS: people[0]?.atS })}
+                disabled={!video.online}
+                title={`${video.filename}\nPlay from where they appear`}
+                className="group/thumb relative aspect-video overflow-hidden rounded-[10px] bg-gradient-to-br from-zinc-800 to-zinc-900 outline outline-2 outline-offset-2 outline-transparent hover:outline-violet-500/60 disabled:opacity-40"
+              >
+                {src && <img src={src} className="size-full object-cover" draggable={false} loading="lazy" />}
+                <span className="absolute inset-0 m-auto flex size-11 items-center justify-center rounded-full bg-violet-600 text-white opacity-0 shadow-lg transition group-hover/thumb:opacity-100">
+                  <Play className="ml-0.5 size-4 fill-current" />
+                </span>
+              </button>
+              <div className="truncate px-0.5 text-sm text-zinc-200" title={video.filename}>
+                {video.filename}
+              </div>
+              <div className="-mt-1 flex items-center gap-1.5 px-0.5">
+                {people.slice(0, 5).map((p) => (
+                  <Link key={p.personId} to={`/people/${p.personId}`} title={`${personName({ id: p.personId, name: p.name })}: name them`}>
+                    <img
+                      src={faceUrl(p.face)}
+                      className="size-9 rounded-full object-cover ring-2 ring-zinc-900 hover:ring-violet-500"
+                      draggable={false}
+                      loading="lazy"
+                    />
+                  </Link>
+                ))}
+                {people.length > 5 && <span className="text-xs text-zinc-500">+{people.length - 5}</span>}
+              </div>
+            </div>
+          );
+        })}
+      </ScrollRow>
+    </Row>
   );
 }
 
@@ -209,6 +264,7 @@ export function Home() {
       </Row>
     ),
     people: <PeopleRow />,
+    unknown: <UnknownFacesRow />,
     smart: smartRows.map((s, i) => {
       const videos = smartResults[i]?.data ?? [];
       if (!videos.length) return null;

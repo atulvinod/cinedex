@@ -7,7 +7,7 @@ import { api } from "./api";
 import type { FacesStatus, VisualStatus } from "./api/types";
 import { AutostartSwitch } from "./components/AutostartSwitch";
 import { useFacesStatus } from "./lib/faces";
-import { timeLeft, useVisualStatus } from "./lib/visual";
+import { timeLeft, useVisualFeature, useVisualStatus } from "./lib/visual";
 
 type Status = VisualStatus | FacesStatus;
 
@@ -68,6 +68,7 @@ function Job({ icon, title, s, onToggle }: { icon: ReactNode; title: string; s: 
 export function TrayPanel() {
   const qc = useQueryClient();
   const { data: visual } = useVisualStatus();
+  const visualOn = useVisualFeature();
   const { data: faces } = useFacesStatus();
   useEffect(() => {
     const un = Promise.all([
@@ -90,7 +91,7 @@ export function TrayPanel() {
         <span className="text-sm font-semibold">Cinedex</span>
         <span className="text-[11px] text-zinc-500">{busy ? "Indexing in the background" : "Nothing running"}</span>
       </div>
-      <Job icon={<ScanSearch className="size-4" />} title="Visual search" s={visual} onToggle={(on) => api.visualSetEnabled(on)} />
+      {visualOn && <Job icon={<ScanSearch className="size-4" />} title="Visual search" s={visual} onToggle={(on) => api.visualSetEnabled(on)} />}
       <Job icon={<Users className="size-4" />} title="People" s={faces} onToggle={(on) => api.facesSetEnabled(on)} />
       <div className="mt-auto px-1">
         <AutostartSwitch small label="Start with Windows to carry on indexing" />

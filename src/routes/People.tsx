@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import { Cpu, Download, EyeOff, Pause, Play, Users, Zap } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import type { FacesStatus, Person } from "../api/types";
 import { NamedPeople } from "../components/NamedPeople";
@@ -137,7 +137,10 @@ export function PeoplePage() {
     placeholderData: (prev) => prev,
   });
   const [search, setSearch] = useState("");
-  const [tab, setTab] = useState<Tab>("people");
+  // Other pages can open a tab directly, e.g. /people?tab=who.
+  const [params] = useSearchParams();
+  const asked = params.get("tab");
+  const [tab, setTab] = useState<Tab>(asked === "who" || asked === "others" || asked === "hidden" ? asked : "people");
   const [othersShown, setOthersShown] = useState(PAGE);
   const navigate = useNavigate();
 

@@ -179,6 +179,7 @@ export function SettingsPage() {
   };
 
   const player = settings?.preferred_player || "auto";
+  const visualOn = settings?.visual_search !== "off";
   const threshold = Number(settings?.watched_threshold || 0.9);
 
   return (
@@ -273,9 +274,39 @@ export function SettingsPage() {
         </div>
       </Section>
 
+      <Section id="features" title="Features" description="Turn off what you don't use; it disappears from the app.">
+        <button
+          role="switch"
+          aria-checked={visualOn}
+          onClick={async () => {
+            try {
+              const on = !visualOn;
+              await api.setSettings({ visual_search: on ? "on" : "off" });
+              // Off also pauses its indexing; on picks up where it left off.
+              await api.visualSetEnabled(on);
+              qc.invalidateQueries({ queryKey: ["settings"] });
+            } catch (e) {
+              toastError(e);
+            }
+          }}
+          className="flex items-start gap-3 text-left"
+        >
+          <span className={clsx("relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors", visualOn ? "bg-violet-600" : "bg-zinc-700")}>
+            <span className={clsx("absolute top-0.5 size-4 rounded-full bg-white shadow transition-[left]", visualOn ? "left-[18px]" : "left-0.5")} />
+          </span>
+          <span>
+            <span className="block text-sm text-zinc-200">Visual search</span>
+            <span className="block text-xs leading-relaxed text-zinc-500">
+              Search videos by what's on screen, and "Looks like this" in the details panel. Off hides it and pauses its indexing; what's
+              already indexed is kept, so turning it back on is instant.
+            </span>
+          </span>
+        </button>
+      </Section>
+
       <Section
         title="Background indexing"
-        description="Visual search and People index your videos in the background. Closing the window while they're working keeps Cinedex in the tray until they're done."
+        description="People (and visual search, if it's on) index your videos in the background. Closing the window while they're working keeps Cinedex in the tray until they're done."
       >
         <AutostartSwitch label="Start with Windows to carry on indexing" />
         <p className="mt-2 text-xs leading-relaxed text-zinc-500">

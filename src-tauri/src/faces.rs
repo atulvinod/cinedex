@@ -230,6 +230,18 @@ pub struct RecentPerson {
     pub watched: usize,
 }
 
+/// A recently added video whose people Cinedex couldn't match to anyone you've named.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnknownFaces {
+    pub video: LibraryVideo,
+    /// The people in it, none of them named yet.
+    pub people: Vec<VideoPerson>,
+}
+
+/// In a video, someone found in fewer frames than this is a passer-by, not who it's about.
+const MIN_FACES_IN_VIDEO: i64 = 3;
+
 /// Someone found in a particular video.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -936,6 +948,57 @@ impl Faces {
             .collect())
     }
 
+    /// Videos added in the last `days` days, newest first, where the faces didn't match anyone you've
+    /// named: nobody named appears, and at least one unnamed person is in it for more than a moment.
+    pub fn unknown_faces(&self, shared: &Shared, days: i64, limit: usize) -> Result<Vec<UnknownFaces>> {
+        let since = (chrono::Utc::now() - chrono::Duration::days(days)).to_rfc3339();
+        let recent: Vec<String> = {
+            let db = shared.db();
+            let mut stmt = db.prepare("SELECT fingerprint FROM videos WHERE first_seen >= ?1 ORDER BY first_seen DESC")?;
+            let rows = stmt.query_map([&since], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            rows
+        };
+        let done = lock(&self.done).clone();
+        let mut picked: Vec<(String, Vec<VideoPerson>)> = Vec::new();
+        {
+            let db = lock(&self.db);
+            let mut stmt = db.prepare(
+                "SELECT p.id, p.name, p.hidden, a.n, a.at_s, a.faces FROM appearances a JOIN people p ON p.id = a.person_id
+                 WHERE a.fingerprint = ?1 ORDER BY a.faces DESC",
+            )?;
+            for fp in recent.iter().filter(|fp| done.contains(*fp)) {
+                let rows: Vec<(i64, Option<String>, bool, i64, f64, i64)> = stmt
+                    .query_map([fp], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? != 0, r.get(3)?, r.get(4)?, r.get(5)?)))?
+                    .collect::<rusqlite::Result<_>>()?;
+                if rows.iter().any(|r| r.1.is_some()) {
+                    continue;
+                }
+                let mut seen = HashSet::new();
+                let people: Vec<VideoPerson> = rows
+                    .into_iter()
+                    .filter(|r| !r.2 && r.5 >= MIN_FACES_IN_VIDEO && seen.insert(r.0))
+                    .map(|(id, name, _, n, at_s, _)| VideoPerson { person_id: id, name, face: face_name(fp, n as usize), at_s })
+                    .collect();
+                if !people.is_empty() {
+                    picked.push((fp.clone(), people));
+                    if picked.len() >= limit {
+                        break;
+                    }
+                }
+            }
+        }
+        if picked.is_empty() {
+            return Ok(Vec::new());
+        }
+        let marks = vec!["?"; picked.len()].join(",");
+        let params: Vec<&dyn ToSql> = picked.iter().map(|(fp, _)| fp as &dyn ToSql).collect();
+        let mut videos: HashMap<String, LibraryVideo> = load_videos(&shared.db(), &shared.thumbs_dir, &format!("v.fingerprint IN ({marks})"), &params, "")?
+            .into_iter()
+            .map(|v| (v.fingerprint.clone(), v))
+            .collect();
+        Ok(picked.into_iter().filter_map(|(fp, people)| videos.remove(&fp).map(|video| UnknownFaces { video, people })).collect())
+    }
+
     /// The people in one video (not hidden ones), named people first, then by how often they appear.
     pub fn in_video(&self, shared: &Shared, video_id: i64) -> Result<Vec<VideoPerson>> {
         let fp: String = shared.db().query_row("SELECT fingerprint FROM videos WHERE id = ?", [video_id], |r| r.get(0))?;
@@ -1130,7 +1193,7 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         let thumbs = tempfile::tempdir().unwrap();
         let shared = Arc::new(Shared::new(crate::db::open_in_memory().unwrap(), thumbs.path().to_path_buf()));
-        for fp in ["v1", "v2", "v3"] {
+        for fp in ["v1", "v2", "v3", "v4"] {
             crate::library::upsert_video(&shared.db(), fp, 1, None, &format!("D:\\{fp}.mkv"), fp).unwrap();
         }
         let faces = Faces::start(data.path(), shared.clone(), Box::new(|_| {})).unwrap();
@@ -1163,13 +1226,17 @@ mod tests {
             }
         }
         assert!(faces.companions(&shared, a, 10, 1).unwrap().is_empty(), "Alice is alone in her videos");
+        assert!(faces.unknown_faces(&shared, 30, 10).unwrap().is_empty(), "named or passers-by only");
+        faces.file("v4", vec![(0, unit(7, 8, 0.0), 6, 12.0, 1.0)]).unwrap();
+        let unknown = faces.unknown_faces(&shared, 30, 10).unwrap();
+        assert_eq!(unknown.iter().map(|u| u.video.fingerprint.as_str()).collect::<Vec<_>>(), ["v4"]);
         let recent = faces.recently_watched(&shared, 10, 1).unwrap();
         assert_eq!(recent[0].person.id, a);
         assert_eq!((recent[0].last_watched_at.as_str(), recent[0].watched), ("2026-01-02T10:00:00Z", 2));
         assert!(recent.iter().all(|r| r.person.cover != "v3-f0.jpg"), "never watched");
         let alike = faces.similar_people(&shared, a).unwrap();
-        assert_eq!(alike.len(), 1, "everyone but Alice");
-        assert!(alike[0].similarity < 0.5, "the stranger in v3 isn't much like her");
+        assert_eq!(alike.len(), 2, "everyone but Alice: the strangers in v3 and v4");
+        assert!(alike.iter().all(|x| x.similarity < 0.5), "neither stranger is much like her");
         assert_eq!((people[0].name.as_deref(), people[0].videos), (Some("Alice"), 2));
 
         let sums = faces.summaries(&shared).unwrap();
@@ -1185,6 +1252,6 @@ mod tests {
         faces.split_off(wrong).unwrap();
         let left = faces.appearances(&shared, a).unwrap();
         assert_eq!(left.iter().map(|x| x.face.as_str()).collect::<Vec<_>>(), ["v2-f0.jpg"], "both v1 appearances moved out");
-        assert_eq!(faces.people(&shared).unwrap().len(), 3);
+        assert_eq!(faces.people(&shared).unwrap().len(), 4, "Alice, the split-off v1, and the two strangers");
     }
 }

@@ -7,7 +7,7 @@ import type { CardItem, LibraryVideo } from "../api/types";
 import { formatDuration, formatSize, formatTotalDuration, fromLibrary, progressOf, relativeTime, resolutionLabel, thumbSrc } from "../lib/format";
 import { usePreviewFrames, useSettled } from "../lib/frames";
 import { linkSubtitle, pickAndLinkSubtitle, unlinkSubtitle } from "../lib/subtitles";
-import { fromHit, useVisualStatus } from "../lib/visual";
+import { fromHit, useVisualFeature, useVisualStatus } from "../lib/visual";
 import { faceUrl, personName, useFacesStatus } from "../lib/faces";
 import { useNavigate } from "react-router-dom";
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
@@ -184,6 +184,7 @@ export function DetailPanel() {
 }
 
 function PanelContent({ item }: { item: CardItem }) {
+  const visualOn = useVisualFeature();
   const clearSelection = useUi((s) => s.clearSelection);
   const qc = useQueryClient();
   const id = item?.videoId ?? item?.video?.id ?? null;
@@ -427,7 +428,7 @@ Link it: load it every time this video plays`}
 
       {id != null && <PeopleInVideo id={id} />}
 
-      {id != null && <LooksLike id={id} />}
+      {id != null && visualOn && <LooksLike id={id} />}
 
       {!!details?.history.length && (
         <Section title="History">

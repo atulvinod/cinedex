@@ -1,14 +1,14 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Cpu, Download, Loader2, Pause, Play, ScanSearch, SearchX, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import type { VisualStatus } from "../api/types";
 import { CardSizeSlider } from "../components/CardSizeSlider";
 import { Button, EmptyState } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
 import { formatSize } from "../lib/format";
-import { fromHit, timeLeft, useVisualStatus } from "../lib/visual";
+import { fromHit, timeLeft, useVisualFeature, useVisualStatus } from "../lib/visual";
 import { toastError } from "../store";
 
 const EXAMPLES = ["a beach at sunset", "night, city lights", "snow", "a kitchen", "people on a stage", "red dress"];
@@ -88,6 +88,20 @@ function IndexPanel({ s }: { s: VisualStatus }) {
 }
 
 export function VisualPage() {
+  const visualOn = useVisualFeature();
+  if (!visualOn) {
+    return (
+      <div className="pt-5">
+        <EmptyState icon={<ScanSearch className="size-10" />} title="Visual search is turned off">
+          Turn it on again in <Link to="/settings#features" className="text-violet-300 hover:text-violet-200">Settings</Link>.
+        </EmptyState>
+      </div>
+    );
+  }
+  return <VisualSearch />;
+}
+
+function VisualSearch() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const q = params.get("q") ?? "";

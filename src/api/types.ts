@@ -262,6 +262,12 @@ export interface Companion {
   together: number;
 }
 
+/** A recently added video whose people didn't match anyone you've named. */
+export interface UnknownFaces {
+  video: LibraryVideo;
+  people: VideoPerson[];
+}
+
 /** Someone in the videos you watched lately. */
 export interface RecentPerson {
   person: Person;

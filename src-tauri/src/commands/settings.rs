@@ -18,6 +18,8 @@ const ALLOWED_KEYS: &[&str] = &[
     "preferred_player",
     "watched_threshold",
     "view_mode",
+    // "off" hides visual search everywhere (and its indexing is paused).
+    "visual_search",
 ];
 
 #[derive(Serialize)]
@@ -115,6 +117,7 @@ pub async fn add_favorite(state: State<'_, AppState>, path: String) -> Result<()
     )?;
     // Index the whole tree in the background so search covers it right away.
     state.indexer.scan(Path::new(&path).to_path_buf());
+    state.watcher.refresh();
     Ok(())
 }
 
@@ -124,6 +127,7 @@ pub async fn remove_favorite(state: State<'_, AppState>, path: String) -> Result
         .shared
         .db()
         .execute("DELETE FROM favorite_folders WHERE path = ?", [normalize_path(&path)])?;
+    state.watcher.refresh();
     Ok(())
 }
 

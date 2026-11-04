@@ -25,6 +25,7 @@ import { folderName, fromLibrary } from "../lib/format";
 import { browseUrl, parentFolder } from "./Sidebar";
 import { smartLabelUrl } from "./SmartLabelDialog";
 import { playItem } from "./VideoGrid";
+import { useVisualFeature } from "../lib/visual";
 
 interface Entry {
   key: string;
@@ -50,6 +51,7 @@ function useDebounced<T>(value: T, ms: number): T {
 
 /** Ctrl+K: jump to any page, label, smart label, favorite, drive, folder or video by name. */
 export function QuickJump({ onClose }: { onClose: () => void }) {
+  const visualOn = useVisualFeature();
   const navigate = useNavigate();
   const [text, setText] = useState("");
   const [active, setActive] = useState(0);
@@ -83,7 +85,7 @@ export function QuickJump({ onClose }: { onClose: () => void }) {
       { key: "p-home", group: "Pages", icon: icon(Home), label: "Home", run: go("/") },
       { key: "p-labels", group: "Pages", icon: icon(Tags), label: "Labels", run: go("/labels") },
       { key: "p-watch", group: "Pages", icon: icon(ListChecks), label: "Watchlist", run: go("/watchlist") },
-      { key: "p-visual", group: "Pages", icon: icon(ScanSearch), label: "Visual search", run: go("/visual") },
+      ...(visualOn ? [{ key: "p-visual", group: "Pages", icon: icon(ScanSearch), label: "Visual search", run: go("/visual") }] : []),
       { key: "p-people", group: "Pages", icon: icon(Users), label: "People", run: go("/people") },
       { key: "p-dupes", group: "Pages", icon: icon(Copy), label: "Duplicates", run: go("/duplicates") },
       { key: "p-drives", group: "Pages", icon: icon(HardDrive), label: "Drives", run: go("/drives") },
@@ -158,7 +160,7 @@ export function QuickJump({ onClose }: { onClose: () => void }) {
         : [],
     ];
     return groups.flatMap((g) => g.slice(0, PER_GROUP));
-  }, [needle, tags, smart, favorites, drives, folders, videos]);
+  }, [needle, tags, smart, favorites, drives, folders, videos, visualOn]);
 
   useEffect(() => setActive(0), [needle]);
   useEffect(() => {

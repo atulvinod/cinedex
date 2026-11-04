@@ -25,6 +25,7 @@ mod stats;
 mod state;
 mod tools;
 mod visual;
+mod watcher;
 
 use state::{AppState, Shared};
 use std::sync::Arc;
@@ -177,11 +178,37 @@ pub fn run() {
             let faces = faces::Faces::start(&data_dir, shared.clone(), Box::new(move |s| {
                 let _ = handle.emit("faces-status", s.clone());
             }))?;
-            app.manage(AppState { shared, indexer, backups_dir, visual, faces });
+            // New videos in pinned folders, as soon as they finish copying: indexed like an opened
+            // folder's, after which visual search and faces pick them up.
+            let watcher = {
+                let (db_shared, handle) = (shared.clone(), app.handle().clone());
+                watcher::Watcher::start(
+                    move || {
+                        commands::settings::favorite_paths(&db_shared.db())
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(std::path::PathBuf::from)
+                            .collect()
+                    },
+                    move |files| {
+                        if let Some(state) = handle.try_state::<AppState>() {
+                            state.indexer.ensure_file_media(files);
+                        }
+                    },
+                )
+            };
+            app.manage(AppState { shared, indexer, backups_dir, visual, faces, watcher });
             tray(app)?;
             if !background {
                 show_main(app.handle());
             }
+            // A video's length just became known (e.g. one the watcher found): it can be indexed now.
+            let handle = app.handle().clone();
+            app.listen_any("media-updated", move |_| {
+                let state = handle.state::<AppState>();
+                state.visual.wake();
+                state.faces.wake();
+            });
             // A finished scan may have found new videos: have the indexers look now, before the
             // quit-when-idle check below sees nothing to do.
             let handle = app.handle().clone();
@@ -328,6 +355,7 @@ pub fn run() {
             commands::faces::recently_watched_people,
             commands::faces::person_companions,
             commands::faces::people_summaries,
+            commands::faces::unknown_faces,
             commands::faces::rename_person,
             commands::faces::hide_person,
             commands::faces::merge_people,

@@ -11,6 +11,7 @@ import { VideoGrid } from "../components/VideoGrid";
 import { ViewModeToggle } from "../components/ViewModeToggle";
 import { fromLibrary } from "../lib/format";
 import { toastError, useUi } from "../store";
+import { useVisualFeature } from "../lib/visual";
 
 const quote = (name: string) => (/\s/.test(name) ? `"${name}"` : name);
 
@@ -42,6 +43,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 }
 
 export function SearchPage() {
+  const visualOn = useVisualFeature();
   const viewMode = useUi((s) => s.viewMode);
   const [params] = useSearchParams();
   const q = params.get("q") ?? "";
@@ -192,7 +194,7 @@ export function SearchPage() {
         </div>
       </div>
 
-      {plainWords && (
+      {plainWords && visualOn && (
         <button
           onClick={() => navigate(`/visual?q=${encodeURIComponent(plainWords)}`)}
           className="mb-4 flex items-center gap-2 text-[13px] text-violet-300 hover:text-violet-200"

@@ -4,6 +4,12 @@ import { api } from "../api";
 import type { CardItem, VisualHit } from "../api/types";
 import { fromLibrary } from "./format";
 
+/** Whether visual search is switched on in Settings (it is unless turned off). */
+export function useVisualFeature(): boolean {
+  const { data: settings } = useQuery({ queryKey: ["settings"], queryFn: api.getSettings, staleTime: 60_000 });
+  return settings?.visual_search !== "off";
+}
+
 /** Visual search status; kept current by the backend's `visual-status` events. */
 export function useVisualStatus() {
   return useQuery({ queryKey: ["visual-status"], queryFn: api.visualStatus, staleTime: Infinity });

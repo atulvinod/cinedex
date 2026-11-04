@@ -26,6 +26,8 @@ pub struct AppState {
     pub backups_dir: PathBuf,
     pub visual: Arc<crate::visual::Visual>,
     pub faces: Arc<crate::faces::Faces>,
+    /// Notices new videos in pinned folders while the app runs.
+    pub watcher: crate::watcher::Watcher,
 }
 
 impl AppState {

@@ -31,6 +31,7 @@ import { SmartLabelDialog, smartLabelUrl } from "./SmartLabelDialog";
 import { ConfirmDialog, ContextMenu } from "./ui";
 import { useWatchlist } from "../lib/watchlist";
 import { toastError, useUi } from "../store";
+import { useVisualFeature } from "../lib/visual";
 
 /** Folder URL; `select` highlights and scrolls to that file once the folder loads. */
 const MAX_SIDEBAR_LABELS = 10;
@@ -304,6 +305,7 @@ function SmartLabelItems() {
 }
 
 export function Sidebar() {
+  const visualOn = useVisualFeature();
   const { data: drives = [] } = useQuery({ queryKey: ["drives"], queryFn: api.listDrives, refetchInterval: 15_000 });
   const { data: favorites = [] } = useQuery({ queryKey: ["favorites"], queryFn: api.listFavorites });
   const { data: smart = [] } = useQuery({ queryKey: ["smart-labels"], queryFn: api.listSmartLabels });
@@ -393,7 +395,7 @@ export function Sidebar() {
               badge={watchlist.filter((i) => !i.done).length}
             />
             <NavItem to="/labels" icon={<Tags className="size-4" />} label="Labels" />
-            <NavItem to="/visual" icon={<ScanSearch className="size-4" />} label="Visual search" />
+            {visualOn && <NavItem to="/visual" icon={<ScanSearch className="size-4" />} label="Visual search" />}
             <NavItem to="/people" icon={<Users className="size-4" />} label="People" />
 
             {/* Pinned folders and smart labels, together. */}

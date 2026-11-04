@@ -1,6 +1,6 @@
 //! People: faces found in videos, grouped by person.
 use crate::error::{Error, Result};
-use crate::faces::{Appearance, Companion, PersonSummary, FacesStatus, NameSuggestion, Person, RecentPerson, SimilarPerson, VideoPerson};
+use crate::faces::{Appearance, Companion, PersonSummary, UnknownFaces, FacesStatus, NameSuggestion, Person, RecentPerson, SimilarPerson, VideoPerson};
 use crate::state::AppState;
 use tauri::State;
 
@@ -47,6 +47,15 @@ pub async fn get_person(state: State<'_, AppState>, id: i64) -> Result<Option<Pe
 pub async fn person_appearances(state: State<'_, AppState>, id: i64) -> Result<Vec<Appearance>> {
     let (faces, shared) = (state.faces.clone(), state.shared.clone());
     tauri::async_runtime::spawn_blocking(move || faces.appearances(&shared, id))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))?
+}
+
+/// Recently added videos whose faces didn't match anyone you've named, for Home.
+#[tauri::command]
+pub async fn unknown_faces(state: State<'_, AppState>) -> Result<Vec<UnknownFaces>> {
+    let (faces, shared) = (state.faces.clone(), state.shared.clone());
+    tauri::async_runtime::spawn_blocking(move || faces.unknown_faces(&shared, 30, 20))
         .await
         .map_err(|e| Error::msg(e.to_string()))?
 }
