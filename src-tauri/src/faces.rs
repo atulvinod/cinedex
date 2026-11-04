@@ -188,6 +188,17 @@ fn suggest_names(names: &[String], common: &HashSet<String>) -> Vec<NameSuggesti
     found.into_iter().map(|(name, videos)| NameSuggestion { name: title_case(&name), videos, of: n }).collect()
 }
 
+/// Someone in the videos you've watched lately.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentPerson {
+    pub person: Person,
+    /// When you last watched a video they're in.
+    pub last_watched_at: String,
+    /// How many of their videos you've watched.
+    pub watched: usize,
+}
+
 /// Someone found in a particular video.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -766,6 +777,50 @@ impl Faces {
             .collect())
     }
 
+    /// People in the videos you've watched, the most recently watched first. Hidden people are
+    /// left out, and unnamed ones unless they're in at least `min_videos` videos (passers-by).
+    pub fn recently_watched(&self, shared: &Shared, limit: usize, min_videos: usize) -> Result<Vec<RecentPerson>> {
+        let watched: Vec<(String, String)> = {
+            let db = shared.db();
+            let mut stmt = db.prepare(
+                "SELECT v.fingerprint, MAX(COALESCE(h.ended_at, h.started_at)) AS last
+                 FROM watch_history h JOIN videos v ON v.id = h.video_id
+                 GROUP BY v.id ORDER BY last DESC LIMIT 500",
+            )?;
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+            rows
+        };
+        // Person -> (last watched, videos watched); the rows come newest first.
+        let mut seen: HashMap<i64, (String, usize)> = HashMap::new();
+        let mut order: Vec<i64> = Vec::new();
+        {
+            let db = lock(&self.db);
+            let mut stmt = db.prepare("SELECT DISTINCT person_id FROM appearances WHERE fingerprint = ?")?;
+            for (fp, last) in &watched {
+                for person in stmt.query_map([fp], |r| r.get::<_, i64>(0))?.flatten() {
+                    match seen.get_mut(&person) {
+                        Some(e) => e.1 += 1,
+                        None => {
+                            seen.insert(person, (last.clone(), 1));
+                            order.push(person);
+                        }
+                    }
+                }
+            }
+        }
+        let mut people: HashMap<i64, Person> = self.people(shared)?.into_iter().map(|p| (p.id, p)).collect();
+        Ok(order
+            .into_iter()
+            .filter_map(|id| people.remove(&id).map(|p| (id, p)))
+            .filter(|(_, p)| !p.hidden && (p.name.is_some() || p.videos >= min_videos))
+            .take(limit)
+            .map(|(id, person)| {
+                let (last_watched_at, watched) = seen.remove(&id).expect("seen while ordering");
+                RecentPerson { person, last_watched_at, watched }
+            })
+            .collect())
+    }
+
     /// The people in one video (not hidden ones), named people first, then by how often they appear.
     pub fn in_video(&self, shared: &Shared, video_id: i64) -> Result<Vec<VideoPerson>> {
         let fp: String = shared.db().query_row("SELECT fingerprint FROM videos WHERE id = ?", [video_id], |r| r.get(0))?;
@@ -980,6 +1035,20 @@ mod tests {
         faces.merge(a, &[b]).unwrap();
         let people = faces.people(&shared).unwrap();
         assert_eq!(people.len(), 2);
+        {
+            let db = shared.db();
+            for (fp, at) in [("v1", "2026-01-01T10:00:00Z"), ("v2", "2026-01-02T10:00:00Z")] {
+                db.execute(
+                    "INSERT INTO watch_history(video_id, started_at) SELECT id, ?2 FROM videos WHERE fingerprint = ?1",
+                    params![fp, at],
+                )
+                .unwrap();
+            }
+        }
+        let recent = faces.recently_watched(&shared, 10, 1).unwrap();
+        assert_eq!(recent[0].person.id, a);
+        assert_eq!((recent[0].last_watched_at.as_str(), recent[0].watched), ("2026-01-02T10:00:00Z", 2));
+        assert!(recent.iter().all(|r| r.person.cover != "v3-f0.jpg"), "never watched");
         let alike = faces.similar_people(&shared, a).unwrap();
         assert_eq!(alike.len(), 1, "everyone but Alice");
         assert!(alike[0].similarity < 0.5, "the stranger in v3 isn't much like her");

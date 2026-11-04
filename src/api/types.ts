@@ -243,6 +243,14 @@ export interface Person {
   cover: string;
 }
 
+/** Someone in the videos you watched lately. */
+export interface RecentPerson {
+  person: Person;
+  lastWatchedAt: string;
+  /** How many of their videos you've watched. */
+  watched: number;
+}
+
 /** A likely name for someone, found in `videos` of the `of` file and folder names of their videos. */
 export interface NameSuggestion {
   name: string;
