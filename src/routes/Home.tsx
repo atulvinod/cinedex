@@ -196,6 +196,41 @@ function PeopleRow() {
   );
 }
 
+/** The shape of Home while its data loads: the week strip and a few rows of cards, pulsing. */
+function HomeSkeleton() {
+  const bar = "rounded bg-zinc-800/70";
+  return (
+    <div aria-busy="true" aria-label="Loading Home" className="animate-pulse">
+      <div className="mb-5 flex items-end justify-between">
+        <div className={clsx(bar, "h-6 w-24")} />
+        <div className={clsx(bar, "h-8 w-28 rounded-lg")} />
+      </div>
+      <div className="mb-8 flex items-center gap-7 rounded-xl border border-zinc-800/80 bg-zinc-900/40 px-5 py-4">
+        {[40, 24, 28].map((w, i) => (
+          <div key={i} className="flex flex-col gap-2">
+            <div className={clsx(bar, "h-3 w-14")} />
+            <div className={bar} style={{ height: 22, width: `${w * 4}px` }} />
+          </div>
+        ))}
+      </div>
+      {[0, 1, 2].map((row) => (
+        <section key={row} className="mb-8">
+          <div className={clsx(bar, "mb-3 h-5 w-44")} />
+          <div className="flex gap-4 overflow-hidden">
+            {Array.from({ length: 6 }, (_, i) => (
+              <div key={i} className="w-64 shrink-0">
+                <div className="aspect-video rounded-[10px] bg-zinc-800/70" />
+                <div className={clsx(bar, "mt-2.5 h-3.5 w-48")} />
+                <div className={clsx(bar, "mt-2 h-3 w-28")} />
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 export function Home() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["home"], queryFn: api.getHome });
@@ -237,7 +272,7 @@ export function Home() {
     },
   ];
 
-  if (isLoading || !data) return null;
+  if (isLoading || !data) return <HomeSkeleton />;
   const hasHistory = data.recent.length > 0;
   const rediscover = seed != null && shuffled ? shuffled : data.rediscover;
   const hasLibrary = hasHistory || data.recentlyAdded.length > 0;
