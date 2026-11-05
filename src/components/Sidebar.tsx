@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
   ChevronRight,
+  ChevronsDownUp,
   Folder,
   HardDrive,
   Home,
@@ -82,8 +83,24 @@ function readCollapsed(id: string) {
   }
 }
 
-/** A sidebar heading that folds its items away; each section remembers its state. */
-function Section({ id, title, count, children }: { id: string; title: string; count?: number; children: React.ReactNode }) {
+/** Folder nodes listening for "collapse everything" from the Drives heading. */
+const collapseAll = new Set<() => void>();
+
+/** A sidebar heading that folds its items away; each section remembers its state. `action`
+ *  sits at the right of the heading while the section is open. */
+function Section({
+  id,
+  title,
+  count,
+  action,
+  children,
+}: {
+  id: string;
+  title: string;
+  count?: number;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   const [collapsed, setCollapsed] = useState(() => readCollapsed(id));
   const toggle = () => {
     const next = !collapsed;
@@ -97,21 +114,24 @@ function Section({ id, title, count, children }: { id: string; title: string; co
   };
   return (
     <>
-      <button
-        onClick={toggle}
-        aria-expanded={!collapsed}
-        title={collapsed ? `Show ${title.toLowerCase()}` : `Hide ${title.toLowerCase()}`}
-        className="group mb-1 mt-5 flex w-full items-center gap-1 rounded px-2.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 hover:text-zinc-300"
-      >
-        <span>{title}</span>
-        {collapsed && count != null && <span className="font-normal normal-case tracking-normal text-zinc-600">{count}</span>}
-        <ChevronRight
-          className={clsx(
-            "ml-auto size-3.5 transition-transform",
-            !collapsed && "rotate-90 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
-          )}
-        />
-      </button>
+      <div className="group mb-1 mt-5 flex items-center gap-1">
+        <button
+          onClick={toggle}
+          aria-expanded={!collapsed}
+          title={collapsed ? `Show ${title.toLowerCase()}` : `Hide ${title.toLowerCase()}`}
+          className="flex min-w-0 flex-1 items-center gap-1 rounded px-2.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 hover:text-zinc-300"
+        >
+          <span>{title}</span>
+          {collapsed && count != null && <span className="font-normal normal-case tracking-normal text-zinc-600">{count}</span>}
+          <ChevronRight
+            className={clsx(
+              "ml-auto size-3.5 transition-transform",
+              !collapsed && "rotate-90 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
+            )}
+          />
+        </button>
+        {!collapsed && action}
+      </div>
       {!collapsed && children}
     </>
   );
@@ -139,6 +159,13 @@ function FolderNode({
   useEffect(() => {
     if (isAncestor) setOpen(true);
   }, [isAncestor, current]);
+  useEffect(() => {
+    const close = () => setOpen(false);
+    collapseAll.add(close);
+    return () => {
+      collapseAll.delete(close);
+    };
+  }, []);
   const { data: children } = useQuery({
     queryKey: ["subfolders", path],
     queryFn: () => api.listSubfolders(path),
@@ -463,7 +490,21 @@ export function Sidebar() {
             </Section>
           )}
 
-          <Section id="drives" title="Drives" count={drives.length}>
+          <Section
+            id="drives"
+            title="Drives"
+            count={drives.length}
+            action={
+              <button
+                onClick={() => collapseAll.forEach((close) => close())}
+                title="Collapse all folders"
+                aria-label="Collapse all folders"
+                className="mr-1 rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+              >
+                <ChevronsDownUp className="size-3.5" />
+              </button>
+            }
+          >
               {drives.map((d) => (
                 <FolderNode
                   key={d.path}
