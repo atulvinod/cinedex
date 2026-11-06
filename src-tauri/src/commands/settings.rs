@@ -78,6 +78,17 @@ pub async fn set_autostart(enabled: bool) -> Result<()> {
     crate::autostart::set(enabled)
 }
 
+/// Whether Explorer's right-click menu has "Add to Cinedex watchlist".
+#[tauri::command]
+pub async fn get_shell_menu() -> Result<bool> {
+    Ok(crate::shellmenu::enabled())
+}
+
+#[tauri::command]
+pub async fn set_shell_menu(enabled: bool) -> Result<()> {
+    crate::shellmenu::set(enabled)
+}
+
 #[tauri::command]
 pub async fn clear_thumbnail_cache(state: State<'_, AppState>) -> Result<()> {
     for e in std::fs::read_dir(&state.shared.thumbs_dir)?.flatten() {

@@ -67,6 +67,66 @@ pub fn add(conn: &Connection, video_ids: &[i64], folders: &[String]) -> Result<u
     Ok(added)
 }
 
+/// What adding files and folders from outside (Explorer's menu) did.
+#[derive(Debug, Default, PartialEq)]
+pub struct Intake {
+    pub videos: usize,
+    pub folders: usize,
+    /// Already on the list.
+    pub already: usize,
+    /// Not a folder or a video, or not readable.
+    pub skipped: usize,
+    /// Videos newly put on the list, so their thumbnails and length can be made.
+    pub new_files: Vec<std::path::PathBuf>,
+}
+
+/// Put folders and video files on the watchlist by path, adding videos to the library first.
+pub fn add_paths(shared: &crate::state::Shared, paths: &[std::path::PathBuf]) -> Result<Intake> {
+    let mut out = Intake::default();
+    for path in paths {
+        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        if path.is_dir() {
+            if add(&shared.db(), &[], &[path.to_string_lossy().to_string()])? > 0 {
+                out.folders += 1;
+            } else {
+                out.already += 1;
+            }
+        } else if path.is_file() && crate::srt::is_video(&name) {
+            match crate::library::ensure_indexed(shared, path) {
+                Ok(id) if add(&shared.db(), &[id], &[])? > 0 => {
+                    out.videos += 1;
+                    out.new_files.push(path.clone());
+                }
+                Ok(_) => out.already += 1,
+                Err(_) => out.skipped += 1,
+            }
+        } else {
+            out.skipped += 1;
+        }
+    }
+    Ok(out)
+}
+
+/// A one-line summary of an [`Intake`] for a notification.
+pub fn intake_message(i: &Intake) -> String {
+    let n = |count: usize, one: &str, many: &str| format!("{count} {}", if count == 1 { one } else { many });
+    let mut added = Vec::new();
+    if i.videos > 0 {
+        added.push(n(i.videos, "video", "videos"));
+    }
+    if i.folders > 0 {
+        added.push(n(i.folders, "folder", "folders"));
+    }
+    let mut msg = if added.is_empty() { "Nothing new added".to_string() } else { format!("Added {} to your watchlist", added.join(" and ")) };
+    if i.already > 0 {
+        msg.push_str(&format!(" · {} already on it", i.already));
+    }
+    if i.skipped > 0 {
+        msg.push_str(&format!(" · {} skipped (not a video or folder)", i.skipped));
+    }
+    msg
+}
+
 /// Rewrite positions to follow `ids`; items not mentioned keep their relative order after them.
 pub fn reorder(conn: &mut Connection, ids: &[i64]) -> Result<()> {
     let mut all: Vec<i64> = {
@@ -163,6 +223,24 @@ pub async fn clear_watchlist(state: State<'_, AppState>, only_done: bool) -> Res
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adds_folders_and_videos_by_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let thumbs = tempfile::tempdir().unwrap();
+        let shared = crate::state::Shared::new(crate::db::open_in_memory().unwrap(), thumbs.path().to_path_buf());
+        let video = dir.path().join("clip.mkv");
+        std::fs::write(&video, b"some video bytes").unwrap();
+        let notes = dir.path().join("notes.txt");
+        std::fs::write(&notes, b"text").unwrap();
+        let first = add_paths(&shared, &[video.clone(), dir.path().to_path_buf(), notes]).unwrap();
+        assert_eq!((first.videos, first.folders, first.already, first.skipped), (1, 1, 0, 1));
+        assert_eq!(first.new_files, vec![video.clone()]);
+        assert_eq!(intake_message(&first), "Added 1 video and 1 folder to your watchlist · 1 skipped (not a video or folder)");
+        let again = add_paths(&shared, &[video]).unwrap();
+        assert_eq!((again.videos, again.already), (0, 1));
+        assert_eq!(intake_message(&again), "Nothing new added · 1 already on it");
+    }
+
     use super::*;
     use crate::library::upsert_video;
 

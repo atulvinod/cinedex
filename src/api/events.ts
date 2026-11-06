@@ -24,6 +24,8 @@ export function useBackendEvents() {
       listen<VisualStatus>("visual-status", (e) => {
         qc.setQueryData(["visual-status"], e.payload);
       }),
+      // Items added from Explorer's right-click menu.
+      listen("watchlist-changed", () => qc.invalidateQueries({ queryKey: ["watchlist"] })),
       listen<FacesStatus>("faces-status", (e) => {
         qc.setQueryData(["faces-status"], e.payload);
       }),

@@ -147,6 +147,20 @@ function BackupSection() {
   );
 }
 
+function ShellMenuSwitch() {
+  const qc = useQueryClient();
+  const { data: on = false } = useQuery({ queryKey: ["shell-menu"], queryFn: api.getShellMenu, staleTime: Infinity });
+  const toggle = () => api.setShellMenu(!on).then(() => qc.invalidateQueries({ queryKey: ["shell-menu"] }), toastError);
+  return (
+    <button role="switch" aria-checked={on} onClick={toggle} className="flex items-center gap-2.5 text-left">
+      <span className={clsx("relative h-5 w-9 shrink-0 rounded-full transition-colors", on ? "bg-violet-600" : "bg-zinc-700")}>
+        <span className={clsx("absolute top-0.5 size-4 rounded-full bg-white shadow transition-[left]", on ? "left-[18px]" : "left-0.5")} />
+      </span>
+      <span className="text-sm text-zinc-300">Add to watchlist from Explorer's right-click menu</span>
+    </button>
+  );
+}
+
 export function SettingsPage() {
   const qc = useQueryClient();
   const toast = useUi((s) => s.toast);
@@ -302,6 +316,15 @@ export function SettingsPage() {
             </span>
           </span>
         </button>
+      </Section>
+
+      <Section title="Windows Explorer" description="Right-click a folder or a video in Explorer to put it on your watchlist.">
+        <ShellMenuSwitch />
+        <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+          Adds <span className="text-zinc-300">Add to Cinedex watchlist</span> to Explorer's right-click menu for folders and video files.
+          On Windows 11 it's under <span className="text-zinc-300">Show more options</span> (or Shift + right-click). Select several items to
+          add them together. If Cinedex isn't open it starts quietly in the tray, adds them and closes again.
+        </p>
       </Section>
 
       <Section

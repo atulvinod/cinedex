@@ -32,6 +32,8 @@ ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "
 regex = "1"
 jpeg-encoder = "0.6"
 notify = "6.1"
+tauri-plugin-single-instance = "2"
+tauri-plugin-notification = "2"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Graphics_Dxgi"] }

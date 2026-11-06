@@ -20,6 +20,7 @@ mod media;
 mod player;
 mod query;
 mod rename;
+mod shellmenu;
 mod srt;
 mod stats;
 mod state;
@@ -103,6 +104,45 @@ fn toggle_flyout(app: &AppHandle, icon: tauri::Rect) {
     let _ = window.set_focus();
 }
 
+/// Paths from Explorer's "Add to Cinedex watchlist", gathered for a moment: selecting several items
+/// starts one Cinedex per item, and they all arrive here.
+static WATCHLIST_INBOX: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+static INBOX_SCHEDULED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn queue_for_watchlist(app: &AppHandle, paths: Vec<std::path::PathBuf>) {
+    use std::sync::atomic::Ordering;
+    if let Ok(mut inbox) = WATCHLIST_INBOX.lock() {
+        inbox.extend(paths);
+    }
+    if INBOX_SCHEDULED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        // Wait for the rest of a multi-item selection, and for startup if Cinedex was just opened.
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        while app.try_state::<AppState>().is_none() {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        INBOX_SCHEDULED.store(false, Ordering::SeqCst);
+        let paths: Vec<std::path::PathBuf> = WATCHLIST_INBOX.lock().map(|mut i| std::mem::take(&mut *i)).unwrap_or_default();
+        if paths.is_empty() {
+            return;
+        }
+        let state = app.state::<AppState>();
+        let message = match commands::watchlist::add_paths(&state.shared, &paths) {
+            Ok(intake) => {
+                state.indexer.ensure_file_media(intake.new_files.clone());
+                let _ = app.emit("watchlist-changed", ());
+                commands::watchlist::intake_message(&intake)
+            }
+            Err(e) => format!("Couldn't add to your watchlist: {e}"),
+        };
+        use tauri_plugin_notification::NotificationExt;
+        let _ = app.notification().builder().title("Cinedex").body(message).show();
+    });
+}
+
 #[tauri::command]
 fn tray_open_main(app: AppHandle) {
     if let Some(w) = app.get_webview_window("tray") {
@@ -144,14 +184,29 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // One Cinedex at a time: a second start hands its arguments over and exits.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if let Some(paths) = shellmenu::watchlist_args(&argv) {
+                queue_for_watchlist(app, paths);
+            } else if !argv.iter().any(|a| a == autostart::BACKGROUND_FLAG) {
+                show_main(app);
+            }
+        }))
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         // Native file drags out of the window (e.g. subtitles onto VLC).
         .plugin(tauri_plugin_drag::init())
         .setup(|app| {
             // Started with Windows: stay in the tray, and give the drives a minute before indexing.
-            let background = std::env::args().any(|a| a == autostart::BACKGROUND_FLAG);
+            let args: Vec<String> = std::env::args().collect();
+            let background = args.iter().any(|a| a == autostart::BACKGROUND_FLAG);
             if background {
                 autostart::delay_indexing(autostart::SIGN_IN_DELAY);
+            }
+            // Started from Explorer's menu: add the items quietly from the tray, no window.
+            let from_explorer = shellmenu::watchlist_args(&args);
+            if let Some(paths) = from_explorer.clone() {
+                queue_for_watchlist(app.handle(), paths);
             }
             let data_dir = app.path().app_data_dir()?;
             // Before the first open after the rename, bring over the old "Video Organizer" library.
@@ -199,7 +254,7 @@ pub fn run() {
             };
             app.manage(AppState { shared, indexer, backups_dir, visual, faces, watcher });
             tray(app)?;
-            if !background {
+            if !background && from_explorer.is_none() {
                 show_main(app.handle());
             }
             // A video's length just became known (e.g. one the watcher found): it can be indexed now.
@@ -341,6 +396,8 @@ pub fn run() {
             tray_open_main,
             commands::settings::get_autostart,
             commands::settings::set_autostart,
+            commands::settings::get_shell_menu,
+            commands::settings::set_shell_menu,
             tray_quit,
             commands::faces::faces_status,
             commands::faces::faces_download_model,
