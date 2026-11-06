@@ -203,6 +203,10 @@ pub fn run() {
             if background {
                 autostart::delay_indexing(autostart::SIGN_IN_DELAY);
             }
+            // Keep Explorer's menu entries current (entries added by newer versions, for example).
+            if shellmenu::enabled() {
+                let _ = shellmenu::set(true);
+            }
             // Started from Explorer's menu: add the items quietly from the tray, no window.
             let from_explorer = shellmenu::watchlist_args(&args);
             if let Some(paths) = from_explorer.clone() {

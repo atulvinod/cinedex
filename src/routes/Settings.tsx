@@ -321,7 +321,8 @@ export function SettingsPage() {
       <Section title="Windows Explorer" description="Right-click a folder or a video in Explorer to put it on your watchlist.">
         <ShellMenuSwitch />
         <p className="mt-2 text-xs leading-relaxed text-zinc-500">
-          Adds <span className="text-zinc-300">Add to Cinedex watchlist</span> to Explorer's right-click menu for folders and video files.
+          Adds <span className="text-zinc-300">Add to Cinedex watchlist</span> to Explorer's right-click menu for folders and video files,
+          and <span className="text-zinc-300">Add this folder to Cinedex watchlist</span> when you right-click the empty space in an open folder.
           On Windows 11 it's under <span className="text-zinc-300">Show more options</span> (or Shift + right-click). Select several items to
           add them together. If Cinedex isn't open it starts quietly in the tray, adds them and closes again.
         </p>

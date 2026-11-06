@@ -1,4 +1,5 @@
-//! "Add to Cinedex watchlist" in Explorer's right-click menu, for folders and video files.
+//! "Add to Cinedex watchlist" in Explorer's right-click menu, for folders and video files, and
+//! "Add this folder to Cinedex watchlist" when right-clicking the empty space of an open folder.
 //!
 //! These are classic menu entries for this user only (no admin rights): on Windows 11 they appear
 //! under "Show more options". Each selected item starts `cinedex.exe --watchlist-add <path>`; the
@@ -21,6 +22,9 @@ mod imp {
 
     const VERB: &str = "CinedexWatchlist";
     const LABEL: &str = "Add to Cinedex watchlist";
+    const BACKGROUND_LABEL: &str = "Add this folder to Cinedex watchlist";
+    /// The open folder's background menu; `%V` is that folder.
+    const BACKGROUND_KEY: &str = r"Software\Classes\Directory\Background\shell\CinedexWatchlist";
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -33,12 +37,22 @@ mod imp {
             .collect()
     }
 
+    /// Every key the entries add, for removing them.
+    fn all_keys() -> Vec<String> {
+        keys().into_iter().chain(std::iter::once(BACKGROUND_KEY.to_string())).collect()
+    }
+
     fn exe() -> Result<String> {
         Ok(std::env::current_exe()?.display().to_string())
     }
 
+    /// `target` is `%1` (the clicked item) or `%V` (the open folder).
+    fn command_for(target: &str) -> Result<String> {
+        Ok(format!("\"{}\" {} \"{target}\"", exe()?, super::WATCHLIST_FLAG))
+    }
+
     fn command() -> Result<String> {
-        Ok(format!("\"{}\" {} \"%1\"", exe()?, super::WATCHLIST_FLAG))
+        command_for("%1")
     }
 
     fn set_value(key: &str, name: Option<&str>, value: &str) -> Result<()> {
@@ -89,8 +103,11 @@ mod imp {
                 set_value(&key, Some("Icon"), &format!("\"{exe}\",0"))?;
                 set_value(&format!(r"{key}\command"), None, &command)?;
             }
+            set_value(BACKGROUND_KEY, Some("MUIVerb"), BACKGROUND_LABEL)?;
+            set_value(BACKGROUND_KEY, Some("Icon"), &format!("\"{exe}\",0"))?;
+            set_value(&format!(r"{BACKGROUND_KEY}\command"), None, &command_for("%V")?)?;
         } else {
-            for key in keys() {
+            for key in all_keys() {
                 let key = wide(&key);
                 // Missing already (2) is fine.
                 let status = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, key.as_ptr()) };
