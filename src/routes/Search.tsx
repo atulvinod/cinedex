@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { Pencil, Save, ScanSearch, SearchX, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { faceUrl, personName, plainSearchWords, usePeopleMatching } from "../lib/faces";
 import { api } from "../api";
 import { CardSizeSlider } from "../components/CardSizeSlider";
 import { SmartLabelDialog } from "../components/SmartLabelDialog";
@@ -86,10 +87,8 @@ export function SearchPage() {
   const rows = [...FILTER_ROWS, ...(driveChips.length > 1 ? [{ label: "Drive", chips: driveChips }] : [])];
   const changed = !!smart && q.trim() !== smart.query.trim();
   // The words that aren't filters, which visual search can look for instead.
-  const plainWords = tokens(q)
-    .filter((t) => !/^-?[a-z]+:/i.test(t))
-    .join(" ")
-    .replace(/"/g, "");
+  const plainWords = plainSearchWords(q);
+  const people = usePeopleMatching(plainWords);
   const count = `${results.length}${results.length === 1000 ? "+" : ""} video${results.length === 1 ? "" : "s"}`;
 
   return (
@@ -194,6 +193,28 @@ export function SearchPage() {
         </div>
       </div>
 
+      {people.length > 0 && (
+        <section className="mb-6">
+          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-subtle">People</h2>
+          <div className="flex flex-wrap gap-2">
+            {people.map((p) => (
+              <Link
+                key={p.id}
+                to={`/people/${p.id}`}
+                className="flex items-center gap-3 rounded-full border border-zinc-800 bg-zinc-900/60 py-1 pl-1 pr-4 hover:border-violet-500/60 hover:bg-zinc-800"
+              >
+                <img src={faceUrl(p.cover)} alt="" className="size-10 rounded-full bg-zinc-800 object-cover" />
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium text-zinc-100">{personName(p)}</span>
+                  <span className="block text-xs text-subtle">
+                    {p.videos} video{p.videos === 1 ? "" : "s"}
+                  </span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
       {plainWords && visualOn && (
         <button
           onClick={() => navigate(`/visual?q=${encodeURIComponent(plainWords)}`)}

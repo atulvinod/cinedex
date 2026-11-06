@@ -22,6 +22,7 @@ import { StatsPage } from "./routes/Stats";
 import { WatchlistPage } from "./routes/Watchlist";
 import { useUi } from "./store";
 import { useWatchlist } from "./lib/watchlist";
+import { faceUrl, personName, plainSearchWords, usePeopleMatching } from "./lib/faces";
 import clsx from "clsx";
 
 function SearchBox() {
@@ -29,9 +30,14 @@ function SearchBox() {
   const loc = useLocation();
   const urlQuery = loc.pathname === "/search" ? new URLSearchParams(loc.search).get("q") ?? "" : "";
   const [value, setValue] = useState(urlQuery);
+  const [open, setOpen] = useState(false);
+  // -1 is "search videos"; 0.. picks a person.
+  const [active, setActive] = useState(-1);
   const ref = useRef<HTMLInputElement>(null);
+  const people = usePeopleMatching(plainSearchWords(value), 5);
 
   useEffect(() => setValue(urlQuery), [urlQuery]);
+  useEffect(() => setActive(-1), [value]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -45,22 +51,93 @@ function SearchBox() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const showList = open && people.length > 0;
+  const go = (to: string) => {
+    setOpen(false);
+    ref.current?.blur();
+    navigate(to);
+  };
+
   return (
     <form
       className="relative w-full max-w-xl"
       onSubmit={(e) => {
         e.preventDefault();
-        navigate(`/search?q=${encodeURIComponent(value.trim())}`);
+        if (showList && active >= 0) go(`/people/${people[active].id}`);
+        else go(`/search?q=${encodeURIComponent(value.trim())}`);
       }}
     >
       <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle" />
       <input
         ref={ref}
         value={value}
-        onChange={(e) => setValue(e.target.value)}
-        placeholder="Search by name or tag:anime -tag:seen is:unwatched   (Ctrl+F)"
+        onChange={(e) => {
+          setValue(e.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(e) => {
+          if (!showList) return;
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setActive((a) => (a + 1 >= people.length ? -1 : a + 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setActive((a) => (a <= -1 ? people.length - 1 : a - 1));
+          } else if (e.key === "Escape") {
+            setOpen(false);
+          }
+        }}
+        role="combobox"
+        aria-expanded={showList}
+        aria-controls="search-suggestions"
+        aria-activedescendant={showList && active >= 0 ? `search-person-${people[active].id}` : undefined}
+        placeholder="Search videos, people, or tag:anime -tag:seen is:unwatched   (Ctrl+F)"
         className="w-full rounded-lg border border-zinc-800 bg-zinc-900 py-2 pl-9 pr-3 text-sm text-zinc-100 outline-none placeholder:text-subtle focus:border-violet-500"
       />
+      {showList && (
+        <div
+          id="search-suggestions"
+          role="listbox"
+          // Keep focus in the box while clicking a row.
+          onMouseDown={(e) => e.preventDefault()}
+          className="absolute inset-x-0 top-full z-50 mt-1.5 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900 py-1 shadow-xl shadow-black/40"
+        >
+          <button
+            type="submit"
+            role="option"
+            aria-selected={active === -1}
+            onMouseEnter={() => setActive(-1)}
+            className={clsx("flex w-full items-center gap-3 px-3 py-2 text-left text-sm", active === -1 ? "bg-zinc-800 text-zinc-50" : "text-zinc-300")}
+          >
+            <Search className="size-4 shrink-0 text-subtle" />
+            <span className="truncate">
+              Search videos for “<span className="text-zinc-100">{value.trim()}</span>”
+            </span>
+            <span className="ml-auto shrink-0 text-xs text-subtle">Enter</span>
+          </button>
+          <div className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-subtle">People</div>
+          {people.map((p, i) => (
+            <button
+              key={p.id}
+              id={`search-person-${p.id}`}
+              type="button"
+              role="option"
+              aria-selected={active === i}
+              onMouseEnter={() => setActive(i)}
+              onClick={() => go(`/people/${p.id}`)}
+              className={clsx("flex w-full items-center gap-3 px-3 py-1.5 text-left text-sm", active === i ? "bg-zinc-800 text-zinc-50" : "text-zinc-300")}
+            >
+              <img src={faceUrl(p.cover)} alt="" className="size-8 shrink-0 rounded-full bg-zinc-800 object-cover" />
+              <span className="truncate">{personName(p)}</span>
+              <span className="ml-auto shrink-0 text-xs text-subtle">
+                {p.videos} video{p.videos === 1 ? "" : "s"}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </form>
   );
 }
