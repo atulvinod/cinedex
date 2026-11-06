@@ -50,7 +50,7 @@ export function ScrollRow({ children, className }: { children: ReactNode; classN
         // Centred on the thumbnails (cards are 16rem wide, so thumbnails are 9rem tall).
         "absolute top-[4.5rem] z-10 flex size-9 -translate-y-1/2 items-center justify-center rounded-full border border-zinc-700 bg-zinc-900/95 text-zinc-200 shadow-lg shadow-black/50 transition-opacity hover:bg-zinc-800 hover:text-white",
         dir < 0 ? "-left-3" : "-right-3",
-        shown ? "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100" : "pointer-events-none opacity-0",
+        shown ? "opacity-0 group-hover/row:opacity-100 group-focus-visible/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 focus-visible:opacity-100" : "pointer-events-none opacity-0",
       )}
     >
       {dir < 0 ? <ChevronLeft className="size-5" /> : <ChevronRight className="size-5" />}

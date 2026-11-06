@@ -13,7 +13,7 @@ export function TagChip({ tag, onClick, small }: { tag: Tag; onClick?: () => voi
       onClick={onClick}
       className={clsx(
         "inline-flex max-w-full items-center gap-1 truncate rounded-full border font-medium",
-        small ? "px-1.5 py-px text-[10px]" : "px-2 py-0.5 text-xs",
+        small ? "px-1.5 py-px text-xs" : "px-2 py-0.5 text-xs",
         onClick && "cursor-pointer hover:brightness-125",
       )}
       style={{ borderColor: `${tag.color}66`, backgroundColor: `${tag.color}22`, color: tag.color }}
@@ -78,11 +78,11 @@ export function TagPicker({ items, x, y, onClose }: { items: CardItem[]; x: numb
 
   return (
     <Popover x={x} y={y} onClose={onClose} className="w-64 p-2">
-      <div className="mb-1 px-1 text-xs text-zinc-500">
+      <div className="mb-1 px-1 text-xs text-subtle">
         Tags for {items.length === 1 ? `"${items[0].name}"` : `${items.length} videos`}
       </div>
       <div className="relative mb-2">
-        <Search className="absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-zinc-500" />
+        <Search className="absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-subtle" />
         <input
           autoFocus
           value={filter}
@@ -117,7 +117,7 @@ export function TagPicker({ items, x, y, onClose }: { items: CardItem[]; x: numb
               </span>
               <span className="size-2.5 rounded-full" style={{ backgroundColor: t.color }} />
               <span className="flex-1 truncate">{t.name}</span>
-              <span className="text-xs text-zinc-600">{t.count}</span>
+              <span className="text-xs text-subtle">{t.count}</span>
             </button>
           );
         })}
@@ -129,7 +129,7 @@ export function TagPicker({ items, x, y, onClose }: { items: CardItem[]; x: numb
             <Plus className="size-4" /> Create "{filter.trim()}"
           </button>
         )}
-        {!q && tags.length === 0 && <div className="px-2 py-3 text-center text-xs text-zinc-500">Type to create your first tag</div>}
+        {!q && tags.length === 0 && <div className="px-2 py-3 text-center text-xs text-subtle">Type to create your first tag</div>}
       </div>
     </Popover>
   );

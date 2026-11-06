@@ -17,7 +17,7 @@ type Outcome = "named" | "skipped";
 const MATCHES = 6;
 
 function Key({ children }: { children: string }) {
-  return <kbd className="rounded-[5px] border border-b-2 border-zinc-600 bg-zinc-800 px-1.5 font-sans text-[11px] text-zinc-300">{children}</kbd>;
+  return <kbd className="rounded-[5px] border border-b-2 border-zinc-600 bg-zinc-800 px-1.5 font-sans text-xs text-zinc-300">{children}</kbd>;
 }
 
 /**
@@ -117,7 +117,7 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
   };
 
   if (!queue.length) {
-    return <div className="py-24 text-center text-sm text-zinc-500">Nobody waiting for a name. People show up here as Cinedex finds them.</div>;
+    return <div className="py-24 text-center text-sm text-subtle">Nobody waiting for a name. People show up here as Cinedex finds them.</div>;
   }
   if (!current) {
     return (
@@ -172,7 +172,7 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
 
           <div className="flex min-w-[340px] flex-1 flex-col gap-4">
             <div>
-              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">The same face in other videos</div>
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">The same face in other videos</div>
               <div className="flex flex-wrap gap-2">
                 {appearances.slice(0, 8).map((a) => (
                   <img key={a.id} src={faceUrl(a.face)} className="size-[84px] rounded-xl object-cover" draggable={false} loading="lazy" title={a.video.filename} />
@@ -181,7 +181,7 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
             </div>
 
             <label className="relative flex flex-col gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Who is this?</span>
+              <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Who is this?</span>
               <input
                 ref={input}
                 value={name}
@@ -219,7 +219,7 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
                   }
                 }}
                 placeholder="Type a name, or pick a suggestion"
-                className="rounded-xl border-2 border-violet-600 bg-zinc-950 px-4 py-3 text-lg text-zinc-50 outline-none placeholder:text-zinc-600 focus:border-violet-400"
+                className="rounded-xl border-2 border-violet-600 bg-zinc-950 px-4 py-3 text-lg text-zinc-50 outline-none placeholder:text-subtle focus:border-violet-400"
               />
               {showList && (
                 <ul
@@ -244,7 +244,7 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
                         <span className="text-xs text-zinc-400">
                           {p.videos} video{p.videos === 1 ? "" : "s"}
                         </span>
-                        <span className={clsx("text-xs", i === pick ? "text-violet-300" : "text-zinc-500")}>It's them · merge</span>
+                        <span className={clsx("text-xs", i === pick ? "text-violet-300" : "text-subtle")}>It's them · merge</span>
                       </button>
                     </li>
                   ))}
@@ -285,7 +285,7 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
                   >
                     <img src={faceUrl(a.person.cover)} className="size-6 rounded-full object-cover" draggable={false} />
                     <span className="text-zinc-400">Looks like:</span> {a.person.name}
-                    <span className="text-zinc-500">· {a.similarity >= 0.6 ? "Very likely" : a.similarity >= 0.5 ? "Likely" : "Possibly"}</span>
+                    <span className="text-subtle">· {a.similarity >= 0.6 ? "Very likely" : a.similarity >= 0.5 ? "Likely" : "Possibly"}</span>
                   </button>
                 ))}
               </div>
@@ -310,7 +310,7 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
         </div>
 
         <div className="mt-7">
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Where they appear</div>
+          <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-zinc-400">Where they appear</div>
           <ul>
             {appearances.slice(0, 4).map((a) => {
               const src = thumbSrc(a.video);
@@ -343,7 +343,7 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
       </section>
 
       <aside aria-label="Up next" className="max-h-[calc(100vh-9rem)] overflow-y-auto rounded-[18px] border border-zinc-800 bg-zinc-900/60 px-2.5 py-3.5 lg:sticky lg:top-20">
-        <div className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Up next</div>
+        <div className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">Up next</div>
         {queue.map((p, i) => {
           const outcome = done.get(p.id);
           // Where the queue moves on to people seen in only a video or two.
@@ -351,7 +351,7 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
           return (
             <Fragment key={p.id}>
               {rarely && (
-                <div className="mt-2 border-t border-zinc-800 px-2 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                <div className="mt-2 border-t border-zinc-800 px-2 pb-1 pt-3 text-xs font-semibold uppercase tracking-wider text-subtle">
                   Seen in 1–2 videos
                 </div>
               )}

@@ -35,7 +35,7 @@ function Breadcrumbs({ path }: { path: string }) {
         const last = i === parts.length - 1;
         return (
           <span key={target} className="flex items-center gap-0.5">
-            {i > 0 && <ChevronRight className="size-3.5 text-zinc-600" />}
+            {i > 0 && <ChevronRight className="size-3.5 text-subtle" />}
             <Link
               to={browseUrl(target)}
               className={clsx("rounded px-1.5 py-0.5", last ? "font-semibold text-zinc-100" : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100")}
@@ -90,7 +90,7 @@ function TagFoldersDialog({
       title={folders.length === 1 ? "Tag every video in this folder" : `Tag every video in ${folders.length} folders`}
       onClose={onClose}
     >
-      <div className="mb-3 max-h-20 overflow-y-auto text-xs text-zinc-500">
+      <div className="mb-3 max-h-20 overflow-y-auto text-xs text-subtle">
         {folders.map((f) => (
           <div key={f} className="truncate" title={f}>
             {f}
@@ -169,7 +169,7 @@ function FolderTile({
       className={clsx(
         "flex items-center justify-center rounded border transition-opacity",
         selected ? "border-violet-500 bg-violet-600 text-white" : "border-zinc-500 bg-zinc-900 hover:border-zinc-300",
-        selected || selecting ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+        selected || selecting ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100",
         className,
       )}
     >
@@ -210,7 +210,7 @@ function FolderTile({
         <div className={clsx("mt-2 line-clamp-2 w-full text-sm leading-snug", selected ? "text-violet-100" : "text-zinc-200")}>
           {folder.name}
         </div>
-        {meta && <div className="mt-0.5 text-xs text-zinc-500">{meta}</div>}
+        {meta && <div className="mt-0.5 text-xs text-subtle">{meta}</div>}
       </div>
     );
   }
@@ -241,7 +241,7 @@ function FolderTile({
         {checkbox("absolute left-0 top-1/2 size-5 -translate-y-1/2")}
       </span>
       <span className="min-w-0 flex-1 truncate">{folder.name}</span>
-      {meta && <span className="shrink-0 text-xs text-zinc-500">{meta}</span>}
+      {meta && <span className="shrink-0 text-xs text-subtle">{meta}</span>}
     </div>
   );
 }
@@ -446,7 +446,7 @@ export function Browse() {
             onClick={toggleFavorite}
             className={clsx(
               "shrink-0 rounded-md p-1 hover:bg-zinc-800",
-              isFavorite ? "text-amber-400" : "text-zinc-600 hover:text-zinc-300",
+              isFavorite ? "text-amber-400" : "text-subtle hover:text-zinc-300",
             )}
             title={isFavorite ? "Unpin from the sidebar" : "Pin to the sidebar"}
           >
@@ -455,7 +455,7 @@ export function Browse() {
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {indexing && (
-            <span className="mr-2 flex items-center gap-1.5 text-xs text-zinc-500">
+            <span className="mr-2 flex items-center gap-1.5 text-xs text-subtle">
               <Loader2 className="size-3.5 animate-spin" /> Indexing…
             </span>
           )}
@@ -482,12 +482,12 @@ export function Browse() {
         </div>
       </div>
 
-      {isLoading && <div className="py-20 text-center text-sm text-zinc-500">Loading…</div>}
+      {isLoading && <div className="py-20 text-center text-sm text-subtle">Loading…</div>}
 
       {data && folders.length > 0 && (
         <section className="mb-7">
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-            Folders <span className="text-zinc-600">· {shown(folders.length, allFolders.length)}</span>
+          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-subtle">
+            Folders <span className="text-subtle">· {shown(folders.length, allFolders.length)}</span>
           </h2>
           <div
             className={clsx("grid gap-2", viewMode === "grid" ? "gap-x-4 gap-y-3" : "grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]")}
@@ -514,8 +514,8 @@ export function Browse() {
 
       {data && items.length > 0 && (
         <section className="mb-7">
-          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-            Videos <span className="text-zinc-600">· {shown(items.length, allItems.length)}</span>
+          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-subtle">
+            Videos <span className="text-subtle">· {shown(items.length, allItems.length)}</span>
           </h2>
           <VideoGrid items={items} />
         </section>
@@ -523,8 +523,8 @@ export function Browse() {
 
       {data && subtitles.length > 0 && (
         <section>
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-            Subtitles <span className="text-zinc-600">· {shown(subtitles.length, data.subtitles.length)}</span>
+          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-subtle">
+            Subtitles <span className="text-subtle">· {shown(subtitles.length, data.subtitles.length)}</span>
           </h2>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
             {subtitles.map((s) => (

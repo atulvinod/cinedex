@@ -136,7 +136,7 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
             >
               <span className="flex w-4 justify-center text-zinc-400">{item.icon}</span>
               <span className="flex-1">{item.label}</span>
-              {item.submenu && <span className="text-zinc-500">›</span>}
+              {item.submenu && <span className="text-subtle">›</span>}
             </button>
             {item.submenu && open === i && (
               <div className="absolute left-full top-0 ml-1 min-w-44 rounded-lg border border-zinc-700/80 bg-zinc-900 py-1 shadow-2xl">
@@ -242,8 +242,8 @@ export function Toasts() {
 
 export function EmptyState({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 py-20 text-center text-zinc-500">
-      <div className="mb-1 text-zinc-600">{icon}</div>
+    <div className="flex flex-col items-center justify-center gap-2 py-20 text-center text-subtle">
+      <div className="mb-1 text-subtle">{icon}</div>
       <div className="text-sm font-medium text-zinc-300">{title}</div>
       {children && <div className="max-w-sm text-sm">{children}</div>}
     </div>
@@ -254,8 +254,8 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   return (
     <div className="mb-5 flex items-end justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="truncate text-xl font-semibold text-zinc-100">{title}</h1>
-        {subtitle && <div className="mt-0.5 text-sm text-zinc-500">{subtitle}</div>}
+        <h1 className="truncate text-xl font-semibold text-zinc-50">{title}</h1>
+        {subtitle && <div className="mt-0.5 text-[13px] text-zinc-400">{subtitle}</div>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </div>

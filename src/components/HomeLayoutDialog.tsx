@@ -52,10 +52,10 @@ export function HomeLayoutDialog({
                 dragging === id ? "border-violet-500 bg-violet-950/30" : "border-zinc-800 bg-zinc-950/60",
               )}
             >
-              <GripVertical className="size-4 shrink-0 cursor-grab text-zinc-500" />
+              <GripVertical className="size-4 shrink-0 cursor-grab text-subtle" />
               <div className={clsx("min-w-0 flex-1", hidden && "opacity-50")}>
                 <div className="truncate text-sm text-zinc-100">{s.label}</div>
-                <div className="truncate text-xs text-zinc-500">{s.hint}</div>
+                <div className="truncate text-xs text-subtle">{s.hint}</div>
               </div>
               <button
                 onClick={() => move(id, i - 1)}

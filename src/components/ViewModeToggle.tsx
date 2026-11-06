@@ -18,7 +18,7 @@ export function ViewModeToggle({ value, onChange }: { value?: ViewMode; onChange
         <button
           key={m}
           onClick={() => set(m)}
-          className={clsx("rounded p-1.5", current === m ? "bg-zinc-700 text-zinc-100" : "text-zinc-500 hover:text-zinc-200")}
+          className={clsx("rounded p-1.5", current === m ? "bg-zinc-700 text-zinc-100" : "text-subtle hover:text-zinc-200")}
           title={m === "grid" ? "Grid view" : "List view"}
         >
           {m === "grid" ? <LayoutGrid className="size-4" /> : <List className="size-4" />}

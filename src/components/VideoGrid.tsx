@@ -326,7 +326,7 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }:
     <>
       {mode === "list" ? (
         <div className="overflow-hidden rounded-lg border border-zinc-800/80">
-          <div className="grid grid-cols-[1fr_5rem_4.5rem_5rem_minmax(6rem,14rem)_2rem] gap-3 border-b border-zinc-800 bg-zinc-900/60 px-3 py-2 text-xs font-medium text-zinc-500">
+          <div className="grid grid-cols-[1fr_5rem_4.5rem_5rem_minmax(6rem,14rem)_2rem] gap-3 border-b border-zinc-800 bg-zinc-900/60 px-3 py-2 text-xs font-medium text-subtle">
             <span>Name</span>
             <span className="text-right">Duration</span>
             <span>Quality</span>
@@ -381,8 +381,8 @@ function DriveBadge({ path }: { path: string | null }) {
     <span
       title={drive ? `On ${drive.label} (${letter})` : `On drive ${letter} (not connected)`}
       className={clsx(
-        "inline-flex max-w-full items-center gap-1 rounded bg-zinc-800 px-1.5 py-px text-[10px] font-medium",
-        drive ? "text-zinc-300" : "text-zinc-500",
+        "inline-flex max-w-full items-center gap-1 rounded bg-zinc-800 px-1.5 py-px text-xs font-medium",
+        drive ? "text-zinc-300" : "text-subtle",
       )}
     >
       <HardDrive className="size-3 shrink-0" />
@@ -406,7 +406,7 @@ function FolderChip({ item }: { item: CardItem }) {
       }}
       onDoubleClick={(e) => e.stopPropagation()}
       title={offline ? `${folder} (not available)` : `Open ${folder}`}
-      className="inline-flex max-w-full items-center gap-1 rounded bg-zinc-800 px-1.5 py-px text-[10px] font-medium text-zinc-300 hover:bg-violet-600/40 hover:text-white disabled:pointer-events-none disabled:text-zinc-500"
+      className="inline-flex max-w-full items-center gap-1 rounded bg-zinc-800 px-1.5 py-px text-xs font-medium text-zinc-300 hover:bg-violet-600/40 hover:text-white disabled:pointer-events-none disabled:text-subtle"
     >
       <Folder className="size-3 shrink-0 text-amber-400/80" />
       <span className="truncate">{folderName(folder)}</span>
@@ -432,7 +432,7 @@ function LocationText({ item }: { item: CardItem }) {
         }}
         onDoubleClick={(e) => e.stopPropagation()}
         title={offline ? `${folder} (not available)` : `Open ${folder}`}
-        className="min-w-0 truncate hover:text-zinc-200 hover:underline disabled:pointer-events-none"
+        className="min-h-0 min-w-0 truncate leading-4 hover:text-zinc-200 hover:underline disabled:pointer-events-none"
       >
         {folderName(folder)}
       </button>
@@ -495,7 +495,7 @@ function Thumb({
           loading="lazy"
         />
       ) : (
-        <div className="flex size-full items-center justify-center text-zinc-600">
+        <div className="flex size-full items-center justify-center text-subtle">
           <Film className="size-8" strokeWidth={1.5} />
         </div>
       )}
@@ -512,7 +512,7 @@ function SubtitleBadges({ item, overlay }: { item: CardItem; overlay?: boolean }
   const shown = item.subtitles.slice(0, MAX_SUB_CHIPS);
   const rest = item.subtitles.slice(MAX_SUB_CHIPS);
   const chip = clsx(
-    "inline-flex cursor-grab items-center gap-1 rounded px-1.5 py-px text-[10px] font-medium active:cursor-grabbing",
+    "inline-flex cursor-grab items-center gap-1 rounded px-1.5 py-px text-xs font-medium active:cursor-grabbing",
     overlay ? "bg-black/70 font-semibold text-zinc-100 hover:bg-black/90" : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100",
   );
   return (
@@ -547,7 +547,7 @@ function LabelSummary({ tags, onClick }: { tags: Tag[]; onClick: (e: React.Mouse
       onClick={onClick}
       onDoubleClick={(e) => e.stopPropagation()}
       title={tags.length ? `${tags.map((t) => t.name).join(", ")}\nClick to edit labels` : "Add labels"}
-      className="inline-flex max-w-full items-center gap-1 rounded bg-black/70 px-1.5 py-px text-[10px] font-semibold text-zinc-100 hover:bg-black/90"
+      className="inline-flex max-w-full items-center gap-1 rounded bg-black/70 px-1.5 py-px text-xs font-semibold text-zinc-100 hover:bg-black/90"
     >
       {first ? (
         <>
@@ -571,6 +571,7 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
   const res = resolutionLabel(v?.width ?? null, v?.height ?? null);
   const offline = v?.online === false;
   const facts = [res, item.size > 0 ? formatSize(item.size) : null].filter(Boolean).join(" · ");
+  const resumeAt = !v?.isWatched && progress != null && progress > 0.01 && progress < 0.9 ? v!.lastPositionS : null;
   // Hover preview: after a short rest, moving across the image steps through frames of the video.
   const scrub = useFrameScrub(v, !offline);
   return (
@@ -590,20 +591,25 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
         className={clsx(
           "aspect-video rounded-[10px] outline outline-2 outline-offset-2 transition",
           selected ? "outline-violet-500" : "outline-transparent group-hover:outline-violet-500/60",
-          offline && "opacity-40 grayscale",
         )}
       >
         <FrameScrubImages scrub={scrub} />
+        {/* Selected: a filled check, not just the outline, so it doesn't rest on colour alone. */}
+        {selected && (
+          <span className="absolute left-1.5 top-1.5 z-10 flex size-[22px] items-center justify-center rounded-md bg-violet-500 text-white shadow" aria-hidden="true">
+            <Check className="size-3.5" strokeWidth={3} />
+          </span>
+        )}
         {/* At rest the image only carries length, progress and the watched mark. */}
         {v?.isWatched && (
-          <span className="absolute right-1.5 top-1.5 flex size-[18px] items-center justify-center rounded-full bg-black/65" title="Watched">
-            <Check className="size-3 text-emerald-400" strokeWidth={3} />
+          <span className="absolute right-1.5 top-1.5 flex size-[22px] items-center justify-center rounded-full bg-black/70" title="Watched">
+            <Check className="size-3.5 text-emerald-400" strokeWidth={3} />
           </span>
         )}
         {v?.durationS != null && (
           <span
             className={clsx(
-              "absolute right-1.5 rounded px-1.5 py-px text-[11px] font-semibold tabular-nums text-zinc-50",
+              "absolute right-1.5 rounded px-1.5 py-px text-xs font-semibold tabular-nums text-zinc-50",
               item.match && !scrub.frame ? "bg-violet-600/90" : "bg-black/75",
               scrub.scrubbing ? "bottom-3.5" : "bottom-2",
             )}
@@ -617,33 +623,41 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
           </span>
         )}
         <FrameScrubBars scrub={scrub} />
+        {/* Offline stays readable: a labelled badge instead of a faded, grey card. */}
         {offline && (
-          <span className="absolute inset-0 flex items-center justify-center text-xs font-semibold uppercase tracking-wider text-zinc-300">
-            Offline
+          <span className="absolute bottom-2 left-1.5 inline-flex items-center gap-1 rounded-full bg-black/80 px-2 py-0.5 text-xs font-semibold text-amber-400">
+            <HardDrive className="size-3.5" />
+            {item.path ? `${item.path.slice(0, 2).toUpperCase()} not connected` : "Not connected"}
           </span>
         )}
         {/* Hover layer: play, plus subtitles (drag them to a player) and labels. */}
         {!offline && (
           <>
-            <div className="pointer-events-none absolute inset-0 bg-black/25 opacity-0 transition group-hover:opacity-100" />
+            <div className="pointer-events-none absolute inset-0 bg-black/25 opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100" />
             <button
               onClick={(e) => {
                 e.stopPropagation();
                 playItem(item, item.match ? { startS: item.match.atS } : {});
               }}
-              className="absolute inset-0 m-auto flex size-11 cursor-pointer items-center justify-center rounded-full bg-violet-600 text-white opacity-0 shadow-lg transition group-hover:opacity-100 hover:scale-105"
+              className="absolute inset-0 m-auto flex size-11 cursor-pointer items-center justify-center rounded-full bg-violet-600 text-white opacity-0 shadow-lg transition group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100 hover:scale-105"
               title={item.match ? `Play from ${formatDuration(item.match.atS)}` : progress && progress < 0.9 ? "Resume" : "Play"}
             >
               <Play className="ml-0.5 size-4 fill-current" />
             </button>
-            <div className="absolute left-1.5 right-8 top-1.5 flex items-center gap-1 overflow-hidden opacity-0 transition group-hover:opacity-100 [&>*]:shrink-0">
+            <div
+              className={clsx(
+                "absolute right-8 top-1.5 flex items-center gap-1 overflow-hidden opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100 [&>*]:shrink-0",
+                // Beside the selected check rather than on top of it.
+                selected ? "left-9" : "left-1.5",
+              )}
+            >
               <SubtitleBadges item={item} overlay />
               <LabelSummary tags={tags} onClick={onTagsClick} />
             </div>
           </>
         )}
         {progress != null && progress > 0.01 && !scrub.scrubbing && !scrub.loading && (
-          <div className="absolute inset-x-0 bottom-0 h-[3px] bg-black/60">
+          <div className="absolute inset-x-0 bottom-0 h-1 bg-black/60">
             <div className="h-full bg-violet-500" style={{ width: `${progress * 100}%` }} />
           </div>
         )}
@@ -654,9 +668,11 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
         <div className={clsx("truncate text-sm leading-5", selected ? "text-violet-200" : "text-zinc-200")} title={item.name}>
           {item.name}
         </div>
-        <div className="mt-0.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs leading-4 text-zinc-500">
+        {/* Quality, size and drive always; the folder where views mix folders; resume time once started. */}
+        <div className="mt-0.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[13px] leading-4 text-zinc-400">
           {facts && <span className="shrink-0">{facts}</span>}
-          {showLocation && <LocationText item={item} />}
+          {showLocation ? <LocationText item={item} /> : item.path && <span className="shrink-0">· {item.path.slice(0, 2).toUpperCase()}</span>}
+          {resumeAt != null && <span className="shrink-0 text-violet-300">· resume {formatDuration(resumeAt)}</span>}
         </div>
       </div>
     </div>
@@ -702,10 +718,10 @@ function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTag
       </div>
       <span className="text-right tabular-nums text-zinc-400">{formatDuration(v?.durationS)}</span>
       <span className="text-zinc-400">{resolutionLabel(v?.width ?? null, v?.height ?? null)}</span>
-      <span className="text-right tabular-nums text-zinc-500">{formatSize(item.size)}</span>
+      <span className="text-right tabular-nums text-subtle">{formatSize(item.size)}</span>
       <div className="flex min-w-0 flex-wrap items-center gap-1">
         {tags.map((t) => <TagChip key={t.id} tag={t} small />)}
-        <button onClick={onTagsClick} className="text-zinc-600 opacity-0 hover:text-zinc-200 group-hover:opacity-100" title="Edit tags">
+        <button onClick={onTagsClick} className="text-subtle opacity-0 hover:text-zinc-200 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100" title="Edit tags">
           <Tags className="size-3.5" />
         </button>
       </div>

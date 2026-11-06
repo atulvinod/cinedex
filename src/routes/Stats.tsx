@@ -25,7 +25,7 @@ const weekLabel = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateStrin
 function Tile({ label, value, detail }: { label: string; value: string; detail?: ReactNode }) {
   return (
     <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-4">
-      <div className="text-xs font-medium text-zinc-500">{label}</div>
+      <div className="text-xs font-medium text-subtle">{label}</div>
       <div className="mt-1 text-2xl font-semibold tabular-nums text-zinc-50">{value}</div>
       {detail && <div className="mt-1 text-xs text-zinc-400">{detail}</div>}
     </div>
@@ -36,7 +36,7 @@ function Card({ title, subtitle, children }: { title: string; subtitle?: string;
   return (
     <section className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-5">
       <h2 className="font-medium text-zinc-100">{title}</h2>
-      {subtitle && <p className="mt-0.5 text-xs text-zinc-500">{subtitle}</p>}
+      {subtitle && <p className="mt-0.5 text-xs text-subtle">{subtitle}</p>}
       <div className="mt-4">{children}</div>
     </section>
   );
@@ -60,7 +60,7 @@ function WeeklyChart({ weeks }: { weeks: WatchStats["weeks"] }) {
         {/* Y axis: hours, recessive. */}
         <div className="relative w-10 shrink-0">
           {ticks.map((t) => (
-            <span key={t} className="absolute right-2 translate-y-1/2 text-[10px] tabular-nums text-zinc-500" style={{ bottom: `${(t * 3600 / top) * 100}%` }}>
+            <span key={t} className="absolute right-2 translate-y-1/2 text-xs tabular-nums text-subtle" style={{ bottom: `${(t * 3600 / top) * 100}%` }}>
               {t}h
             </span>
           ))}
@@ -96,12 +96,12 @@ function WeeklyChart({ weeks }: { weeks: WatchStats["weeks"] }) {
       </div>
       <div className="ml-10 mt-1.5 flex gap-[2px]">
         {weeks.map((w, i) => (
-          <span key={w.start} className="flex-1 text-center text-[10px] text-zinc-500">
+          <span key={w.start} className="flex-1 text-center text-xs text-subtle">
             {i % 2 === 1 || i === weeks.length - 1 ? (i === weeks.length - 1 ? "This week" : weekLabel(w.start)) : ""}
           </span>
         ))}
       </div>
-      <details className="mt-3 text-xs text-zinc-500">
+      <details className="mt-3 text-xs text-subtle">
         <summary className="cursor-pointer select-none hover:text-zinc-300">Show as a table</summary>
         <table className="mt-2 w-full max-w-sm">
           <tbody>
@@ -202,7 +202,7 @@ export function StatsPage() {
               }))}
             />
           ) : (
-            <p className="text-sm text-zinc-500">Watch labelled videos to see which labels you spend time on.</p>
+            <p className="text-sm text-subtle">Watch labelled videos to see which labels you spend time on.</p>
           )}
         </Card>
 
@@ -229,24 +229,24 @@ export function StatsPage() {
               const src = thumbSrc(video);
               return (
                 <li key={video.id} className="group flex items-center gap-3 py-2">
-                  <span className="w-5 text-right text-sm tabular-nums text-zinc-500">{i + 1}</span>
+                  <span className="w-5 text-right text-sm tabular-nums text-subtle">{i + 1}</span>
                   <div className="relative aspect-video w-20 shrink-0 overflow-hidden rounded bg-zinc-800">
                     {src ? (
                       <img src={src} className="size-full object-cover" draggable={false} />
                     ) : (
-                      <Film className="m-auto mt-2 size-5 text-zinc-600" />
+                      <Film className="m-auto mt-2 size-5 text-subtle" />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className={clsx("truncate text-sm", video.online ? "text-zinc-200" : "text-zinc-500")}>{video.filename}</div>
-                    <div className="text-xs text-zinc-500">
+                    <div className={clsx("truncate text-sm", video.online ? "text-zinc-200" : "text-subtle")}>{video.filename}</div>
+                    <div className="text-xs text-subtle">
                       {plural(sessions, "play")} · {hours(seconds)} watched
                     </div>
                   </div>
                   {video.online && (
                     <button
                       onClick={() => playItem(fromLibrary(video))}
-                      className="rounded-md p-1.5 text-zinc-400 opacity-0 hover:bg-zinc-800 hover:text-zinc-100 group-hover:opacity-100"
+                      className="rounded-md p-1.5 text-zinc-400 opacity-0 hover:bg-zinc-800 hover:text-zinc-100 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100"
                       title="Play"
                     >
                       <Play className="size-4" />

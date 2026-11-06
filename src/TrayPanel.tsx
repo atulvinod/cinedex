@@ -38,7 +38,7 @@ function Job({ icon, title, s, onToggle }: { icon: ReactNode; title: string; s: 
         {ready && (
           <button
             onClick={() => onToggle(!s.enabled)}
-            className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
           >
             {s.enabled ? <Pause className="size-3" /> : <Play className="size-3" />} {s.enabled ? "Pause" : "Resume"}
           </button>
@@ -52,7 +52,7 @@ function Job({ icon, title, s, onToggle }: { icon: ReactNode; title: string; s: 
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-800">
             <div className="h-full bg-violet-500 transition-[width]" style={{ width: `${pct}%` }} />
           </div>
-          <div className="mt-1 flex justify-between text-[11px] tabular-nums text-zinc-500">
+          <div className="mt-1 flex justify-between text-xs tabular-nums text-subtle">
             <span>
               {s.indexed.toLocaleString()} of {s.total.toLocaleString()} videos
             </span>
@@ -89,7 +89,7 @@ export function TrayPanel() {
     <div className="flex h-screen select-none flex-col gap-2 overflow-hidden border border-zinc-800 bg-zinc-950 p-3 text-zinc-100">
       <div className="flex items-center justify-between px-1">
         <span className="text-sm font-semibold">Cinedex</span>
-        <span className="text-[11px] text-zinc-500">{busy ? "Indexing in the background" : "Nothing running"}</span>
+        <span className="text-xs text-subtle">{busy ? "Indexing in the background" : "Nothing running"}</span>
       </div>
       {visualOn && <Job icon={<ScanSearch className="size-4" />} title="Visual search" s={visual} onToggle={(on) => api.visualSetEnabled(on)} />}
       <Job icon={<Users className="size-4" />} title="People" s={faces} onToggle={(on) => api.facesSetEnabled(on)} />

@@ -6,6 +6,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { App } from "./App";
 import { TrayPanel } from "./TrayPanel";
 import "./index.css";
+import { labelIconButtons } from "./lib/a11y";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: false, staleTime: 5_000 } },
@@ -33,3 +34,5 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     </QueryClientProvider>
   </React.StrictMode>,
 );
+
+labelIconButtons();

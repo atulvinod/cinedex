@@ -24,7 +24,7 @@ export function FolderGraphic({ preview, compact, className }: { preview?: Folde
   const empty = !!preview && preview.videoCount === 0 && preview.folderCount === 0;
   const badge = clsx(
     "flex items-center gap-1 rounded bg-black/70 font-medium tabular-nums text-amber-100",
-    compact ? "px-1 text-[10px]" : "px-1.5 py-px text-[11px]",
+    compact ? "px-1 text-xs" : "px-1.5 py-px text-xs",
   );
   return (
     // Full width in grids; the compact version takes its width from the caller (e.g. `w-36`).
@@ -44,7 +44,7 @@ export function FolderGraphic({ preview, compact, className }: { preview?: Folde
         {src && failedSrc !== src ? (
           <img src={src} onError={() => setFailedSrc(src)} className="size-full object-cover" draggable={false} loading="lazy" />
         ) : (
-          <div className="flex size-full items-center justify-center text-zinc-600">
+          <div className="flex size-full items-center justify-center text-subtle">
             {empty ? (
               <Folder className={clsx("fill-amber-400/10 text-amber-400/40", compact ? "size-6" : "size-9")} strokeWidth={1.5} />
             ) : (

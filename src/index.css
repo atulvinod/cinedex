@@ -2,6 +2,8 @@
 
 @theme {
   --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  /* The faintest text allowed: 6.1:1 on the page, 4.6:1 even on raised panels (WCAG AA). */
+  --color-subtle: #8e8e99;
 }
 
 html,
@@ -59,8 +61,34 @@ textarea {
   display: none;
 }
 
-/* Keyboard focus on watchlist items (their classes come from the drag/click props). */
-[data-nav="item"]:focus-visible {
-  outline: 2px solid #a78bfa;
-  outline-offset: 2px;
+/* One focus ring for everything reached by keyboard. Elements with their own ring
+   (utility classes) override this; the layer keeps it below them. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid #a78bfa;
+    outline-offset: 2px;
+  }
+  /* Text fields show focus with their border instead. */
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: none;
+  }
+  /* Nothing clickable smaller than 24px (WCAG 2.2 target size). */
+  button {
+    min-height: 24px;
+    min-width: 24px;
+  }
+}
+
+/* Reduced motion: slides, pulses and smooth scrolling stop; changes happen at once. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

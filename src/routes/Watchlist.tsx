@@ -40,7 +40,7 @@ function Thumbnail({ item, className }: { item: WatchItem; className?: string })
       {src && !failed ? (
         <img src={src} onError={() => setFailed(true)} className="size-full object-cover" draggable={false} />
       ) : (
-        <div className="flex size-full items-center justify-center text-zinc-600">
+        <div className="flex size-full items-center justify-center text-subtle">
           <Film className="size-7" strokeWidth={1.5} />
         </div>
       )}
@@ -48,7 +48,7 @@ function Thumbnail({ item, className }: { item: WatchItem; className?: string })
       {v?.durationS != null && (
         <span
           className={clsx(
-            "absolute right-1 rounded bg-black/75 px-1 py-px text-[10px] font-medium tabular-nums text-zinc-100",
+            "absolute right-1 rounded bg-black/75 px-1 py-px text-xs font-medium tabular-nums text-zinc-100",
             scrub.scrubbing ? "bottom-3" : "bottom-1.5",
           )}
         >
@@ -251,8 +251,8 @@ export function WatchlistPage() {
       {/* Sticky toolbar, flush with the top; spans <main>'s side padding like the folder view. */}
       <div className="sticky top-0 z-20 -mx-6 mb-5 flex items-center justify-between gap-4 border-b border-zinc-800/70 bg-zinc-950/90 px-6 py-2.5 backdrop-blur">
         <div className="min-w-0">
-          <h1 className="truncate text-base font-semibold leading-tight text-zinc-100">Watchlist</h1>
-          <div className="truncate text-xs text-zinc-500">
+          <h1 className="truncate text-lg font-semibold leading-tight text-zinc-50">Watchlist</h1>
+          <div className="truncate text-[13px] text-zinc-400">
             {items.length ? `${items.length - done} to watch${done ? ` · ${done} done` : ""}` : "Empty"}
           </div>
         </div>
@@ -325,7 +325,7 @@ export function WatchlistPage() {
                 {doneCheckbox(item, clsx("absolute left-2 bg-black/60 backdrop-blur", item.folder ? "top-6" : "top-2"))}
                 <div
                   className={clsx(
-                    "absolute right-1.5 flex gap-1 opacity-0 transition group-hover:opacity-100",
+                    "absolute right-1.5 flex gap-1 opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100",
                     item.folder ? "top-5" : "top-1.5",
                   )}
                 >
@@ -356,7 +356,7 @@ export function WatchlistPage() {
                 <div className={clsx("line-clamp-2 text-sm leading-snug text-zinc-200", item.done && "line-through")} title={title}>
                   {title}
                 </div>
-                <div className="mt-1 truncate text-xs text-zinc-500" title={meta}>
+                <div className="mt-1 truncate text-xs text-subtle" title={meta}>
                   {meta}
                 </div>
               </div>
@@ -371,7 +371,7 @@ export function WatchlistPage() {
               )}
             >
               {marker(index)}
-              <GripVertical className="size-4 shrink-0 cursor-grab text-zinc-600 group-hover:text-zinc-400" />
+              <GripVertical className="size-4 shrink-0 cursor-grab text-subtle group-hover:text-zinc-400" />
               {doneCheckbox(item)}
               <div className={clsx("flex min-w-0 flex-1 items-center gap-3", (item.done || missing) && "opacity-50")}>
                 {item.folder ? (
@@ -383,12 +383,12 @@ export function WatchlistPage() {
                   <div className={clsx("truncate text-sm font-medium text-zinc-100", item.done && "line-through")} title={title}>
                     {title}
                   </div>
-                  <div className="mt-1 truncate text-xs text-zinc-500" title={meta}>
+                  <div className="mt-1 truncate text-xs text-subtle" title={meta}>
                     {meta}
                   </div>
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-1 opacity-0 transition group-hover:opacity-100">
+              <div className="flex shrink-0 items-center gap-1 opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100">
                 <button
                   onClick={(e) => {
                     e.stopPropagation();

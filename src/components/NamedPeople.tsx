@@ -181,7 +181,7 @@ export function NamedPeople({ named, faceGrid }: { named: Person[]; faceGrid: (p
                 <img src={faceUrl(person.cover)} className="size-14 rounded-full object-cover" draggable={false} loading="lazy" />
                 <span className="flex flex-col">
                   <span className={clsx("text-[13px]", person.name ? "text-zinc-100" : "text-zinc-400")}>{personName(person)}</span>
-                  <span className="text-[11px] text-zinc-400">{relativeTime(lastWatchedAt)}</span>
+                  <span className="text-xs text-zinc-400">{relativeTime(lastWatchedAt)}</span>
                 </span>
               </Link>
             ))}
@@ -232,7 +232,7 @@ export function NamedPeople({ named, faceGrid }: { named: Person[]; faceGrid: (p
         {view === "faces" ? (
           faceGrid(sorted.length ? sorted.map((s) => s.person) : named)
         ) : isLoading && !summaries.length ? (
-          <div className="py-16 text-center text-sm text-zinc-500">Gathering everyone's videos…</div>
+          <div className="py-16 text-center text-sm text-subtle">Gathering everyone's videos…</div>
         ) : (
           <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(380px, 1fr))" }}>
             {sorted.map((s) => (

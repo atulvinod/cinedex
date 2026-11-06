@@ -5,7 +5,7 @@ export function CardSizeSlider() {
   const value = useUi((s) => s.cardSize);
   const setCardSize = useUi((s) => s.setCardSize);
   return (
-    <label className="flex items-center gap-1.5 px-1 text-zinc-500" title="Card size">
+    <label className="flex items-center gap-1.5 px-1 text-subtle" title="Card size">
       <svg className="size-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         <rect x="3" y="3" width="8" height="8" rx="1" />
         <rect x="13" y="3" width="8" height="8" rx="1" />

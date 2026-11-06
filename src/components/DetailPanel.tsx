@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Captions, Check, Film, FolderOpen, ListChecks, ListPlus, Pencil, Play, RotateCcw, Trash2, X } from "lucide-react";
+import { Captions, Check, ChevronDown, Film, FolderOpen, ListChecks, ListPlus, Pencil, Play, RotateCcw, Trash2, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { CardItem, LibraryVideo } from "../api/types";
@@ -25,11 +25,39 @@ const sessionDate = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const watched = (s: number) => (s < 60 ? (s > 0 ? "<1m" : "—") : formatTotalDuration(s));
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** Sections start open unless listed here; each one remembers being folded on this PC. */
+const FOLDED_AT_FIRST = new Set(["Other versions", "History"]);
+
+function readFolded(title: string) {
+  try {
+    const saved = localStorage.getItem(`detailSection:${title}`);
+    return saved ? saved === "folded" : FOLDED_AT_FIRST.has(title);
+  } catch {
+    return FOLDED_AT_FIRST.has(title);
+  }
+}
+
+/** A titled part of the panel that folds away, so the panel stays short. */
+function Section({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
+  const [folded, setFolded] = useState(() => readFolded(title));
+  const toggle = () => {
+    setFolded(!folded);
+    try {
+      localStorage.setItem(`detailSection:${title}`, folded ? "open" : "folded");
+    } catch {
+      /* not remembered this time */
+    }
+  };
   return (
-    <section>
-      <h3 className="mb-1.5 text-[11px] font-medium text-zinc-500">{title}</h3>
-      {children}
+    <section className="border-t border-zinc-800/80 pt-3">
+      <button onClick={toggle} aria-expanded={!folded} className="flex w-full items-center justify-between gap-2 rounded text-left">
+        <span className="text-sm font-semibold text-zinc-100">
+          {title}
+          {count != null && <span className="ml-1.5 font-normal text-zinc-400">{count}</span>}
+        </span>
+        <ChevronDown className={clsx("size-4 text-subtle transition-transform", folded && "-rotate-90")} />
+      </button>
+      {!folded && <div className="mt-2.5">{children}</div>}
     </section>
   );
 }
@@ -37,7 +65,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function Fact({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] text-zinc-500">{label}</dt>
+      <dt className="text-xs text-subtle">{label}</dt>
       <dd className="mt-0.5 truncate text-sm text-zinc-100">{value || "—"}</dd>
     </div>
   );
@@ -72,7 +100,7 @@ function PeopleInVideo({ id }: { id: number }) {
               draggable={false}
               loading="lazy"
             />
-            <span className={clsx("w-full truncate text-center text-[11px]", p.name ? "text-zinc-200" : "text-zinc-500")}>
+            <span className={clsx("w-full truncate text-center text-xs", p.name ? "text-zinc-200" : "text-subtle")}>
               {personName({ id: p.personId, name: p.name })}
             </span>
           </button>
@@ -132,7 +160,7 @@ function VersionRow({ video, path, note }: { video: LibraryVideo; path: string; 
       </div>
       <div className="min-w-0 flex-1" title={path}>
         <div className="truncate text-[13px] text-zinc-200">{path.slice(path.lastIndexOf("\\") + 1)}</div>
-        <div className="truncate text-xs text-zinc-500">{note}</div>
+        <div className="truncate text-xs text-subtle">{note}</div>
       </div>
       <button onClick={() => playItem({ ...fromLibrary(video), path })} className={iconBtn} title="Play this one">
         <Play className="size-3.5" />
@@ -238,7 +266,7 @@ function PanelContent({ item }: { item: CardItem }) {
       className="flex w-full flex-col gap-4 overflow-y-auto px-5 py-4"
     >
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Details</span>
+        <span className="text-xs font-semibold uppercase tracking-wider text-subtle">Details</span>
         <button onClick={clearSelection} className={iconBtn} title="Close (Esc)">
           <X className="size-4" />
         </button>
@@ -250,12 +278,12 @@ function PanelContent({ item }: { item: CardItem }) {
         ) : src ? (
           <img src={src} className={clsx("size-full object-cover", offline && "opacity-40 grayscale")} draggable={false} />
         ) : (
-          <div className="flex size-full items-center justify-center text-zinc-600">
+          <div className="flex size-full items-center justify-center text-subtle">
             <Film className="size-10" strokeWidth={1.5} />
           </div>
         )}
         {peeked && v?.durationS != null && (
-          <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-px text-[11px] font-semibold tabular-nums text-zinc-50">
+          <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-px text-xs font-semibold tabular-nums text-zinc-50">
             {formatDuration(peeked.atS)} / {formatDuration(v.durationS)}
           </span>
         )}
@@ -284,7 +312,7 @@ function PanelContent({ item }: { item: CardItem }) {
       <div>
         <h2 className="select-text break-words text-lg font-semibold leading-snug text-zinc-50">{name}</h2>
         {path && (
-          <div className="mt-1 select-text break-all text-xs text-zinc-500" title={path}>
+          <div className="mt-1 select-text break-all text-xs text-subtle" title={path}>
             {parentFolder(path)}
           </div>
         )}
@@ -294,26 +322,26 @@ function PanelContent({ item }: { item: CardItem }) {
         <button
           disabled={offline}
           onClick={() => playItem(current)}
-          className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-violet-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-violet-500 disabled:opacity-40"
+          className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-violet-600 px-3 text-sm font-semibold text-white hover:bg-violet-500 disabled:opacity-40"
         >
           <Play className="size-4 fill-current" />
           {offline ? "Drive not connected" : resumable ? `Resume from ${formatDuration(v!.lastPositionS!)}` : "Play"}
         </button>
         {resumable && !offline && (
-          <button onClick={() => playItem(current, { fromStart: true })} className="rounded-lg bg-zinc-800 p-2.5 text-zinc-200 hover:bg-zinc-700" title="Play from the start">
+          <button onClick={() => playItem(current, { fromStart: true })} className="flex size-10 items-center justify-center rounded-lg bg-zinc-800 text-zinc-200 hover:bg-zinc-700" title="Play from the start">
             <RotateCcw className="size-4" />
           </button>
         )}
         <button
           onClick={() => markWatched([current], !v?.isWatched)}
-          className={clsx("rounded-lg p-2.5 hover:bg-zinc-700", v?.isWatched ? "bg-emerald-500/15 text-emerald-300" : "bg-zinc-800 text-zinc-200")}
+          className={clsx("flex size-10 items-center justify-center rounded-lg hover:bg-zinc-700", v?.isWatched ? "bg-emerald-500/15 text-emerald-300" : "bg-zinc-800 text-zinc-200")}
           title={v?.isWatched ? "Watched; click to mark unwatched" : "Mark as watched"}
         >
           <Check className="size-4" />
         </button>
         <button
           onClick={() => (onList ? removeFromWatchlist({ videoIds: [id!] }) : addToWatchlist({ videos: [current] }))}
-          className={clsx("rounded-lg p-2.5 hover:bg-zinc-700", onList ? "bg-violet-500/15 text-violet-300" : "bg-zinc-800 text-zinc-200")}
+          className={clsx("flex size-10 items-center justify-center rounded-lg hover:bg-zinc-700", onList ? "bg-violet-500/15 text-violet-300" : "bg-zinc-800 text-zinc-200")}
           title={onList ? "On the watchlist; click to remove" : "Add to watchlist"}
         >
           {onList ? <ListChecks className="size-4" /> : <ListPlus className="size-4" />}
@@ -350,7 +378,7 @@ function PanelContent({ item }: { item: CardItem }) {
             <Captions className={clsx("size-4 shrink-0", details.subtitleLink.exists ? "text-sky-400" : "text-amber-400")} />
             <div className="min-w-0 flex-1" title={details.subtitleLink.path}>
               <div className="truncate text-[13px] text-zinc-200">{fileName(details.subtitleLink.path)}</div>
-              <div className={clsx("truncate text-xs", details.subtitleLink.exists ? "text-zinc-500" : "text-amber-300")}>
+              <div className={clsx("truncate text-xs", details.subtitleLink.exists ? "text-subtle" : "text-amber-300")}>
                 {details.subtitleLink.exists ? "Loads every time this video plays" : "File not found: moved, deleted or its drive isn't connected"}
               </div>
             </div>
@@ -374,14 +402,14 @@ function PanelContent({ item }: { item: CardItem }) {
                       title={`${s.path}
 Link it: load it every time this video plays`}
                     >
-                      <Captions className={clsx("size-3.5 shrink-0", s.matches ? "text-sky-400" : "text-zinc-500")} />
+                      <Captions className={clsx("size-3.5 shrink-0", s.matches ? "text-sky-400" : "text-subtle")} />
                       <span className="min-w-0 flex-1 truncate text-[13px] text-zinc-200">{s.name}</span>
                       {s.matches && (
-                        <span className="shrink-0 rounded bg-sky-500/15 px-1.5 text-[10px] font-medium text-sky-300">
+                        <span className="shrink-0 rounded bg-sky-500/15 px-1.5 text-xs font-medium text-sky-300">
                           {s.lang ? s.lang.toUpperCase() : "Same name"}
                         </span>
                       )}
-                      <span className="shrink-0 text-xs text-violet-300 opacity-0 group-hover/sub:opacity-100">Link</span>
+                      <span className="shrink-0 text-xs text-violet-300 opacity-0 group-hover/sub:opacity-100 group-focus-visible/sub:opacity-100 group-has-[:focus-visible]/sub:opacity-100">Link</span>
                     </button>
                   </li>
                 ))}
@@ -389,7 +417,7 @@ Link it: load it every time this video plays`}
                   <li>
                     <button
                       onClick={() => setAllSubs((a) => !a)}
-                      className="w-full px-2.5 py-1.5 text-left text-xs text-zinc-500 hover:text-zinc-300"
+                      className="w-full px-2.5 py-1.5 text-left text-xs text-subtle hover:text-zinc-300"
                     >
                       {allSubs ? "Show fewer" : `Show all ${folderSubs.length} in this folder`}
                     </button>
@@ -409,7 +437,7 @@ Link it: load it every time this video plays`}
       </Section>
 
       {details && details.copies.length + details.versions.length > 0 && v && (
-        <Section title="Other versions">
+        <Section title="Other versions" count={details.copies.length + details.versions.length}>
           <ul className="divide-y divide-zinc-800/70 rounded-lg border border-zinc-800 px-2.5">
             {details.copies.map((p) => (
               <VersionRow key={p} video={v} path={p} note={`Identical copy · on ${p.slice(0, 2).toUpperCase()}`} />
@@ -431,12 +459,12 @@ Link it: load it every time this video plays`}
       {id != null && visualOn && <LooksLike id={id} />}
 
       {!!details?.history.length && (
-        <Section title="History">
+        <Section title="History" count={details.history.length}>
           <ul className="space-y-1 text-[13px]">
             {details.history.map((s) => (
               <li key={s.startedAt} className="flex justify-between gap-3">
                 <span className="text-zinc-300">{sessionDate(s.startedAt)}</span>
-                <span className="text-zinc-500">watched {watched(s.seconds)}</span>
+                <span className="text-subtle">watched {watched(s.seconds)}</span>
               </li>
             ))}
           </ul>

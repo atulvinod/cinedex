@@ -23,7 +23,7 @@ function Section({ id, title, description, children }: { id?: string; title: str
   return (
     <section id={id} className="mb-6 scroll-mt-5 rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-5">
       <h2 className="font-medium text-zinc-100">{title}</h2>
-      {description && <p className="mt-0.5 text-sm text-zinc-500">{description}</p>}
+      {description && <p className="mt-0.5 text-sm text-subtle">{description}</p>}
       <div className="mt-4">{children}</div>
     </section>
   );
@@ -123,7 +123,7 @@ function BackupSection() {
       </div>
       {pending && (
         <Modal title="Restore this backup?" onClose={() => !busy && setPending(null)}>
-          <div className="truncate text-xs text-zinc-500" title={pending.path}>
+          <div className="truncate text-xs text-subtle" title={pending.path}>
             {pending.path}
           </div>
           <p className="mt-3 text-sm text-zinc-200">
@@ -214,9 +214,9 @@ export function SettingsPage() {
                   onChange={(e) => setPaths({ ...paths, [t.name]: e.target.value })}
                   onBlur={() => (paths[t.name] ?? "") !== (settings?.[`${t.name}_path`] ?? "") && save({ [`${t.name}_path`]: paths[t.name] ?? "" })}
                   placeholder={t.path ?? `Path to ${t.name}.exe`}
-                  className="w-full rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs outline-none placeholder:text-zinc-600 focus:border-violet-500"
+                  className="w-full rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs outline-none placeholder:text-subtle focus:border-violet-500"
                 />
-                <div className={clsx("mt-1 text-xs", t.path ? "text-zinc-600" : "text-amber-400/80")}>
+                <div className={clsx("mt-1 text-xs", t.path ? "text-subtle" : "text-amber-400/80")}>
                   {t.path ? `Using ${t.path}` : `Not found. ${TOOL_HELP[t.name]}`}
                 </div>
               </div>
@@ -310,7 +310,7 @@ export function SettingsPage() {
           </span>
           <span>
             <span className="block text-sm text-zinc-200">Visual search</span>
-            <span className="block text-xs leading-relaxed text-zinc-500">
+            <span className="block text-xs leading-relaxed text-subtle">
               Search videos by what's on screen, and "Looks like this" in the details panel. Off hides it and pauses its indexing; what's
               already indexed is kept, so turning it back on is instant.
             </span>
@@ -320,7 +320,7 @@ export function SettingsPage() {
 
       <Section title="Windows Explorer" description="Right-click a folder or a video in Explorer to put it on your watchlist.">
         <ShellMenuSwitch />
-        <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+        <p className="mt-2 text-xs leading-relaxed text-subtle">
           Adds <span className="text-zinc-300">Add to Cinedex watchlist</span> to Explorer's right-click menu for folders and video files,
           and <span className="text-zinc-300">Add this folder to Cinedex watchlist</span> when you right-click the empty space in an open folder.
           On Windows 11 it's under <span className="text-zinc-300">Show more options</span> (or Shift + right-click). Select several items to
@@ -333,7 +333,7 @@ export function SettingsPage() {
         description="People (and visual search, if it's on) index your videos in the background. Closing the window while they're working keeps Cinedex in the tray until they're done."
       >
         <AutostartSwitch label="Start with Windows to carry on indexing" />
-        <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+        <p className="mt-2 text-xs leading-relaxed text-subtle">
           At sign-in Cinedex opens in the tray only (no window), waits a minute for your drives, rescans your favorite folders, indexes
           whatever is new and then closes by itself. If there's nothing to do it's gone within a minute and a half. Click the tray icon to see
           progress.

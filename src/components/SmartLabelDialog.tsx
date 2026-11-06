@@ -53,7 +53,7 @@ export function SmartLabelDialog({ query, existing, onClose }: { query?: string;
           className="w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-violet-500"
         />
         {!existing && (
-          <div className="mt-2 truncate font-mono text-xs text-zinc-500" title={query}>
+          <div className="mt-2 truncate font-mono text-xs text-subtle" title={query}>
             {query}
           </div>
         )}
@@ -69,7 +69,7 @@ export function SmartLabelDialog({ query, existing, onClose }: { query?: string;
             />
           ))}
         </div>
-        <p className="mt-3 text-xs text-zinc-500">
+        <p className="mt-3 text-xs text-subtle">
           It appears in the sidebar and always shows what currently matches, so new videos join it automatically.
         </p>
         <div className="mt-5 flex justify-end gap-2">

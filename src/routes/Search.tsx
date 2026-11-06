@@ -147,7 +147,7 @@ export function SearchPage() {
           const rowTokens = row.chips.map(([t]) => t);
           return (
             <div key={row.label} className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 w-14 text-xs font-medium text-zinc-500">{row.label}</span>
+              <span className="mr-1 w-14 text-xs font-medium text-subtle">{row.label}</span>
               {row.chips.map(([token, text]) => (
                 <Chip key={token} active={toks.includes(token)} onClick={() => toggleInRow(token, rowTokens)}>
                   {text}
@@ -163,7 +163,7 @@ export function SearchPage() {
         })}
         {tags.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 w-14 text-xs font-medium text-zinc-500">Labels</span>
+            <span className="mr-1 w-14 text-xs font-medium text-subtle">Labels</span>
             {tags.map((t) => {
               const inc = toks.includes(`tag:${t.name}`.toLowerCase());
               const exc = toks.includes(`-tag:${t.name}`.toLowerCase());
@@ -187,7 +187,7 @@ export function SearchPage() {
             })}
           </div>
         )}
-        <div className="pt-1 text-[11px] leading-relaxed text-zinc-600">
+        <div className="pt-1 text-xs leading-relaxed text-subtle">
           Syntax: <code>tag:a tag:b</code> both · <code>tag:a|b</code> either · <code>-tag:x</code> exclude · <code>is:untagged</code> ·{" "}
           <code>added:7d</code> · <code>res:4k|1080p</code> · <code>len:&gt;30m</code> · <code>drive:F</code> · put <code>-</code> before any
           filter to exclude it · plain words match file names. Only videos Cinedex has seen (browsed, scanned or played) are searchable.

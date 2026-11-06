@@ -35,7 +35,7 @@ export function DriveSpaceBar({ drive, compact, className }: { drive: Drive; com
         />
       </div>
       {!compact && (
-        <div className="mt-1.5 flex justify-between gap-3 text-xs tabular-nums text-zinc-500">
+        <div className="mt-1.5 flex justify-between gap-3 text-xs tabular-nums text-subtle">
           <span>
             {formatSize(s.used)} used of {formatSize(s.total)}
             {s.almostFull && <span className="ml-1.5 font-medium text-amber-300">· Almost full</span>}

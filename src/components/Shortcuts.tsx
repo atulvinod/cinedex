@@ -120,7 +120,7 @@ export function Shortcuts() {
               {SHORTCUTS.map(([keys, what]) => (
                 <tr key={keys} className="border-b border-zinc-800/70 last:border-0">
                   <td className="whitespace-pre py-1.5 pr-4 align-top">
-                    <kbd className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[11px] text-zinc-200">{keys}</kbd>
+                    <kbd className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-xs text-zinc-200">{keys}</kbd>
                   </td>
                   <td className="py-1.5 text-zinc-400">{what}</td>
                 </tr>

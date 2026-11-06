@@ -48,9 +48,9 @@ function ScanDriveButton() {
               }}
               className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-zinc-200 hover:bg-zinc-800"
             >
-              <HardDrive className="size-4 text-zinc-500" />
+              <HardDrive className="size-4 text-subtle" />
               <span className="flex-1 truncate">{d.label}</span>
-              <span className="text-xs text-zinc-500">{d.path.slice(0, 2)}</span>
+              <span className="text-xs text-subtle">{d.path.slice(0, 2)}</span>
             </button>
           ))}
         </Popover>
@@ -141,12 +141,12 @@ function GroupCard({
           {src ? (
             <img src={src} className="size-full object-cover" draggable={false} loading="lazy" />
           ) : (
-            <div className="flex size-full items-center justify-center text-zinc-600">
+            <div className="flex size-full items-center justify-center text-subtle">
               <Film className="size-7" strokeWidth={1.5} />
             </div>
           )}
           {v.durationS != null && (
-            <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1 py-px text-[10px] font-medium tabular-nums text-zinc-100">
+            <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1 py-px text-xs font-medium tabular-nums text-zinc-100">
               {formatDuration(v.durationS)}
             </span>
           )}
@@ -155,7 +155,7 @@ function GroupCard({
           <div className="truncate font-medium text-zinc-100" title={v.filename}>
             {v.filename}
           </div>
-          <div className="mt-0.5 text-xs text-zinc-500">
+          <div className="mt-0.5 text-xs text-subtle">
             {formatSize(v.size)} each{res ? ` · ${res}` : ""} · {group.copies.filter((c) => c.exists).length} copies ·{" "}
             <span className="text-amber-300/90">{formatSize(group.reclaimable)} reclaimable</span>
           </div>
@@ -184,14 +184,14 @@ function GroupCard({
             >
               <label className={clsx("flex w-16 shrink-0 items-center gap-1.5 text-xs", c.exists ? "cursor-pointer" : "invisible")}>
                 <input type="radio" checked={kept} onChange={() => onKeep(c.path)} className="accent-emerald-500" />
-                <span className={kept ? "text-emerald-300" : "text-zinc-500"}>Keep</span>
+                <span className={kept ? "text-emerald-300" : "text-subtle"}>Keep</span>
               </label>
-              <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-px text-[10px] font-medium text-zinc-300">{c.path.slice(0, 2)}</span>
+              <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-px text-xs font-medium text-zinc-300">{c.path.slice(0, 2)}</span>
               <div className="min-w-0 flex-1" title={c.path}>
                 <div className="truncate text-zinc-200">{c.path.slice(c.path.lastIndexOf("\\") + 1)}</div>
-                <div className="truncate text-xs text-zinc-500">{parentFolder(c.path)}</div>
+                <div className="truncate text-xs text-subtle">{parentFolder(c.path)}</div>
               </div>
-              <span className="shrink-0 text-xs text-zinc-500">
+              <span className="shrink-0 text-xs text-subtle">
                 {c.exists ? `added ${dateOf(c.created)}` : c.driveOffline ? "drive not connected" : "missing"}
               </span>
               {c.exists && (
@@ -244,10 +244,10 @@ function SimilarCard({
           <div className="text-sm text-zinc-300">
             {group.videos.length} versions, {formatDuration(group.videos[0].durationS)} long
             {group.crossDrive && (
-              <span className="ml-2 rounded bg-sky-500/15 px-1.5 py-px text-[11px] font-medium text-sky-300">on {drives.join(" and ")}</span>
+              <span className="ml-2 rounded bg-sky-500/15 px-1.5 py-px text-xs font-medium text-sky-300">on {drives.join(" and ")}</span>
             )}
           </div>
-          <div className="mt-0.5 text-xs text-zinc-500">
+          <div className="mt-0.5 text-xs text-subtle">
             Same length, similar names ·{" "}
             <span className="text-amber-300/90">{formatSize(group.reclaimable)} reclaimable</span>
           </div>
@@ -272,21 +272,21 @@ function SimilarCard({
             <li key={v.id} className={clsx("flex items-center gap-3 px-3 py-2 text-sm", kept && "bg-emerald-500/10")}>
               <label className="flex w-16 shrink-0 cursor-pointer items-center gap-1.5 text-xs">
                 <input type="radio" checked={kept} onChange={() => onKeep(v.id)} className="accent-emerald-500" />
-                <span className={kept ? "text-emerald-300" : "text-zinc-500"}>Keep</span>
+                <span className={kept ? "text-emerald-300" : "text-subtle"}>Keep</span>
               </label>
               <div className="relative aspect-video w-24 shrink-0 overflow-hidden rounded bg-zinc-800">
                 {src ? (
                   <img src={src} className="size-full object-cover" draggable={false} loading="lazy" />
                 ) : (
-                  <Film className="m-auto mt-3 size-5 text-zinc-600" />
+                  <Film className="m-auto mt-3 size-5 text-subtle" />
                 )}
               </div>
               <div className="min-w-0 flex-1" title={path}>
                 <div className="flex items-center gap-2">
-                  <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-px text-[10px] font-medium text-zinc-300">{driveOf(v)}</span>
+                  <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-px text-xs font-medium text-zinc-300">{driveOf(v)}</span>
                   <span className="truncate text-zinc-200">{v.filename}</span>
                 </div>
-                <div className="mt-0.5 truncate text-xs text-zinc-500">{parentFolder(path)}</div>
+                <div className="mt-0.5 truncate text-xs text-subtle">{parentFolder(path)}</div>
                 {v.tags.length > 0 && (
                   <div className="mt-1 flex flex-wrap gap-1">
                     {v.tags.slice(0, 4).map((t) => (
@@ -304,7 +304,7 @@ function SimilarCard({
                   )}
                   {res ?? "?"}
                 </div>
-                <div className="text-zinc-500">{formatSize(v.size)}</div>
+                <div className="text-subtle">{formatSize(v.size)}</div>
               </div>
               <div className="flex shrink-0 gap-0.5">
                 <button
@@ -340,7 +340,7 @@ function SimilarList({ crossOnly }: { crossOnly: boolean }) {
   const groups = crossOnly ? all.filter((g) => g.crossDrive) : all;
   const keyOf = (g: SimilarGroup) => g.videos.map((v) => v.id).join("-");
 
-  if (isLoading) return <p className="text-sm text-zinc-500">Comparing lengths and names…</p>;
+  if (isLoading) return <p className="text-sm text-subtle">Comparing lengths and names…</p>;
   if (!groups.length)
     return (
       <EmptyState icon={<Sparkles className="size-10" />} title={crossOnly && all.length ? "No matches across drives" : "Nothing looks alike"}>
@@ -430,7 +430,7 @@ export function DuplicatesPage() {
         }
         actions={
           <>
-            {isFetching && !isLoading && <Loader2 className="size-4 animate-spin text-zinc-500" />}
+            {isFetching && !isLoading && <Loader2 className="size-4 animate-spin text-subtle" />}
             <ScanDriveButton />
             {tab === "exact" && groups.length > 1 && (
               <Button variant="danger" onClick={() => setRecycling(allExtras)}>

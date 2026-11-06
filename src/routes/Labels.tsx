@@ -156,7 +156,7 @@ export function Labels() {
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="truncate font-medium text-zinc-100">{t.name}</div>
-                <div className="mt-1 text-sm text-zinc-500">
+                <div className="mt-1 text-sm text-subtle">
                   {t.count} video{t.count === 1 ? "" : "s"}
                 </div>
               </div>
@@ -165,7 +165,7 @@ export function Labels() {
                   e.stopPropagation();
                   setMenu({ x: e.clientX, y: e.clientY, tag: t });
                 }}
-                className="rounded p-1 text-zinc-500 opacity-0 hover:bg-zinc-800 hover:text-zinc-200 group-hover:opacity-100"
+                className="rounded p-1 text-subtle opacity-0 hover:bg-zinc-800 hover:text-zinc-200 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100"
               >
                 <MoreHorizontal className="size-4" />
               </button>

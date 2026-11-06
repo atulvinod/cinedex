@@ -39,7 +39,7 @@ function IndexPanel({ s }: { s: VisualStatus }) {
                 <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
                   <div className="h-full bg-violet-500 transition-[width]" style={{ width: `${pct}%` }} />
                 </div>
-                <button onClick={() => api.visualCancelDownload().catch(toastError)} className="mt-2 text-xs text-zinc-500 hover:text-zinc-300">
+                <button onClick={() => api.visualCancelDownload().catch(toastError)} className="mt-2 text-xs text-subtle hover:text-zinc-300">
                   Cancel
                 </button>
               </div>
@@ -66,7 +66,7 @@ function IndexPanel({ s }: { s: VisualStatus }) {
           <span className="truncate text-zinc-300" title={s.current ?? undefined}>
             {s.enabled ? (s.working ? <>Looking at {s.current ?? "videos"}…</> : "Waiting for videos on drives that aren't connected") : "Paused"}
           </span>
-          <span className="shrink-0 tabular-nums text-zinc-500">
+          <span className="shrink-0 tabular-nums text-subtle">
             {s.indexed.toLocaleString()} of {s.total.toLocaleString()} videos{eta ? ` · ${eta} left` : ""}
           </span>
         </div>
@@ -76,7 +76,7 @@ function IndexPanel({ s }: { s: VisualStatus }) {
         {s.error && <div className="mt-1.5 truncate text-xs text-red-300">{s.error}</div>}
       </div>
       {s.gpu != null && (
-        <span className="flex shrink-0 items-center gap-1 text-[11px] text-zinc-500" title={s.gpu ? `Running on ${s.gpuName ?? "the graphics card"}` : "Running on the processor"}>
+        <span className="flex shrink-0 items-center gap-1 text-xs text-subtle" title={s.gpu ? `Running on ${s.gpuName ?? "the graphics card"}` : "Running on the processor"}>
           {s.gpu ? <Zap className="size-3.5" /> : <Cpu className="size-3.5" />} {s.gpu ? (s.gpuName ?? "GPU") : "CPU"}
         </span>
       )}
@@ -135,8 +135,8 @@ function VisualSearch() {
       {/* Sticky toolbar, flush with the top; spans <main>'s side padding like the folder view. */}
       <div className="sticky top-0 z-20 -mx-6 mb-5 flex items-center gap-4 border-b border-zinc-800/70 bg-zinc-950/90 px-6 py-2.5 backdrop-blur">
         <div className="shrink-0">
-          <h1 className="text-base font-semibold leading-tight text-zinc-100">Visual search</h1>
-          <div className="text-xs text-zinc-500">
+          <h1 className="text-lg font-semibold leading-tight text-zinc-50">Visual search</h1>
+          <div className="text-[13px] text-zinc-400">
             {searching ? (isFetching ? "Searching…" : `${hits.length} best matches`) : "Search by what's on screen"}
           </div>
         </div>
@@ -160,9 +160,9 @@ function VisualSearch() {
               disabled={!ready}
               onChange={(e) => setText(e.target.value)}
               placeholder="Describe a scene, e.g. a beach at sunset"
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-900 py-2 pl-9 pr-8 text-sm text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-violet-500 disabled:opacity-50"
+              className="w-full rounded-lg border border-zinc-700 bg-zinc-900 py-2 pl-9 pr-8 text-sm text-zinc-100 outline-none placeholder:text-subtle focus:border-violet-500 disabled:opacity-50"
             />
-            {isFetching && <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-zinc-500" />}
+            {isFetching && <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-subtle" />}
           </div>
         )}
         <span className="flex-1" />

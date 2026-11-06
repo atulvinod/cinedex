@@ -53,13 +53,13 @@ function SearchBox() {
         navigate(`/search?q=${encodeURIComponent(value.trim())}`);
       }}
     >
-      <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-500" />
+      <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle" />
       <input
         ref={ref}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder="Search by name or tag:anime -tag:seen is:unwatched   (Ctrl+F)"
-        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 py-2 pl-9 pr-3 text-sm text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-violet-500"
+        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 py-2 pl-9 pr-3 text-sm text-zinc-100 outline-none placeholder:text-subtle focus:border-violet-500"
       />
     </form>
   );
@@ -107,7 +107,7 @@ function QuickLinks() {
       >
         <ListChecks className="size-4" />
         {left > 0 && (
-          <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-violet-600 px-1 text-center text-[10px] font-semibold leading-4 text-white">
+          <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-violet-600 px-1 text-center text-xs font-semibold leading-4 text-white">
             {left > 99 ? "99+" : left}
           </span>
         )}
@@ -243,11 +243,11 @@ export function App() {
               title="Quick jump to a folder, label, video or page (Ctrl+K). Press ? for all shortcuts."
             >
               <Command className="size-4" />
-              <kbd className="rounded border border-zinc-700 px-1 font-mono text-[10px] text-zinc-500">Ctrl K</kbd>
+              <kbd className="rounded border border-zinc-700 px-1 font-mono text-xs text-subtle">Ctrl K</kbd>
             </button>
             {import.meta.env.DEV && (
               <span
-                className="rounded-md border border-amber-500/50 bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold tracking-wider text-amber-300"
+                className="rounded-md border border-amber-500/50 bg-amber-500/15 px-2 py-0.5 text-xs font-bold tracking-wider text-amber-300"
                 title="Development build (npm run tauri dev). The installed app doesn't show this."
               >
                 DEV

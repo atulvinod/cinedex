@@ -46,7 +46,7 @@ export function SortMenu({ scope }: { scope: SortScope }) {
             >
               <Check className={clsx("size-3.5 text-violet-400", o.key !== sortKey && "invisible")} />
               <span className="flex-1 text-zinc-200">{o.label}</span>
-              <span className="text-xs text-zinc-500">{o.key === sortKey ? (sortDir === "asc" ? o.asc : o.desc) : ""}</span>
+              <span className="text-xs text-subtle">{o.key === sortKey ? (sortDir === "asc" ? o.asc : o.desc) : ""}</span>
             </button>
           ))}
         </Popover>

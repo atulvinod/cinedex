@@ -55,8 +55,8 @@ export function LabelDetail() {
           </button>
           <span className="h-7 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: tag?.color ?? "#52525b" }} />
           <div className="min-w-0">
-            <h1 className="truncate text-base font-semibold leading-tight text-zinc-100">{tag?.name ?? "…"}</h1>
-            <div className="truncate text-xs text-zinc-500">{isLoading ? "Loading…" : stats.join(" · ")}</div>
+            <h1 className="truncate text-lg font-semibold leading-tight text-zinc-50">{tag?.name ?? "…"}</h1>
+            <div className="truncate text-[13px] text-zinc-400">{isLoading ? "Loading…" : stats.join(" · ")}</div>
           </div>
         </div>
         {tag && (

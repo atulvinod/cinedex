@@ -57,7 +57,7 @@ export function DeleteDialog({
               {n}
             </li>
           ))}
-          {names.length > MAX_LISTED && <li className="text-zinc-500">…and {names.length - MAX_LISTED} more</li>}
+          {names.length > MAX_LISTED && <li className="text-subtle">…and {names.length - MAX_LISTED} more</li>}
         </ul>
       )}
       <p className="text-sm text-zinc-400">

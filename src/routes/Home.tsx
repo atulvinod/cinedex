@@ -49,7 +49,7 @@ function Row({ title, hint, seeAll, children }: { title: string; hint?: string; 
     <section className="mb-8">
       <div className="mb-3 flex items-baseline gap-2.5">
         <h2 className="text-[17px] font-semibold text-zinc-50">{title}</h2>
-        {hint && <span className="text-[13px] text-zinc-500">{hint}</span>}
+        {hint && <span className="text-[13px] text-subtle">{hint}</span>}
         <span className="flex-1" />
         {seeAll}
       </div>
@@ -69,7 +69,7 @@ function WeekStrip({ addedThisWeek }: { addedThisWeek: number }) {
   return (
     <section className="mb-8 flex flex-wrap items-center gap-x-7 gap-y-3 rounded-xl border border-zinc-800/80 bg-zinc-900/40 px-5 py-4">
       <div>
-        <div className="text-xs text-zinc-500">This week</div>
+        <div className="text-xs text-subtle">This week</div>
         <div className="text-[22px] font-semibold tabular-nums text-zinc-50">
           {hours(s.thisWeekSeconds)}{" "}
           <span className="text-[13px] font-normal text-zinc-400">
@@ -79,14 +79,14 @@ function WeekStrip({ addedThisWeek }: { addedThisWeek: number }) {
       </div>
       {divider}
       <div>
-        <div className="text-xs text-zinc-500">Streak</div>
+        <div className="text-xs text-subtle">Streak</div>
         <div className="text-[22px] font-semibold tabular-nums text-zinc-50">
           {s.streakDays} day{s.streakDays === 1 ? "" : "s"}
         </div>
       </div>
       {divider}
       <div>
-        <div className="text-xs text-zinc-500">Added</div>
+        <div className="text-xs text-subtle">Added</div>
         <div className="text-[22px] font-semibold tabular-nums text-zinc-50">
           {addedThisWeek} video{addedThisWeek === 1 ? "" : "s"}
         </div>
@@ -126,7 +126,7 @@ function UnknownFacesRow() {
                 className="group/thumb relative aspect-video overflow-hidden rounded-[10px] bg-gradient-to-br from-zinc-800 to-zinc-900 outline outline-2 outline-offset-2 outline-transparent hover:outline-violet-500/60 disabled:opacity-40"
               >
                 {src && <img src={src} className="size-full object-cover" draggable={false} loading="lazy" />}
-                <span className="absolute inset-0 m-auto flex size-11 items-center justify-center rounded-full bg-violet-600 text-white opacity-0 shadow-lg transition group-hover/thumb:opacity-100">
+                <span className="absolute inset-0 m-auto flex size-11 items-center justify-center rounded-full bg-violet-600 text-white opacity-0 shadow-lg transition group-hover/thumb:opacity-100 group-focus-visible/thumb:opacity-100 group-has-[:focus-visible]/thumb:opacity-100">
                   <Play className="ml-0.5 size-4 fill-current" />
                 </span>
               </button>
@@ -144,7 +144,7 @@ function UnknownFacesRow() {
                     />
                   </Link>
                 ))}
-                {people.length > 5 && <span className="text-xs text-zinc-500">+{people.length - 5}</span>}
+                {people.length > 5 && <span className="text-xs text-subtle">+{people.length - 5}</span>}
               </div>
             </div>
           );
@@ -188,7 +188,7 @@ function PeopleRow() {
               loading="lazy"
             />
             <span className={clsx("max-w-full truncate text-sm", person.name ? "text-zinc-100" : "text-zinc-400")}>{personName(person)}</span>
-            <span className="-mt-1 text-xs text-zinc-500">watched {relativeTime(lastWatchedAt)}</span>
+            <span className="-mt-1 text-xs text-subtle">watched {relativeTime(lastWatchedAt)}</span>
           </Link>
         ))}
       </ScrollRow>
@@ -344,7 +344,7 @@ export function Home() {
           groupByDay(data.recent).map(([label, videos]) => (
             <div key={label} className="mb-6">
               <h3 className="mb-3 text-sm font-semibold text-zinc-300">
-                {label} <span className="font-normal text-zinc-600">· {videos.length}</span>
+                {label} <span className="font-normal text-subtle">· {videos.length}</span>
               </h3>
               <VideoGrid items={videos.map(fromLibrary)} extraMenu={(i) => removeMenu(i.videoId)} />
             </div>

@@ -17,7 +17,7 @@ function Stat({ value, label, warn }: { value: string; label: string; warn?: boo
   return (
     <div>
       <div className={clsx("text-lg font-semibold tabular-nums", warn ? "text-amber-300" : "text-zinc-100")}>{value}</div>
-      <div className="text-xs text-zinc-500">{label}</div>
+      <div className="text-xs text-subtle">{label}</div>
     </div>
   );
 }
@@ -121,7 +121,7 @@ function ForgetDialog({ usage, onClose }: { usage: DriveUsage; onClose: () => vo
           </li>
         )}
       </ul>
-      <p className="mt-3 text-xs text-zinc-500">Tip: back up your library in Settings first if you might plug this drive back in.</p>
+      <p className="mt-3 text-xs text-subtle">Tip: back up your library in Settings first if you might plug this drive back in.</p>
       <div className="mt-5 flex justify-end gap-2">
         <Button variant="ghost" onClick={onClose} disabled={busy}>
           Cancel
@@ -213,9 +213,9 @@ function DriveCard({ usage, drive, connected }: { usage: DriveUsage; drive?: Dri
               }}
               className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-zinc-200 hover:bg-zinc-800"
             >
-              <HardDrive className="size-4 text-zinc-500" />
+              <HardDrive className="size-4 text-subtle" />
               <span className="flex-1 truncate">{d.label}</span>
-              <span className="text-xs text-zinc-500">{d.path.slice(0, 2)}</span>
+              <span className="text-xs text-subtle">{d.path.slice(0, 2)}</span>
             </button>
           ))}
         </Popover>

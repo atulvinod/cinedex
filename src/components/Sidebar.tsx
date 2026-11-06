@@ -1,7 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
+  BarChart3,
   ChevronRight,
+  Copy,
+  DatabaseBackup,
   ChevronsDownUp,
   Folder,
   HardDrive,
@@ -20,6 +23,7 @@ import {
   Tags,
   Trash2,
   Usb,
+  Wrench,
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -35,7 +39,6 @@ import { toastError, useUi } from "../store";
 import { useVisualFeature } from "../lib/visual";
 
 /** Folder URL; `select` highlights and scrolls to that file once the folder loads. */
-const MAX_SIDEBAR_LABELS = 10;
 
 export const browseUrl = (path: string, select?: string) =>
   `/browse?path=${encodeURIComponent(path)}${select ? `&select=${encodeURIComponent(select)}` : ""}`;
@@ -59,7 +62,7 @@ function NavItem({ to, icon, label, badge }: { to: string; icon: React.ReactNode
       end
       className={({ isActive }) =>
         clsx(
-          "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
+          "flex h-9 items-center gap-3 rounded-lg px-2.5 text-sm",
           isActive ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
         )
       }
@@ -67,7 +70,7 @@ function NavItem({ to, icon, label, badge }: { to: string; icon: React.ReactNode
       {icon}
       <span className="flex-1">{label}</span>
       {!!badge && (
-        <span className="rounded-full bg-violet-600/30 px-1.5 text-[11px] font-medium tabular-nums text-violet-200">{badge}</span>
+        <span className="rounded-full bg-violet-600 px-1.5 text-xs font-semibold leading-5 tabular-nums text-white">{badge}</span>
       )}
     </NavLink>
   );
@@ -119,14 +122,14 @@ function Section({
           onClick={toggle}
           aria-expanded={!collapsed}
           title={collapsed ? `Show ${title.toLowerCase()}` : `Hide ${title.toLowerCase()}`}
-          className="flex min-w-0 flex-1 items-center gap-1 rounded px-2.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 hover:text-zinc-300"
+          className="flex min-w-0 flex-1 items-center gap-1 rounded px-2.5 text-xs font-semibold uppercase tracking-wider text-subtle hover:text-zinc-300"
         >
           <span>{title}</span>
-          {collapsed && count != null && <span className="font-normal normal-case tracking-normal text-zinc-600">{count}</span>}
+          {collapsed && count != null && <span className="font-normal normal-case tracking-normal text-subtle">{count}</span>}
           <ChevronRight
             className={clsx(
               "ml-auto size-3.5 transition-transform",
-              !collapsed && "rotate-90 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
+              !collapsed && "rotate-90 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100 group-focus-visible:opacity-100",
             )}
           />
         </button>
@@ -191,14 +194,16 @@ function FolderNode({
             e.stopPropagation();
             setOpen(!expanded);
           }}
+          aria-expanded={expanded}
+          aria-label={expanded ? `Collapse ${name}` : `Expand ${name}`}
           className={clsx(
-            "rounded p-0.5 text-zinc-500 hover:text-zinc-200",
+            "rounded p-0.5 text-subtle hover:text-zinc-200",
             children && children.length === 0 && "invisible",
           )}
         >
           <ChevronRight className={clsx("size-3.5 transition-transform", expanded && "rotate-90")} />
         </button>
-        {icon ?? <Folder className="size-4 shrink-0 text-zinc-500" />}
+        {icon ?? <Folder className="size-4 shrink-0 text-subtle" />}
         <span className="truncate">{name}</span>
         </div>
         {/* Lines up with the name: chevron (18px) + gap + icon (16px) + gap. */}
@@ -210,44 +215,50 @@ function FolderNode({
 }
 
 function driveIcon(d: Drive) {
-  const cls = "size-4 shrink-0 text-zinc-500";
+  const cls = "size-4 shrink-0 text-subtle";
   if (d.kind === "removable") return <Usb className={cls} />;
   if (d.kind === "network") return <Network className={cls} />;
   return <HardDrive className={cls} />;
 }
 
-/** Pages for looking after the library, kept small at the bottom of the sidebar. */
+/** Pages for looking after the library, behind one Tools entry at the bottom of the sidebar. */
 function LibraryTools() {
-  const tools: [to: string, label: string, title: string][] = [
-    ["/duplicates", "Duplicates", "Find extra copies of videos"],
-    ["/drives", "Drives", "Library health per drive"],
-    ["/stats", "Stats", "What you've been watching"],
-    ["/settings#backup", "Backup", "Back up or restore your library"],
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const tools: [to: string, label: string, icon: React.ReactNode][] = [
+    ["/duplicates", "Duplicates", <Copy className="size-3.5" />],
+    ["/drives", "Drives", <HardDrive className="size-3.5" />],
+    ["/stats", "Stats", <BarChart3 className="size-3.5" />],
+    ["/settings#backup", "Backup", <DatabaseBackup className="size-3.5" />],
   ];
+  const active = tools.some(([to]) => !to.includes("#") && pathname === to);
   return (
-    <div className="mb-1 px-1 pt-1">
-      <div className="mb-1.5 px-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Library tools</div>
-      <div className="flex flex-wrap gap-1">
-        {tools.map(([to, label, title]) => (
-          <NavLink
-            key={to}
-            to={to}
-            end
-            title={title}
-            className={({ isActive }) =>
-              clsx(
-                "rounded-md border px-1.5 py-0.5 text-xs",
-                isActive && !to.includes("#")
-                  ? "border-zinc-600 bg-zinc-800 text-zinc-50"
-                  : "border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200",
-              )
-            }
-          >
-            {label}
-          </NavLink>
-        ))}
-      </div>
-    </div>
+    <>
+      <button
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setMenu({ x: r.left + 8, y: r.top - 4 - tools.length * 34 });
+        }}
+        aria-haspopup="menu"
+        className={clsx(
+          "flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-sm",
+          active ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
+        )}
+      >
+        <Wrench className="size-4" />
+        <span className="flex-1 text-left">Tools</span>
+        <ChevronRight className="size-3.5 -rotate-90 text-subtle" />
+      </button>
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          items={tools.map(([to, label, icon]) => ({ label, icon, onClick: () => navigate(to) }))}
+        />
+      )}
+    </>
   );
 }
 
@@ -300,7 +311,7 @@ function SmartLabelItems() {
           >
             <Sparkles className="size-4 shrink-0" style={{ color: s.color }} />
             <span className="flex-1 truncate">{s.name}</span>
-            <span className="text-xs tabular-nums text-zinc-600">{s.count}</span>
+            <span className="text-xs tabular-nums text-subtle">{s.count}</span>
           </div>
         ))}
       {menu && (
@@ -336,12 +347,7 @@ export function Sidebar() {
   const { data: drives = [] } = useQuery({ queryKey: ["drives"], queryFn: api.listDrives, refetchInterval: 15_000 });
   const { data: favorites = [] } = useQuery({ queryKey: ["favorites"], queryFn: api.listFavorites });
   const { data: smart = [] } = useQuery({ queryKey: ["smart-labels"], queryFn: api.listSmartLabels });
-  const { data: tags = [] } = useQuery({ queryKey: ["tags"], queryFn: api.listTags });
   const { data: watchlist = [] } = useWatchlist();
-  // Most-used labels first; ties alphabetical.
-  const topLabels = [...tags]
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
-    .slice(0, MAX_SIDEBAR_LABELS);
   const navigate = useNavigate();
   const current = useCurrentFolder();
   const loc = useLocation();
@@ -367,7 +373,7 @@ export function Sidebar() {
   }, [pinned, floating, setSidebarOpen, setSidebarPinned]);
 
   const hidden = floating && !open;
-  const iconBtn = "rounded-md p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200";
+  const iconBtn = "rounded-md p-1.5 text-subtle hover:bg-zinc-800 hover:text-zinc-200";
 
   return (
     <>
@@ -414,6 +420,7 @@ export function Sidebar() {
             )}
           </div>
           <nav className="flex-1 overflow-y-auto px-2 pb-4">
+            <div className="px-2.5 pb-1.5 pt-2 text-xs font-semibold uppercase tracking-wider text-subtle">Library</div>
             <NavItem to="/" icon={<Home className="size-4" />} label="Home" />
             <NavItem
               to="/watchlist"
@@ -421,9 +428,9 @@ export function Sidebar() {
               label="Watchlist"
               badge={watchlist.filter((i) => !i.done).length}
             />
+            <NavItem to="/people" icon={<Users className="size-4" />} label="People" />
             <NavItem to="/labels" icon={<Tags className="size-4" />} label="Labels" />
             {visualOn && <NavItem to="/visual" icon={<ScanSearch className="size-4" />} label="Visual search" />}
-            <NavItem to="/people" icon={<Users className="size-4" />} label="People" />
 
             {/* Pinned folders and smart labels, together. */}
             {favorites.length + smart.length > 0 && (
@@ -437,7 +444,7 @@ export function Sidebar() {
                       onClick={() => navigate(browseUrl(f.path))}
                       title={f.path}
                       className={clsx(
-                        "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
+                        "flex h-9 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-sm",
                         current?.toLowerCase() === f.path.toLowerCase()
                           ? "bg-zinc-800 text-zinc-50"
                           : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
@@ -449,8 +456,8 @@ export function Sidebar() {
                       <span
                         title={drive ? `${drive.label} (${letter})` : `${letter} (not connected)`}
                         className={clsx(
-                          "max-w-[5.5rem] shrink-0 truncate rounded bg-zinc-800 px-1.5 py-px text-[10px] font-medium",
-                          drive ? "text-zinc-400" : "text-zinc-600",
+                          "max-w-[5.5rem] shrink-0 truncate rounded bg-zinc-800 px-1.5 py-px text-xs font-medium",
+                          drive ? "text-zinc-400" : "text-subtle",
                         )}
                       >
                         {drive ? drive.label : letter}
@@ -463,33 +470,6 @@ export function Sidebar() {
             )}
 
 
-            {topLabels.length > 0 && (
-            <Section id="labels" title="Labels" count={tags.length}>
-              {topLabels.map((t) => (
-                <NavLink
-                  key={t.id}
-                  to={`/labels/${t.id}`}
-                  title={t.name}
-                  className={({ isActive }) =>
-                    clsx(
-                      "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm",
-                      isActive ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
-                    )
-                  }
-                >
-                  <span className="ml-1 size-2.5 shrink-0 rounded-full" style={{ backgroundColor: t.color }} />
-                  <span className="flex-1 truncate">{t.name}</span>
-                  <span className="text-xs tabular-nums text-zinc-600">{t.count}</span>
-                </NavLink>
-              ))}
-              {tags.length > MAX_SIDEBAR_LABELS && (
-                <NavLink to="/labels" end className="block px-2.5 py-1 pl-8 text-xs text-zinc-500 hover:text-zinc-300">
-                  All labels ({tags.length})…
-                </NavLink>
-              )}
-            </Section>
-          )}
-
           <Section
             id="drives"
             title="Drives"
@@ -499,9 +479,9 @@ export function Sidebar() {
                 onClick={() => collapseAll.forEach((close) => close())}
                 title="Collapse all folders"
                 aria-label="Collapse all folders"
-                className="mr-1 rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                className="mr-1 rounded-md p-1 text-subtle hover:bg-zinc-800 hover:text-zinc-200"
               >
-                <ChevronsDownUp className="size-3.5" />
+                <ChevronsDownUp className="size-4" />
               </button>
             }
           >

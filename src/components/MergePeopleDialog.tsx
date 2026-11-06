@@ -96,7 +96,7 @@ export function MergePeopleDialog({ person, onClose, onMerged }: { person: Perso
 
         <div className="grid min-h-0 flex-1 grid-cols-[240px_1fr]">
           <aside className="flex flex-col gap-3 overflow-y-auto border-r border-zinc-800 px-5 py-5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">{name} so far</div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{name} so far</div>
             <div className="grid grid-cols-3 gap-1.5">
               {appearances.slice(0, 9).map((a) => (
                 <img key={a.id} src={faceUrl(a.face)} className="aspect-square w-full rounded-lg object-cover" draggable={false} loading="lazy" />
@@ -132,18 +132,18 @@ export function MergePeopleDialog({ person, onClose, onMerged }: { person: Perso
                 ))}
               </div>
               <label className="relative min-w-[200px] flex-1">
-                <Filter className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-500" />
+                <Filter className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-subtle" />
                 <input
                   autoFocus
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Find by name"
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 py-1.5 pl-8 pr-3 text-[13px] text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-violet-500"
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 py-1.5 pl-8 pr-3 text-[13px] text-zinc-100 outline-none placeholder:text-subtle focus:border-violet-500"
                 />
               </label>
             </div>
             <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3 overflow-y-auto px-5 pb-5 pt-1">
-              {tab === "alike" && loadingAlike && <div className="col-span-full py-16 text-center text-sm text-zinc-500">Comparing faces…</div>}
+              {tab === "alike" && loadingAlike && <div className="col-span-full py-16 text-center text-sm text-subtle">Comparing faces…</div>}
               {filtered.slice(0, SHOWN).map(({ person: p, similarity }) => {
                 const on = picked.has(p.id);
                 const like = similarity != null ? likeness(similarity) : null;
@@ -178,7 +178,7 @@ export function MergePeopleDialog({ person, onClose, onMerged }: { person: Perso
                 );
               })}
               {filtered.length > SHOWN && (
-                <div className="col-span-full py-2 text-center text-xs text-zinc-500">
+                <div className="col-span-full py-2 text-center text-xs text-subtle">
                   {filtered.length - SHOWN} more: type a name to narrow them down
                 </div>
               )}

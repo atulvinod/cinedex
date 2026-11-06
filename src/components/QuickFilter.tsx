@@ -51,7 +51,7 @@ export function QuickFilter({
 
   return (
     <div className="relative">
-      <Filter className={clsx("pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2", value ? "text-violet-400" : "text-zinc-500")} />
+      <Filter className={clsx("pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2", value ? "text-violet-400" : "text-subtle")} />
       <input
         ref={ref}
         value={value}
@@ -80,7 +80,7 @@ export function QuickFilter({
         spellCheck={false}
         className={clsx(
           // Compact until it's in use, so the toolbar keeps its room.
-          "rounded-md border bg-zinc-900 py-1.5 pl-8 pr-7 text-sm text-zinc-100 outline-none transition-[width] duration-150 placeholder:text-zinc-600",
+          "rounded-md border bg-zinc-900 py-1.5 pl-8 pr-7 text-sm text-zinc-100 outline-none transition-[width] duration-150 placeholder:text-subtle",
           value ? "w-52 border-violet-500/70" : "w-28 border-zinc-800 focus:w-52 focus:border-violet-500",
         )}
       />
@@ -90,7 +90,7 @@ export function QuickFilter({
             e.stopPropagation();
             clear();
           }}
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-subtle hover:bg-zinc-800 hover:text-zinc-200"
           title="Clear filter (Esc)"
         >
           <X className="size-3.5" />

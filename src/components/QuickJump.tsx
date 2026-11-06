@@ -190,19 +190,19 @@ export function QuickJump({ onClose }: { onClose: () => void }) {
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 border-b border-zinc-800 px-4">
-          <Search className="size-4 text-zinc-500" />
+          <Search className="size-4 text-subtle" />
           <input
             autoFocus
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKey}
             placeholder="Jump to a folder, label, video or page…"
-            className="w-full bg-transparent py-3.5 text-sm text-zinc-100 outline-none placeholder:text-zinc-600"
+            className="w-full bg-transparent py-3.5 text-sm text-zinc-100 outline-none placeholder:text-subtle"
           />
         </div>
         <div ref={listRef} className="overflow-y-auto py-1">
           {entries.length === 0 && (
-            <div className="px-4 py-8 text-center text-sm text-zinc-500">
+            <div className="px-4 py-8 text-center text-sm text-subtle">
               {needle.length === 1 ? "Keep typing…" : "Nothing matches"}
             </div>
           )}
@@ -211,7 +211,7 @@ export function QuickJump({ onClose }: { onClose: () => void }) {
             lastGroup = e.group;
             return (
               <div key={e.key}>
-                {header && <div className="px-4 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">{header}</div>}
+                {header && <div className="px-4 pb-1 pt-2.5 text-xs font-semibold uppercase tracking-wider text-subtle">{header}</div>}
                 <button
                   data-index={i}
                   onMouseMove={() => setActive(i)}
@@ -223,14 +223,14 @@ export function QuickJump({ onClose }: { onClose: () => void }) {
                 >
                   {e.icon}
                   <span className="min-w-0 flex-1 truncate">{e.label}</span>
-                  {e.detail && <span className="max-w-[45%] shrink-0 truncate text-xs text-zinc-500">{e.detail}</span>}
-                  {i === active && <CornerDownLeft className="size-3.5 shrink-0 text-zinc-500" />}
+                  {e.detail && <span className="max-w-[45%] shrink-0 truncate text-xs text-subtle">{e.detail}</span>}
+                  {i === active && <CornerDownLeft className="size-3.5 shrink-0 text-subtle" />}
                 </button>
               </div>
             );
           })}
         </div>
-        <div className="flex gap-4 border-t border-zinc-800 px-4 py-2 text-[11px] text-zinc-500">
+        <div className="flex gap-4 border-t border-zinc-800 px-4 py-2 text-xs text-subtle">
           <span>↑↓ move</span>
           <span>Enter open / play</span>
           <span>Shift+Enter show a video in its folder</span>

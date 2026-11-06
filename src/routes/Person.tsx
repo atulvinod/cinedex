@@ -267,7 +267,7 @@ export function PersonPage() {
       </section>
 
       {loadingVideos && (
-        <div className="flex flex-col items-center gap-3 py-24 text-sm text-zinc-500">
+        <div className="flex flex-col items-center gap-3 py-24 text-sm text-subtle">
           <Loader2 className="size-7 animate-spin text-violet-400" />
           Finding {name}'s videos…
         </div>
@@ -305,7 +305,7 @@ export function PersonPage() {
                       onClick={() => setShow(v)}
                       className={clsx("rounded-[7px] px-3 py-1 text-[13px]", show === v ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:text-zinc-200")}
                     >
-                      {label} <span className="text-zinc-500">{n}</span>
+                      {label} <span className="text-subtle">{n}</span>
                     </button>
                   ))}
                 </div>
@@ -326,9 +326,9 @@ export function PersonPage() {
                 </label>
                 <CardSizeSlider />
               </div>
-              {!sorted.length && <div className="py-12 text-center text-sm text-zinc-500">No videos here.</div>}
+              {!sorted.length && <div className="py-12 text-center text-sm text-subtle">No videos here.</div>}
               <VideoGrid layout="grid" showLocation items={sorted.map(fromAppearance)} extraMenu={extraMenu} />
-              <p className="mt-4 text-xs text-zinc-500">
+              <p className="mt-4 text-xs text-subtle">
                 Play starts where they appear. If a video isn't them, right-click it and choose <span className="text-zinc-300">Not this person</span>.
               </p>
             </section>
@@ -362,7 +362,7 @@ export function PersonPage() {
               )}
             >
               <div className="-mb-2 flex items-center justify-between pl-1">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Details</span>
+                <span className="text-xs font-semibold uppercase tracking-wider text-subtle">Details</span>
                 <button
                   onClick={() => setSidePanel(false)}
                   tabIndex={sidePanel ? 0 : -1}
@@ -414,7 +414,7 @@ export function PersonPage() {
                         className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700 px-2.5 py-0.5 text-xs text-zinc-200 hover:border-zinc-500"
                       >
                         <span className="size-2 rounded-full" style={{ backgroundColor: tag.color }} />
-                        {tag.name} <span className="text-zinc-500">{n}</span>
+                        {tag.name} <span className="text-subtle">{n}</span>
                       </Link>
                     ))}
                   </div>
