@@ -16,7 +16,7 @@ import { DeleteDialog } from "./DeleteDialog";
 import { RenameDialog } from "./RenameDialog";
 import { parentFolder } from "./Sidebar";
 import { TagChip, TagPicker } from "./TagPicker";
-import { playItem, useMarkWatched } from "./VideoGrid";
+import { playItem, useMarkWatched, useOfflineReason } from "./VideoGrid";
 
 /** Folder subtitles listed before "Show all". */
 const SUGGESTED_SUBS = 5;
@@ -246,6 +246,7 @@ function PanelContent({ item }: { item: CardItem }) {
   const res = resolutionLabel(v?.width ?? null, v?.height ?? null);
   const quality = [res, v?.codec?.toUpperCase()].filter(Boolean).join(" · ");
   const offline = v?.online === false;
+  const why = useOfflineReason(path);
   const onList = id != null && watchlist.videoIds.has(id);
   const current = { ...item, path, video: v ?? null };
   // Subtitles in the same folder, as suggestions while none is linked.
@@ -325,7 +326,7 @@ function PanelContent({ item }: { item: CardItem }) {
           className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-violet-600 px-3 text-sm font-semibold text-white hover:bg-violet-500 disabled:opacity-40"
         >
           <Play className="size-4 fill-current" />
-          {offline ? "Drive not connected" : resumable ? `Resume from ${formatDuration(v!.lastPositionS!)}` : "Play"}
+          {offline ? why.label : resumable ? `Resume from ${formatDuration(v!.lastPositionS!)}` : "Play"}
         </button>
         {resumable && !offline && (
           <button onClick={() => playItem(current, { fromStart: true })} className="flex size-10 items-center justify-center rounded-lg bg-zinc-800 text-zinc-200 hover:bg-zinc-700" title="Play from the start">

@@ -6,6 +6,7 @@ import {
   Circle,
   CircleCheck,
   Captions,
+  FileX2,
   Film,
   Folder,
   FolderOpen,
@@ -371,6 +372,18 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }:
   );
 }
 
+/**
+ * Why an unplayable video can't be played: its drive isn't connected, or the drive is there and
+ * the file is gone (deleted or moved outside Cinedex; Drives can clear those out).
+ */
+export function useOfflineReason(path: string | null | undefined): { missing: boolean; label: string } {
+  const { data: drives = [] } = useQuery({ queryKey: ["drives"], queryFn: api.listDrives, staleTime: 15_000 });
+  const letter = path?.match(/^[A-Za-z]:/)?.[0]?.toUpperCase();
+  const connected = !!letter && drives.some((d) => d.path.toUpperCase().startsWith(letter));
+  if (connected) return { missing: true, label: "File missing" };
+  return { missing: false, label: letter ? `${letter} not connected` : "Not connected" };
+}
+
 /** Drive the video lives on, e.g. "Media (D:)"; just the letter if that drive isn't connected. */
 function DriveBadge({ path }: { path: string | null }) {
   const { data: drives = [] } = useQuery({ queryKey: ["drives"], queryFn: api.listDrives, staleTime: 15_000 });
@@ -570,6 +583,7 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
   const progress = progressOf(v);
   const res = resolutionLabel(v?.width ?? null, v?.height ?? null);
   const offline = v?.online === false;
+  const why = useOfflineReason(item.path);
   const facts = [res, item.size > 0 ? formatSize(item.size) : null].filter(Boolean).join(" · ");
   const resumeAt = !v?.isWatched && progress != null && progress > 0.01 && progress < 0.9 ? v!.lastPositionS : null;
   // Hover preview: after a short rest, moving across the image steps through frames of the video.
@@ -625,9 +639,15 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
         <FrameScrubBars scrub={scrub} />
         {/* Offline stays readable: a labelled badge instead of a faded, grey card. */}
         {offline && (
-          <span className="absolute bottom-2 left-1.5 inline-flex items-center gap-1 rounded-full bg-black/80 px-2 py-0.5 text-xs font-semibold text-amber-400">
-            <HardDrive className="size-3.5" />
-            {item.path ? `${item.path.slice(0, 2).toUpperCase()} not connected` : "Not connected"}
+          <span
+            className={clsx(
+              "absolute bottom-2 left-1.5 inline-flex items-center gap-1 rounded-full bg-black/80 px-2 py-0.5 text-xs font-semibold",
+              why.missing ? "text-red-300" : "text-amber-400",
+            )}
+            title={why.missing ? "The drive is connected but the file isn't there. Clear these out from Tools → Drives." : undefined}
+          >
+            {why.missing ? <FileX2 className="size-3.5" /> : <HardDrive className="size-3.5" />}
+            {why.label}
           </span>
         )}
         {/* Hover layer: play, plus subtitles (drag them to a player) and labels. */}

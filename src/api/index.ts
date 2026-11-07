@@ -7,6 +7,8 @@ import type {
   DuplicateGroup,
   Drive,
   DriveUsage,
+  MissingCleanup,
+  MissingReport,
   Favorite,
   FolderContents,
   FolderEntry,
@@ -151,6 +153,8 @@ export const api = {
   checkRepoint: (from: string, to: string) => invoke<RepointCheck>("check_repoint", { from, to }),
   repointDrive: (from: string, to: string) => invoke<number>("repoint_drive", { from, to }),
   forgetDrive: (letter: string) => invoke<number>("forget_drive", { letter }),
+  findMissing: (include: string[] = []) => invoke<MissingReport>("find_missing", { include }),
+  cleanMissing: (paths: string[]) => invoke<MissingCleanup>("clean_missing", { paths }),
 
   backupStatus: () => invoke<BackupStatus>("backup_status"),
   createBackup: (path: string) => invoke<BackupSummary>("create_backup", { path }),

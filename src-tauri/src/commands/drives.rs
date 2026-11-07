@@ -47,3 +47,25 @@ pub async fn forget_drive(state: State<'_, AppState>, letter: String) -> Result<
     require_offline(&letter)?;
     drives::forget_drive(&state.shared.db(), &state.shared.thumbs_dir, &letter)
 }
+
+/// Library entries on connected drives whose file is gone (deleted outside Cinedex).
+#[tauri::command]
+pub async fn find_missing(state: State<'_, AppState>, include: Vec<String>) -> Result<crate::missing::MissingReport> {
+    let shared = state.shared.clone();
+    // Reading the library first keeps the database free while the disks are checked.
+    tauri::async_runtime::spawn_blocking(move || {
+        let rows = crate::missing::load(&shared.db())?;
+        Ok(crate::missing::check(rows, connected, |p| p.exists(), &include))
+    })
+    .await
+    .map_err(|e| Error::msg(e.to_string()))?
+}
+
+/// Forget the given missing files; each is checked again first.
+#[tauri::command]
+pub async fn clean_missing(state: State<'_, AppState>, paths: Vec<String>) -> Result<crate::missing::Cleanup> {
+    let shared = state.shared.clone();
+    tauri::async_runtime::spawn_blocking(move || crate::missing::clean(&shared.db(), &shared.thumbs_dir, &paths, connected, |p| p.exists()))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))?
+}

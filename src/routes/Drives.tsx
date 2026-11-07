@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { Drive, DriveUsage, RepointCheck } from "../api/types";
 import { DriveSpaceBar } from "../components/DriveSpace";
+import { MissingFiles } from "../components/MissingFiles";
 import { browseUrl } from "../components/Sidebar";
 import { Button, EmptyState, Modal, PageHeader, Popover } from "../components/ui";
 import { formatSize } from "../lib/format";
@@ -242,6 +243,7 @@ export function DrivesPage() {
             : undefined
         }
       />
+      {usage.some((u) => u.connected) && <MissingFiles />}
       {!isLoading && !usage.length && (
         <EmptyState icon={<HardDrive className="size-10" />} title="No drives in the library yet">
           Open a folder or scan a drive and its videos will show up here.

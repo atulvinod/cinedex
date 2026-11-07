@@ -378,3 +378,32 @@ export interface WatchStats {
   mostPlayed: { video: LibraryVideo; sessions: number; seconds: number }[];
   resolutions: { label: string; count: number }[];
 }
+
+/** A library entry whose drive is connected but whose file is gone. */
+export interface MissingFile {
+  path: string;
+  videoId: number;
+  filename: string;
+  size: number;
+  labelled: boolean;
+  watched: boolean;
+  /** Another copy is still known, so its labels and history stay. */
+  otherCopy: boolean;
+}
+
+/** A connected drive where most files look gone; maybe a different disk took its letter. */
+export interface HeldBackDrive {
+  letter: string;
+  missing: number;
+  total: number;
+}
+
+export interface MissingReport {
+  files: MissingFile[];
+  heldBack: HeldBackDrive[];
+}
+
+export interface MissingCleanup {
+  files: number;
+  videos: number;
+}

@@ -17,6 +17,7 @@ mod indexer;
 mod legacy;
 mod library;
 mod media;
+mod missing;
 mod player;
 mod query;
 mod rename;
@@ -377,6 +378,8 @@ pub fn run() {
             commands::drives::check_repoint,
             commands::drives::repoint_drive,
             commands::drives::forget_drive,
+            commands::drives::find_missing,
+            commands::drives::clean_missing,
             commands::backup::backup_status,
             commands::backup::create_backup,
             commands::backup::inspect_backup,
