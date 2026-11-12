@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Command, Folder, Home as HomeIcon, ListChecks, Menu, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, Command, Folder, Home as HomeIcon, ListChecks, Menu, Search, Users } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useBackendEvents } from "./api/events";
@@ -163,7 +163,7 @@ function MenuButton() {
 }
 
 /** Back/forward through in-app navigation; also wired to the mouse's side buttons. */
-/** One-click Home and Watchlist, next to back/forward; the watchlist shows what's left on it. */
+/** One-click Home, Watchlist and People, next to back/forward; the watchlist shows what's left on it. */
 function QuickLinks() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -188,6 +188,14 @@ function QuickLinks() {
             {left > 99 ? "99+" : left}
           </span>
         )}
+      </button>
+      <button
+        className={link(pathname.startsWith("/people"))}
+        onClick={() => navigate("/people")}
+        title="People"
+        aria-label="People"
+      >
+        <Users className="size-4" />
       </button>
     </div>
   );
