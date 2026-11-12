@@ -43,3 +43,10 @@ pub async fn visual_similar(state: State<'_, AppState>, video_id: i64) -> Result
         .await
         .map_err(|e| Error::msg(e.to_string()))?
 }
+
+/// Start (or re-run when `force` is true) the background visual duplicate comparison across indexed videos.
+#[tauri::command]
+pub async fn visual_scan_duplicates(state: State<'_, AppState>, force: bool) -> Result<()> {
+    state.visual.scan_duplicates(state.shared.clone(), force);
+    Ok(())
+}

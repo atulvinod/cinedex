@@ -217,6 +217,9 @@ export interface VisualStatus {
   gpu: boolean | null;
   gpuName: string | null;
   error: string | null;
+  dupScanning: boolean;
+  dupDone: number;
+  dupTotal: number;
 }
 
 export interface FacesStatus {
@@ -335,6 +338,8 @@ export interface SimilarGroup {
   videos: LibraryVideo[];
   reclaimable: number;
   crossDrive: boolean;
+  visualSimilarity: number | null;
+  nameMatched: boolean;
 }
 
 export interface DriveUsage {

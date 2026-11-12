@@ -57,6 +57,47 @@ const FILES: [ModelFile; 4] = [
     },
 ];
 
+/// Minimum frame-aligned cosine similarity for two videos to count as visual duplicates.
+const VISUAL_DUP_THRESHOLD: f32 = 0.94;
+/// Fast mean-vector pre-filter before running per-frame alignment.
+const VISUAL_MEAN_PREFILTER: f32 = 0.80;
+/// At least this many frames must be indexed in a video to judge visual duplication.
+const MIN_DUP_FRAMES: usize = 4;
+/// Visual duplicates must have durations within 20% of each other (when duration is known).
+const DUP_DURATION_RATIO: f64 = 0.80;
+
+fn dot(a: &[f32], b: &[f32]) -> f32 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+/// Order-preserving frame similarity between two videos' frame vectors `[(idx, Vec<f32>)]`.
+/// Allows a +/-2 frame index shift (for trimmed intros/outros) and drops the single worst
+/// frame when there are >2 frames (so a studio bumper at the start/end of one copy doesn't
+/// hide a match). Returns the minimum of the two directional averages.
+fn aligned_similarity(a: &[(u8, Vec<f32>)], b: &[(u8, Vec<f32>)]) -> f32 {
+    let dir = |src: &[(u8, Vec<f32>)], dst: &[(u8, Vec<f32>)]| -> f32 {
+        let scores: Vec<f32> = src
+            .iter()
+            .map(|(ia, va)| {
+                dst.iter()
+                    .filter(|(ib, _)| ia.abs_diff(*ib) <= 2)
+                    .map(|(_, vb)| dot(va, vb))
+                    .fold(f32::MIN, f32::max)
+            })
+            .collect();
+        if scores.iter().any(|s| *s == f32::MIN) {
+            return 0.0;
+        }
+        let mut scores = scores;
+        scores.sort_by(|x, y| y.total_cmp(x));
+        if scores.len() > 2 {
+            scores.pop();
+        }
+        scores.iter().sum::<f32>() / scores.len() as f32
+    };
+    dir(a, b).min(dir(b, a))
+}
+
 /// File name of indexed frame `i`, beside the thumbnail: `<fingerprint>-v<i>.jpg`.
 pub fn frame_name(fingerprint: &str, i: usize) -> String {
     format!("{fingerprint}-v{i}.jpg")
@@ -84,6 +125,10 @@ pub struct VisualStatus {
     /// Which graphics card, when on one.
     pub gpu_name: Option<String>,
     pub error: Option<String>,
+    /// Background visual-duplicate comparison status.
+    pub dup_scanning: bool,
+    pub dup_done: usize,
+    pub dup_total: usize,
 }
 
 #[derive(Serialize)]
@@ -134,6 +179,7 @@ pub struct Visual {
     text: Mutex<Option<clip::Text>>,
     wake: Mutex<Sender<()>>,
     cancel_download: AtomicBool,
+    dup_running: AtomicBool,
     emit: Box<dyn Fn(&VisualStatus) + Send + Sync>,
 }
 
@@ -160,6 +206,15 @@ fn open_db(path: &Path) -> rusqlite::Result<Connection> {
              at_s        REAL NOT NULL,
              embedding   BLOB NOT NULL,
              PRIMARY KEY (fingerprint, idx)
+         );
+         CREATE TABLE IF NOT EXISTS dup_scanned (
+             fingerprint TEXT PRIMARY KEY
+         );
+         CREATE TABLE IF NOT EXISTS visual_duplicates (
+             fp_a  TEXT NOT NULL,
+             fp_b  TEXT NOT NULL,
+             score REAL NOT NULL,
+             PRIMARY KEY (fp_a, fp_b)
          );",
     )?;
     Ok(conn)
@@ -222,6 +277,7 @@ impl Visual {
             text: Mutex::new(None),
             wake: Mutex::new(wake_tx),
             cancel_download: AtomicBool::new(false),
+            dup_running: AtomicBool::new(false),
             emit,
         });
         {
@@ -514,6 +570,8 @@ impl Visual {
             let db = lock(&self.db);
             for fp in &gone {
                 let _ = db.execute("DELETE FROM frames WHERE fingerprint = ?", [fp]);
+                let _ = db.execute("DELETE FROM dup_scanned WHERE fingerprint = ?", [fp]);
+                let _ = db.execute("DELETE FROM visual_duplicates WHERE fp_a = ?1 OR fp_b = ?1", [fp]);
                 for i in 0..FRAMES_PER_VIDEO {
                     let _ = std::fs::remove_file(shared.thumbs_dir.join(frame_name(fp, i)));
                 }
@@ -624,6 +682,227 @@ impl Visual {
         let mean = mean.ok_or_else(|| Error::msg("This video hasn't been indexed for visual search yet"))?;
         self.rank(shared, &mean, Some(&fp))
     }
+
+    /// Cached visual duplicate pairs `(fp_a, fp_b, similarity)` from `visual.db`.
+    pub fn duplicate_pairs(&self) -> Result<Vec<(String, String, f32)>> {
+        let db = lock(&self.db);
+        let mut stmt = db.prepare("SELECT fp_a, fp_b, score FROM visual_duplicates")?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, f64>(2)? as f32)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// Cached visual duplicates `(fp, similarity)` for a single video `fp`.
+    pub fn duplicate_of(&self, fp: &str) -> Result<Vec<(String, f32)>> {
+        let db = lock(&self.db);
+        let mut stmt = db.prepare(
+            "SELECT CASE WHEN fp_a = ?1 THEN fp_b ELSE fp_a END, score
+             FROM visual_duplicates WHERE fp_a = ?1 OR fp_b = ?1",
+        )?;
+        let rows = stmt
+            .query_map([fp], |r| Ok((r.get(0)?, r.get::<_, f64>(1)? as f32)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// Spawn a background visual duplicate scan if one isn't already running.
+    pub fn scan_duplicates(self: &Arc<Self>, shared: Arc<Shared>, force: bool) {
+        let me = self.clone();
+        std::thread::Builder::new()
+            .name("visual-dups".into())
+            .spawn(move || {
+                let _ = me.scan_duplicates_sync(&shared, force);
+            })
+            .ok();
+    }
+
+    /// Compare indexed video frames across the library, saving discovered pairs to `visual_duplicates`
+    /// and emitting live progress on `VisualStatus`.
+    pub fn scan_duplicates_sync(&self, shared: &Shared, force: bool) -> Result<usize> {
+        if self.dup_running.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            return Ok(0);
+        }
+        struct Reset<'a>(&'a AtomicBool);
+        impl Drop for Reset<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::SeqCst);
+            }
+        }
+        let _guard = Reset(&self.dup_running);
+
+        if force {
+            let db = lock(&self.db);
+            db.execute("DELETE FROM dup_scanned", [])?;
+            db.execute("DELETE FROM visual_duplicates", [])?;
+        }
+
+        // Read durations from library db without holding the lock during frame comparison.
+        let durations: HashMap<String, f64> = {
+            let db = shared.db();
+            let mut stmt = db.prepare("SELECT fingerprint, COALESCE(duration_s, 0.0) FROM videos")?;
+            let rows = stmt
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            rows
+        };
+
+        let already: HashSet<String> = {
+            let db = lock(&self.db);
+            let mut stmt = db.prepare("SELECT fingerprint FROM dup_scanned")?;
+            let rows = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            rows
+        };
+
+        // Snapshot frame vectors out of `self.index` so the index lock isn't held while comparing.
+        struct Entry {
+            fp: String,
+            duration: f64,
+            frames: Vec<(u8, Vec<f32>)>,
+            centered: Vec<(u8, Vec<f32>)>,
+            mean: Vec<f32>,
+            already_scanned: bool,
+        }
+        let mut entries: Vec<Entry> = self.with_index(|index| {
+            let n_videos = index.fingerprints.len();
+            let mut by_slot: Vec<Vec<(u8, Vec<f32>)>> = vec![Vec::new(); n_videos];
+            let mut global_mean = vec![0f32; clip::DIM];
+            let mut total_frames = 0usize;
+            for (k, &(slot, idx, _)) in index.frames.iter().enumerate() {
+                let v = &index.vectors[k * clip::DIM..(k + 1) * clip::DIM];
+                for (acc, x) in global_mean.iter_mut().zip(v) {
+                    *acc += *x;
+                }
+                total_frames += 1;
+                by_slot[slot as usize].push((idx, v.to_vec()));
+            }
+            if total_frames > 0 {
+                let inv = 1.0 / total_frames as f32;
+                for x in &mut global_mean {
+                    *x *= inv;
+                }
+            }
+            let use_centered = n_videos >= 8;
+            let mut out = Vec::new();
+            for (slot, mut frames) in by_slot.into_iter().enumerate() {
+                if frames.len() < MIN_DUP_FRAMES {
+                    continue;
+                }
+                let fp = index.fingerprints[slot].clone();
+                let Some(&duration) = durations.get(&fp) else { continue };
+                frames.sort_by_key(|(idx, _)| *idx);
+                let mut mean = vec![0f32; clip::DIM];
+                let mut centered = Vec::with_capacity(frames.len());
+                for (idx, v) in &frames {
+                    for (acc, x) in mean.iter_mut().zip(v) {
+                        *acc += *x;
+                    }
+                    if use_centered {
+                        let mut c: Vec<f32> = v.iter().zip(&global_mean).map(|(x, g)| x - g).collect();
+                        clip::normalize(&mut c);
+                        centered.push((*idx, c));
+                    }
+                }
+                clip::normalize(&mut mean);
+                let already_scanned = already.contains(&fp);
+                out.push(Entry { fp, duration, frames, centered, mean, already_scanned });
+            }
+            out
+        })?;
+
+        entries.sort_by(|a, b| a.duration.total_cmp(&b.duration).then_with(|| a.fp.cmp(&b.fp)));
+        let total = entries.len();
+        let mut done = entries.iter().filter(|e| e.already_scanned).count();
+        if done == total {
+            self.update(|s| {
+                s.dup_scanning = false;
+                s.dup_done = total;
+                s.dup_total = total;
+            });
+            return Ok(0);
+        }
+
+        self.update(|s| {
+            s.dup_scanning = true;
+            s.dup_done = done;
+            s.dup_total = total;
+        });
+
+        let mut pending_fps: Vec<String> = Vec::new();
+        let mut pending_pairs: Vec<(String, String, f32)> = Vec::new();
+        let mut total_found = 0usize;
+
+        for i in 0..total {
+            if entries[i].already_scanned {
+                continue;
+            }
+            let e_i = &entries[i];
+            for j in 0..total {
+                if i == j {
+                    continue;
+                }
+                let e_j = &entries[j];
+                // When both are unscanned, only compare in one direction (j > i).
+                if !e_j.already_scanned && j < i {
+                    continue;
+                }
+                // If both have known durations, they must be within DUP_DURATION_RATIO (80%).
+                if e_i.duration > 0.0 && e_j.duration > 0.0 {
+                    if e_j.duration < e_i.duration * DUP_DURATION_RATIO {
+                        continue;
+                    }
+                    if e_j.duration * DUP_DURATION_RATIO > e_i.duration {
+                        break;
+                    }
+                }
+                if dot(&e_i.mean, &e_j.mean) < VISUAL_MEAN_PREFILTER {
+                    continue;
+                }
+                let sim = aligned_similarity(&e_i.frames, &e_j.frames);
+                if sim < VISUAL_DUP_THRESHOLD {
+                    continue;
+                }
+                if !e_i.centered.is_empty() && aligned_similarity(&e_i.centered, &e_j.centered) < 0.85 {
+                    continue;
+                }
+                let (a, b) = if e_i.fp <= e_j.fp {
+                    (e_i.fp.clone(), e_j.fp.clone())
+                } else {
+                    (e_j.fp.clone(), e_i.fp.clone())
+                };
+                pending_pairs.push((a, b, sim));
+            }
+            pending_fps.push(e_i.fp.clone());
+            done += 1;
+
+            if pending_fps.len() >= 25 || done == total {
+                let mut db = lock(&self.db);
+                let tx = db.transaction()?;
+                for fp in pending_fps.drain(..) {
+                    tx.execute("INSERT OR IGNORE INTO dup_scanned(fingerprint) VALUES (?1)", [fp])?;
+                }
+                for (a, b, sim) in pending_pairs.drain(..) {
+                    tx.execute(
+                        "INSERT OR REPLACE INTO visual_duplicates(fp_a, fp_b, score) VALUES (?1, ?2, ?3)",
+                        params![a, b, sim as f64],
+                    )?;
+                    total_found += 1;
+                }
+                tx.commit()?;
+                self.update(|s| {
+                    s.dup_done = done;
+                    s.dup_total = total;
+                });
+            }
+        }
+
+        self.update(|s| {
+            s.dup_scanning = false;
+            s.dup_done = total;
+            s.dup_total = total;
+        });
+        Ok(total_found)
+    }
 }
 
 #[cfg(test)]
@@ -719,5 +998,56 @@ mod tests {
         let id_a = shared.db().query_row("SELECT id FROM videos WHERE fingerprint = 'aa'", [], |r| r.get(0)).unwrap();
         let like_a = visual.similar(&shared, id_a).unwrap();
         assert!(like_a.iter().all(|h| h.video.fingerprint != "aa"), "a video isn't similar to itself");
+    }
+
+    #[test]
+    fn finds_visual_duplicates_across_reencodes_and_trimmed_intros() {
+        let data = tempfile::tempdir().unwrap();
+        let thumbs = tempfile::tempdir().unwrap();
+        let shared = Arc::new(Shared::new(crate::db::open_in_memory().unwrap(), thumbs.path().to_path_buf()));
+        for (fp, secs) in [("orig", 600.0), ("reencode", 580.0), ("other", 600.0)] {
+            let id = crate::library::upsert_video(&shared.db(), fp, 1, None, &format!("D:\\{fp}.mkv"), fp).unwrap();
+            shared.db().execute("UPDATE videos SET duration_s = ?1 WHERE id = ?2", params![secs, id]).unwrap();
+        }
+        let visual = Visual::start(data.path(), shared.clone(), Box::new(|_| {})).unwrap();
+        let vec_at = |i: usize, noise: f32| {
+            let mut v = vec![0f32; clip::DIM];
+            v[i] = 1.0;
+            v[i + 1] = noise;
+            clip::normalize(&mut v);
+            v
+        };
+        let job = |fp: &str, n: usize| FrameJob {
+            fingerprint: fp.into(),
+            name: fp.into(),
+            frames: (0..n).map(|i| (i, i as f64 * 10.0, Vec::new())).collect(),
+            started: Instant::now(),
+        };
+        // Original 8-frame video.
+        let orig: Vec<Vec<f32>> = (0..8).map(|i| vec_at(i * 2, 0.0)).collect();
+        // Re-encoded copy with a studio bumper on frame 0 and slight compression noise on frames 1..8.
+        let mut reencode: Vec<Vec<f32>> = (0..8).map(|i| vec_at(i * 2, 0.08)).collect();
+        reencode[0] = vec_at(100, 0.0);
+        // Unrelated video.
+        let other: Vec<Vec<f32>> = (0..8).map(|i| vec_at(200 + i * 2, 0.0)).collect();
+
+        visual.store(&job("orig", 8), &orig).unwrap();
+        visual.store(&job("reencode", 8), &reencode).unwrap();
+        visual.store(&job("other", 8), &other).unwrap();
+
+        let found = visual.scan_duplicates_sync(&shared, false).unwrap();
+        assert_eq!(found, 1);
+        assert_eq!(visual.status().dup_done, 3);
+        assert_eq!(visual.status().dup_total, 3);
+        assert!(!visual.status().dup_scanning);
+
+        let pairs = visual.duplicate_pairs().unwrap();
+        assert_eq!(pairs.len(), 1);
+        assert_eq!((pairs[0].0.as_str(), pairs[0].1.as_str()), ("orig", "reencode"));
+        assert!(pairs[0].2 >= VISUAL_DUP_THRESHOLD);
+
+        let dups = visual.duplicate_of("orig").unwrap();
+        assert_eq!(dups.len(), 1);
+        assert_eq!(dups[0].0, "reencode");
     }
 }

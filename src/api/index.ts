@@ -93,6 +93,7 @@ export const api = {
   visualSetEnabled: (enabled: boolean) => invoke<void>("visual_set_enabled", { enabled }),
   visualSearch: (query: string) => invoke<VisualHit[]>("visual_search", { query }),
   visualSimilar: (videoId: number) => invoke<VisualHit[]>("visual_similar", { videoId }),
+  visualScanDuplicates: (force = false) => invoke<void>("visual_scan_duplicates", { force }),
   videoDetails: (id: number) => invoke<VideoDetails | null>("video_details", { id }),
   folderSubtitles: (videoPath: string) =>
     invoke<{ name: string; path: string; matches: boolean; lang: string | null }[]>("folder_subtitles", { videoPath }),

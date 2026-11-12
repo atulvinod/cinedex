@@ -382,19 +382,26 @@ pub async fn unlink_subtitle(state: State<'_, AppState>, video_id: i64) -> Resul
 /// Everything the detail panel shows about one video.
 #[tauri::command]
 pub async fn video_details(state: State<'_, AppState>, id: i64) -> Result<Option<crate::details::VideoDetails>> {
-    let shared = state.shared.clone();
-    tauri::async_runtime::spawn_blocking(move || crate::details::load(&shared.db(), &shared.thumbs_dir, id))
+    let (shared, visual) = (state.shared.clone(), state.visual.clone());
+    tauri::async_runtime::spawn_blocking(move || crate::details::load(&shared.db(), &shared.thumbs_dir, id, Some(&visual)))
         .await
         .map_err(|e| Error::msg(e.to_string()))?
 }
 
-/// Different videos that are probably the same one (other resolution, renamed, re-encoded).
+/// Different videos that are probably the same one (other resolution, renamed, re-encoded, or visually identical frames).
 #[tauri::command]
 pub async fn list_similar(state: State<'_, AppState>) -> Result<Vec<crate::similar::SimilarGroup>> {
-    let shared = state.shared.clone();
-    tauri::async_runtime::spawn_blocking(move || crate::similar::find(&shared.db(), &shared.thumbs_dir))
-        .await
-        .map_err(|e| Error::msg(e.to_string()))?
+    let (shared, visual) = (state.shared.clone(), state.visual.clone());
+    // Trigger incremental background frame comparison for any newly indexed videos without blocking.
+    if visual.status().indexed > 1 {
+        visual.scan_duplicates(shared.clone(), false);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let visual_pairs = visual.duplicate_pairs().unwrap_or_default();
+        crate::similar::find(&shared.db(), &shared.thumbs_dir, &visual_pairs)
+    })
+    .await
+    .map_err(|e| Error::msg(e.to_string()))?
 }
 
 /// "Not duplicates": these videos stop being suggested as the same.

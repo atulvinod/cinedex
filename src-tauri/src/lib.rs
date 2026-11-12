@@ -400,6 +400,7 @@ pub fn run() {
             commands::visual::visual_set_enabled,
             commands::visual::visual_search,
             commands::visual::visual_similar,
+            commands::visual::visual_scan_duplicates,
             tray_open_main,
             commands::settings::get_autostart,
             commands::settings::set_autostart,

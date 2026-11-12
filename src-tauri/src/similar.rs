@@ -8,9 +8,11 @@ use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
-/// Clips shorter than this collide on length too often to be worth guessing about.
+/// Clips shorter than this collide on length too often to be worth guessing about by name alone.
 const MIN_DURATION_S: f64 = 60.0;
 const DURATION_TOLERANCE_S: f64 = 1.0;
+/// Visual duplicates can differ in length (trimmed intro/outro, PAL/NTSC), up to 20%.
+const VISUAL_DURATION_RATIO: f64 = 0.80;
 
 /// Filename words that say nothing about which video it is.
 const NOISE: &[&str] = &[
@@ -27,6 +29,10 @@ pub struct SimilarGroup {
     pub reclaimable: u64,
     /// The copies are on more than one drive.
     pub cross_drive: bool,
+    /// Highest frame-aligned visual similarity (0.0–1.0) in the group, when matched visually.
+    pub visual_similarity: Option<f32>,
+    /// Whether the group also matched by length and filename.
+    pub name_matched: bool,
 }
 
 /// Lowercased words of a filename, without its extension, a `(1)` download suffix, a
@@ -92,11 +98,19 @@ fn existing_path(conn: &Connection, id: i64) -> Result<Option<String>> {
 
 /// Groups of different videos that are probably the same, biggest savings first. Only
 /// videos with a copy on disk take part, and pairs marked [`dismiss`]ed never match.
-pub fn find(conn: &Connection, thumbs_dir: &Path) -> Result<Vec<SimilarGroup>> {
-    let videos: Vec<(i64, Vec<String>, f64)> = {
-        let mut stmt = conn.prepare("SELECT id, filename, duration_s FROM videos WHERE duration_s >= ? ORDER BY duration_s")?;
+/// Combines length+filename matches with frame-level `visual_pairs` `(fp_a, fp_b, similarity)`.
+pub fn find(conn: &Connection, thumbs_dir: &Path, visual_pairs: &[(String, String, f32)]) -> Result<Vec<SimilarGroup>> {
+    let videos: Vec<(i64, String, Vec<String>, f64)> = {
+        let mut stmt = conn.prepare("SELECT id, fingerprint, filename, duration_s FROM videos WHERE duration_s > 0 ORDER BY duration_s")?;
         let rows = stmt
-            .query_map([MIN_DURATION_S], |r| Ok((r.get(0)?, name_tokens(&r.get::<_, String>(1)?), r.get(2)?)))?
+            .query_map([], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    name_tokens(&r.get::<_, String>(2)?),
+                    r.get(3)?,
+                ))
+            })?
             .collect::<rusqlite::Result<_>>()?;
         rows
     };
@@ -106,32 +120,76 @@ pub fn find(conn: &Connection, thumbs_dir: &Path) -> Result<Vec<SimilarGroup>> {
         rows
     };
 
-    // Sorted by length, so each video only needs comparing with the few just after it.
-    let mut pairs = Vec::new();
-    for (i, (id_a, name_a, len_a)) in videos.iter().enumerate() {
-        for (j, (id_b, name_b, len_b)) in videos.iter().enumerate().skip(i + 1) {
+    // (index_a, index_b, visual_score, name_matched)
+    let mut pair_map: HashMap<(usize, usize), (Option<f32>, bool)> = HashMap::new();
+
+    // Sorted by length, so each video only needs comparing with the few just after it for name+length.
+    for (i, (id_a, _, name_a, len_a)) in videos.iter().enumerate() {
+        if *len_a < MIN_DURATION_S {
+            continue;
+        }
+        for (j, (id_b, _, name_b, len_b)) in videos.iter().enumerate().skip(i + 1) {
             if len_b - len_a > DURATION_TOLERANCE_S {
                 break;
             }
             if !dismissed.contains(&(*id_a.min(id_b), *id_a.max(id_b))) && names_match(name_a, name_b) {
-                pairs.push((i, j));
+                pair_map.insert((i, j), (None, true));
             }
+        }
+    }
+
+    if !visual_pairs.is_empty() {
+        let by_fp: HashMap<&str, usize> = videos.iter().enumerate().map(|(i, (_, fp, ..))| (fp.as_str(), i)).collect();
+        for (fp_a, fp_b, sim) in visual_pairs {
+            let (Some(&i), Some(&j)) = (by_fp.get(fp_a.as_str()), by_fp.get(fp_b.as_str())) else {
+                continue;
+            };
+            if i == j {
+                continue;
+            }
+            let (i, j) = (i.min(j), i.max(j));
+            let (id_a, _, _, len_a) = &videos[i];
+            let (id_b, _, _, len_b) = &videos[j];
+            if len_a.min(*len_b) / len_a.max(*len_b) < VISUAL_DURATION_RATIO {
+                continue;
+            }
+            if dismissed.contains(&(*id_a.min(id_b), *id_a.max(id_b))) {
+                continue;
+            }
+            let entry = pair_map.entry((i, j)).or_insert((None, false));
+            entry.0 = Some(entry.0.map_or(*sim, |prev| prev.max(*sim)));
         }
     }
 
     // Only copies that are on disk now can be compared, played or recycled.
     let mut on_disk: HashMap<usize, String> = HashMap::new();
-    for &i in pairs.iter().flat_map(|(a, b)| [a, b]) {
-        if !on_disk.contains_key(&i) {
-            if let Some(path) = existing_path(conn, videos[i].0)? {
-                on_disk.insert(i, path);
+    for &(a, b) in pair_map.keys() {
+        for i in [a, b] {
+            if !on_disk.contains_key(&i) {
+                if let Some(path) = existing_path(conn, videos[i].0)? {
+                    on_disk.insert(i, path);
+                }
             }
         }
     }
+    let active_pairs: Vec<((usize, usize), (Option<f32>, bool))> = pair_map
+        .into_iter()
+        .filter(|((a, b), _)| on_disk.contains_key(a) && on_disk.contains_key(b))
+        .collect();
+
     let mut parent: Vec<usize> = (0..videos.len()).collect();
-    for (a, b) in pairs.into_iter().filter(|(a, b)| on_disk.contains_key(a) && on_disk.contains_key(b)) {
+    for &((a, b), _) in &active_pairs {
         let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
         parent[ra] = rb;
+    }
+    let mut comp_meta: HashMap<usize, (Option<f32>, bool)> = HashMap::new();
+    for &((a, _), (vis, named)) in &active_pairs {
+        let r = root(&mut parent, a);
+        let m = comp_meta.entry(r).or_insert((None, false));
+        if let Some(s) = vis {
+            m.0 = Some(m.0.map_or(s, |prev| prev.max(s)));
+        }
+        m.1 |= named;
     }
     let mut members: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for &i in on_disk.keys() {
@@ -139,7 +197,7 @@ pub fn find(conn: &Connection, thumbs_dir: &Path) -> Result<Vec<SimilarGroup>> {
     }
 
     let mut groups = Vec::new();
-    for idx in members.into_values().filter(|m| m.len() > 1) {
+    for (r, idx) in members.into_iter().filter(|(_, m)| m.len() > 1) {
         // Ids are integers we just read, so inlining them is safe.
         let ids = idx.iter().map(|&i| videos[i].0.to_string()).collect::<Vec<_>>().join(",");
         let mut list = load_videos(conn, thumbs_dir, &format!("v.id IN ({ids})"), &[], "")?;
@@ -153,38 +211,66 @@ pub fn find(conn: &Connection, thumbs_dir: &Path) -> Result<Vec<SimilarGroup>> {
         let reclaimable = list.iter().skip(1).map(|v| v.size.max(0) as u64).sum();
         let drives: HashSet<String> =
             list.iter().filter_map(|v| v.path.as_deref()).map(|p| p.chars().take(2).collect::<String>().to_uppercase()).collect();
-        groups.push(SimilarGroup { videos: list, reclaimable, cross_drive: drives.len() > 1 });
+        let (visual_similarity, name_matched) = comp_meta.remove(&r).unwrap_or((None, false));
+        groups.push(SimilarGroup {
+            videos: list,
+            reclaimable,
+            cross_drive: drives.len() > 1,
+            visual_similarity,
+            name_matched,
+        });
     }
     groups.sort_by(|a, b| b.reclaimable.cmp(&a.reclaimable).then_with(|| a.videos[0].filename.cmp(&b.videos[0].filename)));
     Ok(groups)
 }
 
 /// Other videos that are probably this one (same rules as [`find`]), each with a copy on disk.
-pub fn versions_of(conn: &Connection, thumbs_dir: &Path, id: i64) -> Result<Vec<LibraryVideo>> {
+pub fn versions_of(conn: &Connection, thumbs_dir: &Path, id: i64, visual_matches: &[(String, f32)]) -> Result<Vec<LibraryVideo>> {
     let row: Option<(String, Option<f64>)> = conn
         .query_row("SELECT filename, duration_s FROM videos WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()?;
     let Some((name, Some(len))) = row else { return Ok(Vec::new()) };
-    if len < MIN_DURATION_S {
+    if len <= 0.0 {
         return Ok(Vec::new());
     }
     let tokens = name_tokens(&name);
-    let candidates: Vec<(i64, String)> = {
-        let mut stmt = conn.prepare(
-            "SELECT id, filename FROM videos
-             WHERE id != ?1 AND duration_s BETWEEN ?2 AND ?3
-               AND NOT EXISTS (SELECT 1 FROM not_duplicates WHERE a = min(?1, id) AND b = max(?1, id))",
-        )?;
-        let rows = stmt
-            .query_map(params![id, len - DURATION_TOLERANCE_S, len + DURATION_TOLERANCE_S], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<rusqlite::Result<_>>()?;
-        rows
-    };
-    let mut out = Vec::new();
-    for (other, filename) in candidates {
-        if !names_match(&tokens, &name_tokens(&filename)) {
-            continue;
+    let mut matched_ids: HashSet<i64> = HashSet::new();
+    if len >= MIN_DURATION_S {
+        let candidates: Vec<(i64, String)> = {
+            let mut stmt = conn.prepare(
+                "SELECT id, filename FROM videos
+                 WHERE id != ?1 AND duration_s BETWEEN ?2 AND ?3
+                   AND NOT EXISTS (SELECT 1 FROM not_duplicates WHERE a = min(?1, id) AND b = max(?1, id))",
+            )?;
+            let rows = stmt
+                .query_map(params![id, len - DURATION_TOLERANCE_S, len + DURATION_TOLERANCE_S], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            rows
+        };
+        for (other, filename) in candidates {
+            if names_match(&tokens, &name_tokens(&filename)) {
+                matched_ids.insert(other);
+            }
         }
+    }
+    for (fp, _) in visual_matches {
+        let other: Option<(i64, f64)> = conn
+            .query_row(
+                "SELECT id, duration_s FROM videos
+                 WHERE fingerprint = ?1 AND id != ?2 AND duration_s > 0
+                   AND NOT EXISTS (SELECT 1 FROM not_duplicates WHERE a = min(?2, id) AND b = max(?2, id))",
+                params![fp, id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        if let Some((other_id, other_len)) = other {
+            if len.min(other_len) / len.max(other_len) >= VISUAL_DURATION_RATIO {
+                matched_ids.insert(other_id);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for other in matched_ids {
         let Some(path) = existing_path(conn, other)? else { continue };
         if let Some(mut v) = load_videos(conn, thumbs_dir, "v.id = ?", &[&other], "")?.into_iter().next() {
             v.path = Some(path);
@@ -266,12 +352,22 @@ mod tests {
         add("Mountain Hike.mp4", "d", 100, 1200.2, 1080); // same length, different name
         add("Lake Trip short.mp4", "e", 10, 30.0, 1080); // too short to judge
 
-        let groups = find(&conn, thumbs.path()).unwrap();
+        let groups = find(&conn, thumbs.path(), &[]).unwrap();
         assert_eq!(groups.len(), 1);
         let ids: Vec<i64> = groups[0].videos.iter().map(|v| v.id).collect();
         assert_eq!(ids, vec![uhd, hd], "highest resolution first");
         assert_eq!(groups[0].reclaimable, 300);
         assert!(!groups[0].cross_drive);
+        assert!(groups[0].name_matched);
+        assert_eq!(groups[0].visual_similarity, None);
+
+        // Visual duplicate with completely different name and slightly trimmed length (1150s vs 1200s).
+        let renamed = add("998877_cut.mp4", "f", 250, 1150.0, 720);
+        let vis_groups = find(&conn, thumbs.path(), &[("b".into(), "f".into(), 0.96)]).unwrap();
+        assert_eq!(vis_groups.len(), 1);
+        assert_eq!(vis_groups[0].videos.iter().map(|v| v.id).collect::<Vec<_>>(), vec![uhd, hd, renamed]);
+        assert_eq!(vis_groups[0].visual_similarity, Some(0.96));
+        assert!(vis_groups[0].name_matched);
 
         // The 1080p copy has a label, history and a watchlist entry; they move to the kept 4K one.
         conn.execute("INSERT INTO tags(name, color) VALUES ('trips', '#fff')", []).unwrap();
@@ -286,12 +382,14 @@ mod tests {
         assert_eq!(one("SELECT is_watched FROM videos WHERE id = ?"), 1);
         assert_eq!(one("SELECT COUNT(*) FROM watchlist WHERE video_id = ?"), 1);
 
-        let versions: Vec<i64> = versions_of(&conn, thumbs.path(), hd).unwrap().iter().map(|v| v.id).collect();
+        let versions: Vec<i64> = versions_of(&conn, thumbs.path(), hd, &[]).unwrap().iter().map(|v| v.id).collect();
         assert_eq!(versions, vec![uhd], "one video's versions, by the same rules");
-        assert!(versions_of(&conn, thumbs.path(), other).unwrap().is_empty());
+        let vis_versions: Vec<i64> = versions_of(&conn, thumbs.path(), hd, &[("f".into(), 0.96)]).unwrap().iter().map(|v| v.id).collect();
+        assert_eq!(vis_versions, vec![uhd, renamed], "visual matches included in versions_of");
+        assert!(versions_of(&conn, thumbs.path(), other, &[]).unwrap().is_empty());
 
-        dismiss(&conn, &[uhd, hd, other]).unwrap();
-        assert!(versions_of(&conn, thumbs.path(), hd).unwrap().is_empty(), "dismissed pairs aren't versions either");
-        assert!(find(&conn, thumbs.path()).unwrap().is_empty(), "dismissed pairs stop matching");
+        dismiss(&conn, &[uhd, hd, other, renamed]).unwrap();
+        assert!(versions_of(&conn, thumbs.path(), hd, &[("f".into(), 0.96)]).unwrap().is_empty(), "dismissed pairs aren't versions either");
+        assert!(find(&conn, thumbs.path(), &[("b".into(), "f".into(), 0.96)]).unwrap().is_empty(), "dismissed pairs stop matching");
     }
 }

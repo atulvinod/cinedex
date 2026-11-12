@@ -42,7 +42,7 @@ fn session_seconds(started: &str, ended: Option<&str>, cap: Option<f64>) -> i64 
     cap.map_or(secs, |c| secs.min(c as i64))
 }
 
-pub fn load(conn: &Connection, thumbs_dir: &Path, id: i64) -> Result<Option<VideoDetails>> {
+pub fn load(conn: &Connection, thumbs_dir: &Path, id: i64, visual: Option<&crate::visual::Visual>) -> Result<Option<VideoDetails>> {
     let Some(video) = load_video(conn, thumbs_dir, id)? else { return Ok(None) };
     let first_seen: String = conn
         .query_row("SELECT first_seen FROM videos WHERE id = ?", [id], |r| r.get(0))
@@ -70,7 +70,10 @@ pub fn load(conn: &Connection, thumbs_dir: &Path, id: i64) -> Result<Option<Vide
             .filter(|p| Some(p) != video.path.as_ref() && Path::new(p).exists())
             .collect()
     };
-    let versions = crate::similar::versions_of(conn, thumbs_dir, id)?;
+    let visual_matches = visual
+        .and_then(|vis| vis.duplicate_of(&video.fingerprint).ok())
+        .unwrap_or_default();
+    let versions = crate::similar::versions_of(conn, thumbs_dir, id, &visual_matches)?;
     let subtitle_link = crate::sublinks::get(conn, id)?;
     Ok(Some(VideoDetails { video, first_seen, plays, history, copies, versions, subtitle_link }))
 }
@@ -100,7 +103,7 @@ mod tests {
             conn.execute("INSERT INTO watch_history(video_id, started_at, ended_at) VALUES (?, ?, ?)", rusqlite::params![id, s, e]).unwrap();
         }
 
-        let d = load(&conn, thumbs.path(), id).unwrap().unwrap();
+        let d = load(&conn, thumbs.path(), id, None).unwrap().unwrap();
         assert_eq!(d.plays, 2);
         assert_eq!(d.history[0], Session { started_at: "2026-01-02T10:00:00Z".into(), seconds: 0 }, "newest first");
         assert_eq!(d.history[1].seconds, 600);
