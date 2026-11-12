@@ -119,6 +119,11 @@ pub async fn rename_person(state: State<'_, AppState>, id: i64, name: Option<Str
 }
 
 #[tauri::command]
+pub async fn set_person_cover(state: State<'_, AppState>, id: i64, cover: Option<String>) -> Result<()> {
+    state.faces.set_cover(id, cover)
+}
+
+#[tauri::command]
 pub async fn hide_person(state: State<'_, AppState>, id: i64, hidden: bool) -> Result<()> {
     state.faces.set_hidden(id, hidden)
 }

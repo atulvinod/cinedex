@@ -161,7 +161,7 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
   );
 }
 
-export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+export function Modal({ title, width = "max-w-md", children, onClose }: { title: string; width?: string; children: ReactNode; onClose: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -171,7 +171,7 @@ export function Modal({ title, children, onClose }: { title: string; children: R
     // data-overlay: global keyboard shortcuts stand down while a dialog or menu is open.
     <div data-overlay className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onMouseDown={onClose}>
       <div
-        className="w-full max-w-md rounded-xl border border-zinc-700/80 bg-zinc-900 p-5 shadow-2xl"
+        className={clsx("w-full rounded-xl border border-zinc-700/80 bg-zinc-900 p-5 shadow-2xl", width)}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <h2 className="mb-3 text-base font-semibold text-zinc-100">{title}</h2>

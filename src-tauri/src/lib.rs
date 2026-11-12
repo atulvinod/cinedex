@@ -421,6 +421,7 @@ pub fn run() {
             commands::faces::people_summaries,
             commands::faces::unknown_faces,
             commands::faces::rename_person,
+            commands::faces::set_person_cover,
             commands::faces::hide_person,
             commands::faces::merge_people,
             commands::faces::split_appearance,

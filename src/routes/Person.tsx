@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowLeft, Eye, EyeOff, ListPlus, Merge, MoreHorizontal, PanelRightClose, PanelRightOpen, Pencil, Play, Shuffle, UserMinus, Users } from "lucide-react";
+import { ArrowLeft, Camera, Check, Eye, EyeOff, ListPlus, Merge, MoreHorizontal, PanelRightClose, PanelRightOpen, Pencil, Play, RotateCcw, Shuffle, UserMinus, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
@@ -40,6 +40,68 @@ function RenameDialog({ id, name, onClose }: { id: number; name: string | null; 
         </Button>
         <Button variant="primary" onClick={save}>
           Save
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+function CoverDialog({
+  id,
+  current,
+  faces,
+  onClose,
+}: {
+  id: number;
+  current: string;
+  faces: Appearance[];
+  onClose: () => void;
+}) {
+  const qc = useQueryClient();
+  const toast = useUi((s) => s.toast);
+  const pick = (cover: string | null) =>
+    api
+      .setPersonCover(id, cover)
+      .then(() => {
+        qc.invalidateQueries({ queryKey: ["people"] });
+        toast(cover ? "Updated face thumbnail" : "Reset to clearest face");
+      })
+      .then(onClose, toastError);
+
+  return (
+    <Modal title="Choose face thumbnail" onClose={onClose} width="max-w-xl">
+      <p className="mb-3 text-xs text-zinc-400">Pick which detected face represents this person across Cinedex.</p>
+      <div className="grid max-h-96 grid-cols-4 gap-3 overflow-y-auto p-1 sm:grid-cols-5">
+        {faces.map((a) => {
+          const active = a.face === current;
+          return (
+            <button
+              key={a.id}
+              onClick={() => pick(a.face)}
+              title={a.video.filename}
+              className={clsx(
+                "group relative aspect-square overflow-hidden rounded-xl outline-none transition",
+                active
+                  ? "ring-2 ring-violet-500 ring-offset-2 ring-offset-zinc-900"
+                  : "hover:ring-2 hover:ring-violet-400/70 hover:ring-offset-2 hover:ring-offset-zinc-900",
+              )}
+            >
+              <img src={faceUrl(a.face)} className="size-full object-cover" draggable={false} loading="lazy" />
+              {active && (
+                <span className="absolute right-1.5 top-1.5 flex size-5 items-center justify-center rounded-full bg-violet-600 text-white shadow">
+                  <Check className="size-3" strokeWidth={2.5} />
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-4 flex items-center justify-between gap-2">
+        <Button variant="ghost" onClick={() => pick(null)} title="Let Cinedex pick the sharpest face automatically">
+          <RotateCcw className="size-3.5" /> Reset to automatic
+        </Button>
+        <Button variant="ghost" onClick={onClose}>
+          Close
         </Button>
       </div>
     </Modal>
@@ -102,8 +164,17 @@ export function PersonPage() {
     queryFn: () => api.personAppearances(id),
   });
   const { data: companions = [] } = useQuery({ queryKey: ["people", "companions", id], queryFn: () => api.personCompanions(id) });
-  const [dialog, setDialog] = useState<"rename" | "merge" | null>(null);
+  const [dialog, setDialog] = useState<"rename" | "merge" | "cover" | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [faceMenu, setFaceMenu] = useState<{ x: number; y: number; a: Appearance } | null>(null);
+  const toast = useUi((s) => s.toast);
+  const setCover = (face: string) =>
+    api
+      .setPersonCover(id, face)
+      .then(() => {
+        qc.invalidateQueries({ queryKey: ["people"] });
+        toast("Updated face thumbnail");
+      }, toastError);
   const [show, setShow] = useState<Show>("all");
   const [sort, setSort] = useState<Sort>("screen");
   const [sidePanel, setSidePanelState] = useState(readSidePanel);
@@ -188,11 +259,26 @@ export function PersonPage() {
         </button>
         <div className="flex flex-wrap items-center gap-8 p-8">
           {person ? (
-            <PersonAvatar
-              face={person.cover}
-              name={person.name}
-              className="size-[168px] shrink-0 text-4xl ring-2 ring-violet-500 ring-offset-4 ring-offset-zinc-900"
-            />
+            faceClips.length > 1 ? (
+              <button
+                type="button"
+                onClick={() => setDialog("cover")}
+                title="Change face thumbnail"
+                className="group relative size-[168px] shrink-0 rounded-full ring-2 ring-violet-500 ring-offset-4 ring-offset-zinc-900 focus:outline-none"
+              >
+                <PersonAvatar face={person.cover} name={person.name} className="size-full text-4xl" />
+                <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-full bg-black/55 text-xs font-medium text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
+                  <Camera className="size-5" />
+                  Change face
+                </span>
+              </button>
+            ) : (
+              <PersonAvatar
+                face={person.cover}
+                name={person.name}
+                className="size-[168px] shrink-0 text-4xl ring-2 ring-violet-500 ring-offset-4 ring-offset-zinc-900"
+              />
+            )
           ) : (
             <Skeleton className="size-[168px] shrink-0 rounded-full" />
           )}
@@ -260,17 +346,49 @@ export function PersonPage() {
           </div>
         </div>
         {faceClips.length > 1 && (
-          <div className="flex gap-2 overflow-hidden px-8 pb-6">
-            {faceClips.slice(0, 12).map((a) => (
-              <button
-                key={a.id}
-                onClick={() => a.video.online && playItem(fromLibrary(a.video), { startS: a.atS })}
-                title={`${a.video.filename}\nClick to play from here`}
-                className="shrink-0 rounded-xl outline-2 outline-offset-2 outline-transparent hover:outline-violet-400"
-              >
-                <img src={faceUrl(a.face)} className="size-[72px] rounded-xl object-cover" draggable={false} loading="lazy" />
-              </button>
-            ))}
+          <div className="flex gap-2.5 overflow-x-auto px-8 pb-6 pt-1">
+            {faceClips.map((a) => {
+              const isCover = person?.cover === a.face;
+              return (
+                <div key={a.id} className="group/clip relative shrink-0">
+                  <button
+                    onClick={() => a.video.online && playItem(fromLibrary(a.video), { startS: a.atS })}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setFaceMenu({ x: e.clientX, y: e.clientY, a });
+                    }}
+                    title={`${a.video.filename}\nClick to play from here · Right-click or use corner icon to set as face thumbnail`}
+                    className={clsx(
+                      "block rounded-xl outline-2 outline-offset-2 transition",
+                      isCover ? "outline-violet-500" : "outline-transparent hover:outline-violet-400",
+                    )}
+                  >
+                    <img src={faceUrl(a.face)} className="size-[72px] rounded-xl object-cover" draggable={false} loading="lazy" />
+                  </button>
+                  {isCover ? (
+                    <span
+                      title="Current face thumbnail"
+                      className="pointer-events-none absolute right-1 top-1 flex size-5 items-center justify-center rounded-full bg-violet-600 text-white shadow"
+                    >
+                      <Check className="size-3" strokeWidth={2.5} />
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setCover(a.face);
+                      }}
+                      title="Use as face thumbnail"
+                      aria-label="Use as face thumbnail"
+                      className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-zinc-950/85 text-zinc-200 opacity-0 shadow ring-1 ring-zinc-700 transition hover:bg-violet-600 hover:text-white hover:ring-violet-500 group-hover/clip:opacity-100 focus-visible:opacity-100"
+                    >
+                      <Camera className="size-3.5" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </section>
@@ -456,6 +574,15 @@ export function PersonPage() {
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
+            ...(faceClips.length > 1
+              ? [
+                  {
+                    label: "Choose face thumbnail…",
+                    icon: <Camera className="size-3.5" />,
+                    onClick: () => setDialog("cover"),
+                  },
+                ]
+              : []),
             {
               label: person.hidden ? "Unhide" : "Hide from People",
               icon: person.hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />,
@@ -464,7 +591,31 @@ export function PersonPage() {
           ]}
         />
       )}
+      {faceMenu && (
+        <ContextMenu
+          x={faceMenu.x}
+          y={faceMenu.y}
+          onClose={() => setFaceMenu(null)}
+          items={[
+            {
+              label: "Use as face thumbnail",
+              icon: <Camera className="size-3.5" />,
+              disabled: person?.cover === faceMenu.a.face,
+              onClick: () => setCover(faceMenu.a.face),
+            },
+            {
+              label: "Play video from here",
+              icon: <Play className="size-3.5" />,
+              disabled: !faceMenu.a.video.online,
+              onClick: () => playItem(fromLibrary(faceMenu.a.video), { startS: faceMenu.a.atS }),
+            },
+          ]}
+        />
+      )}
       {dialog === "rename" && person && <RenameDialog id={id} name={person.name} onClose={() => setDialog(null)} />}
+      {dialog === "cover" && person && (
+        <CoverDialog id={id} current={person.cover} faces={faceClips} onClose={() => setDialog(null)} />
+      )}
       {dialog === "merge" && person && (
         <MergePeopleDialog
           person={person}

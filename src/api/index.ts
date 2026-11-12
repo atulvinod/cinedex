@@ -80,6 +80,7 @@ export const api = {
   similarPeople: (id: number) => invoke<SimilarPerson[]>("similar_people", { id }),
   peopleInVideo: (videoId: number) => invoke<VideoPerson[]>("people_in_video", { videoId }),
   renamePerson: (id: number, name: string | null) => invoke<void>("rename_person", { id, name }),
+  setPersonCover: (id: number, cover: string | null) => invoke<void>("set_person_cover", { id, cover }),
   hidePerson: (id: number, hidden: boolean) => invoke<void>("hide_person", { id, hidden }),
   mergePeople: (into: number, others: number[]) => invoke<void>("merge_people", { into, others }),
   splitAppearance: (appearanceId: number) => invoke<number>("split_appearance", { appearanceId }),

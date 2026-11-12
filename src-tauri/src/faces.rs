@@ -317,7 +317,8 @@ fn open_db(path: &Path) -> rusqlite::Result<Connection> {
          CREATE TABLE IF NOT EXISTS people (
              id     INTEGER PRIMARY KEY,
              name   TEXT,
-             hidden INTEGER NOT NULL DEFAULT 0
+             hidden INTEGER NOT NULL DEFAULT 0,
+             cover  TEXT
          );
          -- One person in one video.
          CREATE TABLE IF NOT EXISTS appearances (
@@ -333,6 +334,7 @@ fn open_db(path: &Path) -> rusqlite::Result<Connection> {
          );
          CREATE INDEX IF NOT EXISTS idx_appearances_person ON appearances(person_id);",
     )?;
+    let _ = conn.execute("ALTER TABLE people ADD COLUMN cover TEXT", []);
     Ok(conn)
 }
 
@@ -695,10 +697,12 @@ impl Faces {
         let db = lock(&self.db);
         let mut people: HashMap<i64, Person> = HashMap::new();
         let mut cover_quality: HashMap<i64, f64> = HashMap::new();
+        let mut chosen_cover: HashMap<i64, String> = HashMap::new();
+        let mut valid_faces: HashMap<i64, HashSet<String>> = HashMap::new();
         // A merge or manual tag can leave someone twice in one video; it counts once.
         let mut seen: HashSet<(i64, String)> = HashSet::new();
         let mut stmt = db.prepare(
-            "SELECT p.id, p.name, p.hidden, a.fingerprint, a.n, a.faces, a.quality
+            "SELECT p.id, p.name, p.hidden, p.cover, a.fingerprint, a.n, a.faces, a.quality
              FROM people p LEFT JOIN appearances a ON a.person_id = p.id",
         )?;
         let mut rows = stmt.query([])?;
@@ -706,6 +710,10 @@ impl Faces {
             let id: i64 = r.get(0)?;
             let name: Option<String> = r.get(1)?;
             let hidden = r.get::<_, i64>(2)? != 0;
+            let custom_cover: Option<String> = r.get(3)?;
+            if let Some(c) = custom_cover.filter(|c| !c.is_empty()) {
+                chosen_cover.entry(id).or_insert(c);
+            }
             let p = people.entry(id).or_insert_with(|| Person {
                 id,
                 name,
@@ -714,20 +722,31 @@ impl Faces {
                 faces: 0,
                 cover: String::new(),
             });
-            let Some(fp): Option<String> = r.get(3)? else { continue };
+            let Some(fp): Option<String> = r.get(4)? else { continue };
             if !library.contains(&fp) {
                 continue;
             }
-            let n: i64 = r.get(4)?;
-            let faces: i64 = r.get(5)?;
-            let quality: f64 = r.get(6)?;
+            let n: i64 = r.get(5)?;
+            let faces: i64 = r.get(6)?;
+            let quality: f64 = r.get(7)?;
             if seen.insert((id, fp.clone())) {
                 p.videos += 1;
             }
             p.faces += faces.max(0) as usize;
-            if n >= 0 && quality > *cover_quality.get(&id).unwrap_or(&f64::MIN) {
-                cover_quality.insert(id, quality);
-                p.cover = face_name(&fp, n as usize);
+            if n >= 0 {
+                let fname = face_name(&fp, n as usize);
+                valid_faces.entry(id).or_default().insert(fname.clone());
+                if quality > *cover_quality.get(&id).unwrap_or(&f64::MIN) {
+                    cover_quality.insert(id, quality);
+                    p.cover = fname;
+                }
+            }
+        }
+        for (id, chosen) in chosen_cover {
+            if valid_faces.get(&id).is_some_and(|set| set.contains(&chosen)) {
+                if let Some(p) = people.get_mut(&id) {
+                    p.cover = chosen;
+                }
             }
         }
         let mut out: Vec<Person> = people.into_values().filter(|p| p.videos > 0 || p.name.is_some()).collect();
@@ -1018,7 +1037,7 @@ impl Faces {
         let fp: String = shared.db().query_row("SELECT fingerprint FROM videos WHERE id = ?", [video_id], |r| r.get(0))?;
         let db = lock(&self.db);
         let mut stmt = db.prepare(
-            "SELECT p.id, p.name, a.n, a.at_s,
+            "SELECT p.id, p.name, a.n, a.at_s, p.cover,
                     (SELECT b.fingerprint || ':' || b.n FROM appearances b WHERE b.person_id = p.id AND b.n >= 0 ORDER BY b.quality DESC LIMIT 1)
              FROM appearances a JOIN people p ON p.id = a.person_id
              WHERE a.fingerprint = ?1 AND p.hidden = 0
@@ -1027,14 +1046,18 @@ impl Faces {
         let rows = stmt
             .query_map([&fp], |r| {
                 let n: i64 = r.get(2)?;
-                let fallback: Option<String> = r.get(4)?;
+                let custom_cover: Option<String> = r.get(4)?;
+                let fallback: Option<String> = r.get(5)?;
                 let face = if n >= 0 {
                     face_name(&fp, n as usize)
                 } else {
-                    fallback
-                        .and_then(|s| {
-                            let (bfp, bn) = s.split_once(':')?;
-                            Some(face_name(bfp, bn.parse().ok()?))
+                    custom_cover
+                        .filter(|c| !c.is_empty())
+                        .or_else(|| {
+                            fallback.and_then(|s| {
+                                let (bfp, bn) = s.split_once(':')?;
+                                Some(face_name(bfp, bn.parse().ok()?))
+                            })
                         })
                         .unwrap_or_default()
                 };
@@ -1163,6 +1186,12 @@ impl Faces {
     pub fn rename(&self, id: i64, name: Option<String>) -> Result<()> {
         let name = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
         lock(&self.db).execute("UPDATE people SET name = ?1 WHERE id = ?2", params![name, id])?;
+        Ok(())
+    }
+
+    pub fn set_cover(&self, id: i64, cover: Option<String>) -> Result<()> {
+        let cover = cover.map(|c| c.trim().to_string()).filter(|c| !c.is_empty());
+        lock(&self.db).execute("UPDATE people SET cover = ?1 WHERE id = ?2", params![cover, id])?;
         Ok(())
     }
 
@@ -1362,6 +1391,10 @@ mod tests {
         assert_eq!((people[0].videos, people[0].faces), (2, 9), "A is in two videos");
         assert_eq!(people[0].cover, "v2-f0.jpg", "the clearest face is the cover");
         let a = people[0].id;
+        faces.set_cover(a, Some("v1-f0.jpg".into())).unwrap();
+        assert_eq!(faces.person(&shared, a).unwrap().unwrap().cover, "v1-f0.jpg", "custom cover overrides quality");
+        faces.set_cover(a, None).unwrap();
+        assert_eq!(faces.person(&shared, a).unwrap().unwrap().cover, "v2-f0.jpg", "clearing custom cover restores clearest face");
         let with_a = faces.companions(&shared, a, 10, 1).unwrap();
         assert_eq!(with_a.iter().map(|c| (c.person.cover.as_str(), c.together)).collect::<Vec<_>>(), [("v1-f1.jpg", 1)], "B shares v1");
 
