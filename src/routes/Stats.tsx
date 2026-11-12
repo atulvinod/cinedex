@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { WatchStats } from "../api/types";
+import { Skeleton } from "../components/Skeleton";
 import { EmptyState, PageHeader } from "../components/ui";
 import { playItem } from "../components/VideoGrid";
 import { formatSize, formatTotalDuration, fromLibrary, thumbSrc } from "../lib/format";
@@ -150,7 +151,46 @@ export function StatsPage() {
   const navigate = useNavigate();
   const { data: s, isLoading } = useQuery({ queryKey: ["stats"], queryFn: api.watchStats });
 
-  if (isLoading || !s) return <PageHeader title="Stats" subtitle={isLoading ? "Crunching your history…" : undefined} />;
+  if (isLoading || !s) {
+    return (
+      <div aria-busy="true" aria-label="Loading stats" className="max-w-5xl space-y-5">
+        <PageHeader title="Stats" />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-4">
+              <Skeleton className="h-3 w-28" />
+              <Skeleton className="mt-2 h-7 w-20" />
+              <Skeleton className="mt-2 h-3 w-36" />
+            </div>
+          ))}
+        </div>
+        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-5">
+          <Skeleton className="h-4 w-44" />
+          <Skeleton className="mt-1.5 h-3 w-72" />
+          <Skeleton className="mt-4 h-44 w-full rounded-lg" />
+        </div>
+        <div className="grid gap-5 lg:grid-cols-2">
+          {[0, 1].map((i) => (
+            <div key={i} className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-5">
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="mt-1.5 mb-4 h-3 w-56" />
+              <div className="space-y-3">
+                {Array.from({ length: 4 }, (_, j) => (
+                  <div key={j}>
+                    <div className="mb-1.5 flex justify-between">
+                      <Skeleton className="h-3.5 w-24" />
+                      <Skeleton className="h-3 w-20" />
+                    </div>
+                    <Skeleton className="h-2 w-full rounded-full" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   const diff = s.thisWeekSeconds - s.lastWeekSeconds;
   const unwatchedPct = s.libraryVideos ? Math.round((s.libraryUnwatched / s.libraryVideos) * 100) : 0;

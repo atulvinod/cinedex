@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import type { VisualStatus } from "../api/types";
 import { CardSizeSlider } from "../components/CardSizeSlider";
+import { VideoGridSkeleton } from "../components/Skeleton";
 import { Button, EmptyState } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
 import { formatSize } from "../lib/format";
@@ -192,6 +193,7 @@ function VisualSearch() {
       )}
 
       {error && <EmptyState icon={<SearchX className="size-10" />} title={String(error)} />}
+      {searching && isFetching && !hits.length && <VideoGridSkeleton layout="grid" />}
       {searching && !isFetching && !error && !hits.length && (
         <EmptyState icon={<SearchX className="size-10" />} title="Nothing indexed yet">
           Results appear as Cinedex works through your videos.

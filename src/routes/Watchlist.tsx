@@ -8,6 +8,7 @@ import type { FolderPreview, WatchItem } from "../api/types";
 import { browseUrl, parentFolder } from "../components/Sidebar";
 import { Button, ConfirmDialog, ContextMenu, EmptyState, type MenuItem } from "../components/ui";
 import { CardSizeSlider } from "../components/CardSizeSlider";
+import { Skeleton, VideoGridSkeleton } from "../components/Skeleton";
 import { playItem, useCardWidth } from "../components/VideoGrid";
 import { ViewModeToggle } from "../components/ViewModeToggle";
 import { FolderGraphic, folderMeta } from "../components/FolderPreview";
@@ -282,6 +283,25 @@ export function WatchlistPage() {
           </div>
         )}
       </div>
+
+      {isLoading &&
+        (view === "grid" ? (
+          <VideoGridSkeleton count={8} layout="grid" />
+        ) : (
+          <div aria-busy="true" aria-label="Loading watchlist" className="max-w-4xl space-y-1.5">
+            {Array.from({ length: 6 }, (_, i) => (
+              <div key={i} className="flex items-center gap-3 rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-2.5">
+                <Skeleton className="size-4 shrink-0 rounded" />
+                <Skeleton className="size-5 shrink-0 rounded-md" />
+                <Skeleton className="h-16 w-28 shrink-0 rounded-lg" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <Skeleton className="h-4 w-3/5" />
+                  <Skeleton className="h-3 w-2/5" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ))}
 
       {!isLoading && !items.length && (
         <EmptyState icon={<ListChecks className="size-10" />} title="Your watchlist is empty">

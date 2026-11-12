@@ -12,6 +12,7 @@ import { QuickFilter, matchesFilter } from "../components/QuickFilter";
 import { CardSizeSlider } from "../components/CardSizeSlider";
 import { FolderGraphic, folderMeta } from "../components/FolderPreview";
 import { RenameDialog } from "../components/RenameDialog";
+import { FolderGridSkeleton, Skeleton, VideoGridSkeleton } from "../components/Skeleton";
 import { SortMenu } from "../components/SortMenu";
 import { ViewModeToggle } from "../components/ViewModeToggle";
 import { Button, ContextMenu, EmptyState, Modal } from "../components/ui";
@@ -482,7 +483,18 @@ export function Browse() {
         </div>
       </div>
 
-      {isLoading && <div className="py-20 text-center text-sm text-subtle">Loading…</div>}
+      {isLoading && (
+        <div aria-busy="true" aria-label="Loading folder">
+          <section className="mb-7">
+            <Skeleton className="mb-2 h-3.5 w-24" />
+            <FolderGridSkeleton count={6} layout={viewMode} />
+          </section>
+          <section>
+            <Skeleton className="mb-3 h-3.5 w-24" />
+            <VideoGridSkeleton count={12} layout={viewMode} />
+          </section>
+        </div>
+      )}
 
       {data && folders.length > 0 && (
         <section className="mb-7">

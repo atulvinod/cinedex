@@ -24,11 +24,13 @@ export function QuickFilter({
   onChange,
   onEnter,
   placeholder = "Filter",
+  wide = false,
 }: {
   value: string;
   onChange: (value: string) => void;
   onEnter?: () => void;
   placeholder?: string;
+  wide?: boolean;
 }) {
   const ref = useRef<HTMLInputElement>(null);
 
@@ -81,7 +83,13 @@ export function QuickFilter({
         className={clsx(
           // Compact until it's in use, so the toolbar keeps its room.
           "rounded-md border bg-zinc-900 py-1.5 pl-8 pr-7 text-sm text-zinc-100 outline-none transition-[width] duration-150 placeholder:text-subtle",
-          value ? "w-52 border-violet-500/70" : "w-28 border-zinc-800 focus:w-52 focus:border-violet-500",
+          wide
+            ? value
+              ? "w-72 border-violet-500/70"
+              : "w-56 border-zinc-800 focus:w-72 focus:border-violet-500"
+            : value
+              ? "w-52 border-violet-500/70"
+              : "w-28 border-zinc-800 focus:w-52 focus:border-violet-500",
         )}
       />
       {value && (

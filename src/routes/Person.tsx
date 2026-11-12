@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowLeft, Eye, EyeOff, ListPlus, Loader2, Merge, MoreHorizontal, PanelRightClose, PanelRightOpen, Pencil, Play, Shuffle, UserMinus, Users } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, ListPlus, Merge, MoreHorizontal, PanelRightClose, PanelRightOpen, Pencil, Play, Shuffle, UserMinus, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
@@ -8,6 +8,7 @@ import type { Appearance, CardItem, Tag } from "../api/types";
 import { CardSizeSlider } from "../components/CardSizeSlider";
 import { MergePeopleDialog } from "../components/MergePeopleDialog";
 import { PersonAvatar } from "../components/PersonPicker";
+import { Skeleton, VideoGridSkeleton } from "../components/Skeleton";
 import { Button, ContextMenu, EmptyState, Modal } from "../components/ui";
 import { playItem, VideoGrid } from "../components/VideoGrid";
 import { faceUrl, fromAppearance, personName } from "../lib/faces";
@@ -186,17 +187,23 @@ export function PersonPage() {
           <ArrowLeft className="size-4" />
         </button>
         <div className="flex flex-wrap items-center gap-8 p-8">
-          {person && (
+          {person ? (
             <PersonAvatar
               face={person.cover}
               name={person.name}
               className="size-[168px] shrink-0 text-4xl ring-2 ring-violet-500 ring-offset-4 ring-offset-zinc-900"
             />
+          ) : (
+            <Skeleton className="size-[168px] shrink-0 rounded-full" />
           )}
           <div className="flex min-w-[320px] flex-1 flex-col gap-3.5">
             <div>
               <div className="text-xs font-semibold uppercase tracking-[0.08em] text-violet-300">{person?.hidden ? "Person · hidden" : "Person"}</div>
-              <h1 className={clsx("mt-1 text-4xl font-bold tracking-tight", person?.name ? "text-zinc-50" : "text-zinc-300")}>{name}</h1>
+              {person ? (
+                <h1 className={clsx("mt-1 text-4xl font-bold tracking-tight", person.name ? "text-zinc-50" : "text-zinc-300")}>{name}</h1>
+              ) : (
+                <Skeleton className="mt-2 h-9 w-56 rounded-lg" />
+              )}
             </div>
             <div className="flex flex-wrap gap-8">
               <Stat value={appearances.length || person?.videos || "…"} label={appearances.length === 1 ? "video" : "videos"} />
@@ -269,9 +276,25 @@ export function PersonPage() {
       </section>
 
       {loadingVideos && (
-        <div className="flex flex-col items-center gap-3 py-24 text-sm text-subtle">
-          <Loader2 className="size-7 animate-spin text-violet-400" />
-          Finding {name}'s videos…
+        <div aria-busy="true" aria-label="Loading videos" className="flex items-start gap-6">
+          <div className="min-w-0 flex-1">
+            <div className="mb-3.5 flex items-center gap-3">
+              <Skeleton className="h-6 w-20" />
+              <Skeleton className="h-8 w-56 rounded-[10px]" />
+            </div>
+            <VideoGridSkeleton layout="grid" count={8} />
+          </div>
+          {sidePanel && (
+            <aside className="flex w-[320px] shrink-0 flex-col gap-3.5">
+              <Skeleton className="h-6 w-20" />
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="rounded-xl border border-zinc-800/90 bg-zinc-900/50 p-4">
+                  <Skeleton className="mb-3 h-3 w-28" />
+                  <Skeleton className="h-16 w-full rounded-lg" />
+                </div>
+              ))}
+            </aside>
+          )}
         </div>
       )}
 

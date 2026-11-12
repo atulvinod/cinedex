@@ -3,6 +3,7 @@ import { ArrowLeft, Search, Tags, X } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { CardSizeSlider } from "../components/CardSizeSlider";
+import { Skeleton, VideoGridSkeleton } from "../components/Skeleton";
 import { SortMenu } from "../components/SortMenu";
 import { Button, EmptyState } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
@@ -55,8 +56,12 @@ export function LabelDetail() {
           </button>
           <span className="h-7 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: tag?.color ?? "#52525b" }} />
           <div className="min-w-0">
-            <h1 className="truncate text-lg font-semibold leading-tight text-zinc-50">{tag?.name ?? "…"}</h1>
-            <div className="truncate text-[13px] text-zinc-400">{isLoading ? "Loading…" : stats.join(" · ")}</div>
+            <h1 className="truncate text-lg font-semibold leading-tight text-zinc-50">
+              {tag ? tag.name : <Skeleton className="my-0.5 h-5 w-32" />}
+            </h1>
+            <div className="truncate text-[13px] text-zinc-400">
+              {isLoading ? <Skeleton className="mt-1 h-3 w-24" /> : stats.join(" · ")}
+            </div>
           </div>
         </div>
         {tag && (
@@ -75,22 +80,25 @@ export function LabelDetail() {
         )}
       </div>
 
-      {!isLoading && !videos.length && (
+      {isLoading ? (
+        <VideoGridSkeleton />
+      ) : !videos.length ? (
         <EmptyState icon={<Tags className="size-10" />} title="No videos with this label yet" />
+      ) : (
+        <VideoGrid
+          items={sortVideos(videos.map(fromLibrary), sort.key, sort.dir)}
+          showLocation
+          hideTagId={id}
+          extraMenu={(item) => [
+            {
+              label: `Remove "${tag?.name}" label`,
+              icon: <X className="size-3.5" />,
+              onClick: () =>
+                item.videoId != null && api.removeTags([item.videoId], [id]).then(() => qc.invalidateQueries(), toastError),
+            },
+          ]}
+        />
       )}
-      <VideoGrid
-        items={sortVideos(videos.map(fromLibrary), sort.key, sort.dir)}
-        showLocation
-        hideTagId={id}
-        extraMenu={(item) => [
-          {
-            label: `Remove "${tag?.name}" label`,
-            icon: <X className="size-3.5" />,
-            onClick: () =>
-              item.videoId != null && api.removeTags([item.videoId], [id]).then(() => qc.invalidateQueries(), toastError),
-          },
-        ]}
-      />
     </div>
   );
 }

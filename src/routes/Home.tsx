@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api";
 import type { LibraryVideo } from "../api/types";
 import { HomeLayoutDialog } from "../components/HomeLayoutDialog";
+import { PersonAvatar } from "../components/PersonPicker";
 import { ScrollRow } from "../components/ScrollRow";
 import { smartLabelUrl } from "../components/SmartLabelDialog";
 import { Button, ConfirmDialog, EmptyState, PageHeader } from "../components/ui";
@@ -156,11 +157,9 @@ function UnknownFacesRow() {
 
 /** People in the videos you've watched lately, the most recent first. */
 function PeopleRow() {
-  const { data: status } = useFacesStatus();
   const { data: people = [] } = useQuery({
     queryKey: ["people", "recently-watched"],
     queryFn: api.recentlyWatchedPeople,
-    enabled: status?.model === "ready",
   });
   if (!people.length) return null;
   return (
@@ -181,11 +180,10 @@ function PeopleRow() {
             className="group/face flex w-36 shrink-0 flex-col items-center gap-1.5 rounded-xl px-1 py-2"
             title={`${personName(person)}: ${watched} of their videos watched`}
           >
-            <img
-              src={faceUrl(person.cover)}
-              className="size-[120px] rounded-full object-cover outline outline-2 outline-offset-2 outline-transparent transition group-hover/face:outline-violet-500/70"
-              draggable={false}
-              loading="lazy"
+            <PersonAvatar
+              face={person.cover}
+              name={person.name}
+              className="size-[120px] text-2xl outline outline-2 outline-offset-2 outline-transparent transition group-hover/face:outline-violet-500/70"
             />
             <span className={clsx("max-w-full truncate text-sm", person.name ? "text-zinc-100" : "text-zinc-400")}>{personName(person)}</span>
             <span className="-mt-1 text-xs text-subtle">watched {relativeTime(lastWatchedAt)}</span>
@@ -196,11 +194,11 @@ function PeopleRow() {
   );
 }
 
-/** The shape of Home while its data loads: the week strip and a few rows of cards, pulsing. */
+/** The shape of Home while its data loads: the week strip and a few rows of cards, shimmering. */
 function HomeSkeleton() {
-  const bar = "rounded bg-zinc-800/70";
+  const bar = "shimmer rounded";
   return (
-    <div aria-busy="true" aria-label="Loading Home" className="animate-pulse">
+    <div aria-busy="true" aria-label="Loading Home">
       <div className="mb-5 flex items-end justify-between">
         <div className={clsx(bar, "h-6 w-24")} />
         <div className={clsx(bar, "h-8 w-28 rounded-lg")} />
@@ -219,7 +217,7 @@ function HomeSkeleton() {
           <div className="flex gap-4 overflow-hidden">
             {Array.from({ length: 6 }, (_, i) => (
               <div key={i} className="w-64 shrink-0">
-                <div className="aspect-video rounded-[10px] bg-zinc-800/70" />
+                <div className="shimmer aspect-video rounded-[10px]" />
                 <div className={clsx(bar, "mt-2.5 h-3.5 w-48")} />
                 <div className={clsx(bar, "mt-2 h-3 w-28")} />
               </div>

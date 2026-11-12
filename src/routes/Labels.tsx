@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { TagWithCount } from "../api/types";
+import { Skeleton } from "../components/Skeleton";
 import { Button, ConfirmDialog, ContextMenu, EmptyState, Modal, PageHeader, Popover } from "../components/ui";
 import { toastError } from "../store";
 
@@ -142,6 +143,14 @@ export function Labels() {
       )}
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3">
+        {isLoading &&
+          Array.from({ length: 8 }, (_, i) => (
+            <div key={i} className="relative overflow-hidden rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-4">
+              <div className="shimmer absolute inset-y-0 left-0 w-1" />
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="mt-2 h-3.5 w-16" />
+            </div>
+          ))}
         {tags.map((t) => (
           <div
             key={t.id}

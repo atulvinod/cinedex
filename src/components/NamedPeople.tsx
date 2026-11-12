@@ -8,6 +8,7 @@ import type { Person, PersonSummary } from "../api/types";
 import { personName } from "../lib/faces";
 import { formatTotalDuration, fromLibrary, relativeTime, thumbUrl } from "../lib/format";
 import { PersonAvatar } from "./PersonPicker";
+import { PersonCardsSkeleton } from "./Skeleton";
 import { playItem } from "./VideoGrid";
 
 type Sort = "videos" | "recent" | "left" | "watched" | "name" | "named";
@@ -232,7 +233,7 @@ export function NamedPeople({ named, faceGrid }: { named: Person[]; faceGrid: (p
         {view === "faces" ? (
           faceGrid(sorted.length ? sorted.map((s) => s.person) : named)
         ) : isLoading && !summaries.length ? (
-          <div className="py-16 text-center text-sm text-subtle">Gathering everyone's videos…</div>
+          <PersonCardsSkeleton />
         ) : (
           <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(380px, 1fr))" }}>
             {sorted.map((s) => (

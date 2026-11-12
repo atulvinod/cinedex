@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { DuplicateGroup, LibraryVideo, SimilarGroup } from "../api/types";
 import { parentFolder } from "../components/Sidebar";
+import { Skeleton } from "../components/Skeleton";
 import { TagChip } from "../components/TagPicker";
 import { Button, EmptyState, Modal, PageHeader, Popover } from "../components/ui";
 import { playItem } from "../components/VideoGrid";
@@ -340,7 +341,34 @@ function SimilarList({ crossOnly }: { crossOnly: boolean }) {
   const groups = crossOnly ? all.filter((g) => g.crossDrive) : all;
   const keyOf = (g: SimilarGroup) => g.videos.map((v) => v.id).join("-");
 
-  if (isLoading) return <p className="text-sm text-subtle">Comparing lengths and names…</p>;
+  if (isLoading) {
+    return (
+      <div aria-busy="true" aria-label="Loading similar videos" className="space-y-4">
+        {Array.from({ length: 3 }, (_, i) => (
+          <div key={i} className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-56" />
+                <Skeleton className="h-3 w-40" />
+              </div>
+              <Skeleton className="h-8 w-36 rounded-md" />
+            </div>
+            <div className="mt-3 space-y-2">
+              {[0, 1].map((j) => (
+                <div key={j} className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-950/40 p-2.5">
+                  <Skeleton className="h-14 w-24 shrink-0 rounded-md" />
+                  <div className="flex-1 space-y-2">
+                    <Skeleton className="h-4 w-48" />
+                    <Skeleton className="h-3 w-64" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
   if (!groups.length)
     return (
       <EmptyState icon={<Sparkles className="size-10" />} title={crossOnly && all.length ? "No matches across drives" : "Nothing looks alike"}>
@@ -466,6 +494,25 @@ export function DuplicatesPage() {
       )}
 
       <div className={clsx("space-y-4", tab !== "exact" && "hidden")}>
+        {isLoading &&
+          !groups.length &&
+          Array.from({ length: 3 }, (_, i) => (
+            <div key={i} className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-4">
+              <div className="flex items-start gap-4">
+                <Skeleton className="h-20 w-36 shrink-0 rounded-lg" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <Skeleton className="h-4 w-56" />
+                  <Skeleton className="h-3.5 w-40" />
+                </div>
+                <Skeleton className="h-8 w-36 rounded-md" />
+              </div>
+              <div className="mt-3 space-y-1.5">
+                {[0, 1].map((j) => (
+                  <Skeleton key={j} className="h-9 w-full rounded-lg" />
+                ))}
+              </div>
+            </div>
+          ))}
         {groups.map((g) => (
           <GroupCard
             key={g.video.id}

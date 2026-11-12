@@ -7,6 +7,7 @@ import { api } from "../api";
 import type { Drive, DriveUsage, RepointCheck } from "../api/types";
 import { DriveSpaceBar } from "../components/DriveSpace";
 import { MissingFiles } from "../components/MissingFiles";
+import { Skeleton } from "../components/Skeleton";
 import { browseUrl } from "../components/Sidebar";
 import { Button, EmptyState, Modal, PageHeader, Popover } from "../components/ui";
 import { formatSize } from "../lib/format";
@@ -250,6 +251,29 @@ export function DrivesPage() {
         </EmptyState>
       )}
       <div className="space-y-4">
+        {isLoading &&
+          !usage.length &&
+          Array.from({ length: 2 }, (_, i) => (
+            <div key={i} className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-4">
+              <div className="flex items-start gap-3">
+                <Skeleton className="size-10 shrink-0 rounded-lg" />
+                <div className="min-w-0 flex-1">
+                  <Skeleton className="h-5 w-44" />
+                  <Skeleton className="mt-1.5 h-3.5 w-64" />
+                </div>
+                <Skeleton className="h-8 w-20 rounded-md" />
+              </div>
+              <Skeleton className="mt-3 h-2 w-full rounded-full" />
+              <div className="mt-4 grid grid-cols-3 gap-4 border-t border-zinc-800/70 pt-3 sm:grid-cols-6">
+                {Array.from({ length: 6 }, (_, j) => (
+                  <div key={j}>
+                    <Skeleton className="h-5 w-12" />
+                    <Skeleton className="mt-1.5 h-3 w-16" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
         {/* Disconnected drives first: they're the ones that may need attention. */}
         {[...usage]
           .sort((a, b) => Number(a.connected) - Number(b.connected) || a.letter.localeCompare(b.letter))

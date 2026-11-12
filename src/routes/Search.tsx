@@ -7,6 +7,7 @@ import { personName, plainSearchWords, usePeopleMatching } from "../lib/faces";
 import { api } from "../api";
 import { CardSizeSlider } from "../components/CardSizeSlider";
 import { PersonAvatar } from "../components/PersonPicker";
+import { VideoGridSkeleton } from "../components/Skeleton";
 import { SmartLabelDialog } from "../components/SmartLabelDialog";
 import { Button, ConfirmDialog, EmptyState, PageHeader } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
@@ -55,7 +56,7 @@ export function SearchPage() {
   const { data: tags = [] } = useQuery({ queryKey: ["tags"], queryFn: api.listTags });
   const { data: drives = [] } = useQuery({ queryKey: ["drives"], queryFn: api.listDrives });
   const { data: smartLabels = [] } = useQuery({ queryKey: ["smart-labels"], queryFn: api.listSmartLabels });
-  const { data: results = [], isFetching } = useQuery({ queryKey: ["search", q], queryFn: () => api.search(q) });
+  const { data: results = [], isLoading, isFetching } = useQuery({ queryKey: ["search", q], queryFn: () => api.search(q) });
   const smart = smartLabels.find((s) => s.id === smartId);
   const [dialog, setDialog] = useState<"save" | "rename" | "delete" | null>(null);
 
@@ -231,7 +232,7 @@ export function SearchPage() {
           <ViewModeToggle />
         </div>
       )}
-      <VideoGrid items={results.map(fromLibrary)} />
+      {isLoading ? <VideoGridSkeleton /> : <VideoGrid items={results.map(fromLibrary)} />}
 
       {dialog === "save" && <SmartLabelDialog query={q} onClose={() => setDialog(null)} />}
       {dialog === "rename" && smart && <SmartLabelDialog existing={smart} onClose={() => setDialog(null)} />}

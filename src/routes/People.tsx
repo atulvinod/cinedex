@@ -7,6 +7,7 @@ import { api } from "../api";
 import type { FacesStatus, Person } from "../api/types";
 import { NamedPeople } from "../components/NamedPeople";
 import { PersonAvatar } from "../components/PersonPicker";
+import { FaceGridSkeleton, PersonCardsSkeleton } from "../components/Skeleton";
 import { WhoQueue } from "../components/WhoQueue";
 import { QuickFilter, matchesFilter } from "../components/QuickFilter";
 import { Button, EmptyState } from "../components/ui";
@@ -199,13 +200,21 @@ export function PeoplePage() {
           </div>
         )}
         {ready && (
-          <QuickFilter value={search} onChange={setSearch} onEnter={() => found[0] && navigate(`/people/${found[0].id}`)} placeholder="Find a person" />
+          <QuickFilter
+            wide
+            value={search}
+            onChange={setSearch}
+            onEnter={() => found[0] && navigate(`/people/${found[0].id}`)}
+            placeholder="Find a person"
+          />
         )}
       </div>
 
       {status && <FacesPanel s={status} />}
 
-      {ready && search && (
+      {ready && isLoading && !people.length && (tab === "people" && !search ? <PersonCardsSkeleton /> : <FaceGridSkeleton />)}
+
+      {ready && !isLoading && search && (
         <>
           {!found.length && <EmptyState icon={<Users className="size-10" />} title={`No one called “${search}”`} />}
           {grid(found.slice(0, PAGE))}

@@ -81,6 +81,28 @@ textarea {
   }
 }
 
+/* Subtle diagonal shimmer for loading skeletons. */
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.shimmer {
+  background-color: rgb(39 39 42 / 0.65);
+  background-image: linear-gradient(
+    90deg,
+    rgb(39 39 42 / 0) 0%,
+    rgb(63 63 70 / 0.45) 50%,
+    rgb(39 39 42 / 0) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.8s ease-in-out infinite;
+}
+
 /* Reduced motion: slides, pulses and smooth scrolling stop; changes happen at once. */
 @media (prefers-reduced-motion: reduce) {
   *,
