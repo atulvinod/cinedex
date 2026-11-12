@@ -605,6 +605,7 @@ impl Faces {
     /// Save a video's appearances, each joining the best-matching person or a new one.
     fn file(&self, fingerprint: &str, appearances: Vec<(usize, Vec<f32>, usize, f64, f32)>) -> Result<()> {
         let mut known = lock(&self.known);
+        let known = &mut *known;
         let mut db = lock(&self.db);
         let tx = db.transaction()?;
         // Each person appears at most once per video.
@@ -647,7 +648,16 @@ impl Faces {
                 Err(_) => return,
             }
         };
-        let gone: Vec<String> = lock(&self.done).iter().filter(|fp| !known_fps.contains(*fp)).cloned().collect();
+        let mut gone: HashSet<String> = lock(&self.done).iter().filter(|fp| !known_fps.contains(*fp)).cloned().collect();
+        if let Ok(mut stmt) = lock(&self.db).prepare("SELECT DISTINCT fingerprint FROM appearances") {
+            if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0)) {
+                for fp in rows.flatten() {
+                    if !known_fps.contains(&fp) {
+                        gone.insert(fp);
+                    }
+                }
+            }
+        }
         if gone.is_empty() {
             return;
         }
@@ -661,7 +671,7 @@ impl Faces {
                 let _ = db.execute("DELETE FROM appearances WHERE fingerprint = ?", [fp]);
                 let _ = db.execute("DELETE FROM scanned WHERE fingerprint = ?", [fp]);
             }
-            let _ = db.execute("DELETE FROM people WHERE id NOT IN (SELECT person_id FROM appearances)", []);
+            let _ = db.execute("DELETE FROM people WHERE name IS NULL AND id NOT IN (SELECT person_id FROM appearances)", []);
             if let Ok(k) = load_known(&db) {
                 *lock(&self.known) = k;
             }
@@ -674,7 +684,7 @@ impl Faces {
 
     // ---------- people ----------
 
-    /// Everyone found, most videos first. Only library videos count.
+    /// Everyone found or named, most videos first. Only library videos count.
     pub fn people(&self, shared: &Shared) -> Result<Vec<Person>> {
         let library: HashSet<String> = {
             let db = shared.db();
@@ -685,39 +695,42 @@ impl Faces {
         let db = lock(&self.db);
         let mut people: HashMap<i64, Person> = HashMap::new();
         let mut cover_quality: HashMap<i64, f64> = HashMap::new();
-        // A merge can leave someone twice in one video; it counts once.
+        // A merge or manual tag can leave someone twice in one video; it counts once.
         let mut seen: HashSet<(i64, String)> = HashSet::new();
         let mut stmt = db.prepare(
             "SELECT p.id, p.name, p.hidden, a.fingerprint, a.n, a.faces, a.quality
-             FROM people p JOIN appearances a ON a.person_id = p.id",
+             FROM people p LEFT JOIN appearances a ON a.person_id = p.id",
         )?;
         let mut rows = stmt.query([])?;
         while let Some(r) = rows.next()? {
-            let fp: String = r.get(3)?;
+            let id: i64 = r.get(0)?;
+            let name: Option<String> = r.get(1)?;
+            let hidden = r.get::<_, i64>(2)? != 0;
+            let p = people.entry(id).or_insert_with(|| Person {
+                id,
+                name,
+                hidden,
+                videos: 0,
+                faces: 0,
+                cover: String::new(),
+            });
+            let Some(fp): Option<String> = r.get(3)? else { continue };
             if !library.contains(&fp) {
                 continue;
             }
-            let id: i64 = r.get(0)?;
+            let n: i64 = r.get(4)?;
+            let faces: i64 = r.get(5)?;
             let quality: f64 = r.get(6)?;
-            let face = face_name(&fp, r.get::<_, i64>(4)? as usize);
-            let p = people.entry(id).or_insert(Person {
-                id,
-                name: r.get(1)?,
-                hidden: r.get::<_, i64>(2)? != 0,
-                videos: 0,
-                faces: 0,
-                cover: face.clone(),
-            });
             if seen.insert((id, fp.clone())) {
                 p.videos += 1;
             }
-            p.faces += r.get::<_, i64>(5)? as usize;
-            if quality > *cover_quality.get(&id).unwrap_or(&f64::MIN) {
+            p.faces += faces.max(0) as usize;
+            if n >= 0 && quality > *cover_quality.get(&id).unwrap_or(&f64::MIN) {
                 cover_quality.insert(id, quality);
-                p.cover = face;
+                p.cover = face_name(&fp, n as usize);
             }
         }
-        let mut out: Vec<Person> = people.into_values().collect();
+        let mut out: Vec<Person> = people.into_values().filter(|p| p.videos > 0 || p.name.is_some()).collect();
         out.sort_by(|a, b| b.videos.cmp(&a.videos).then(b.faces.cmp(&a.faces)).then(a.id.cmp(&b.id)));
         Ok(out)
     }
@@ -852,7 +865,7 @@ impl Faces {
     pub fn appearances(&self, shared: &Shared, person: i64) -> Result<Vec<Appearance>> {
         let rows: Vec<(i64, String, i64, i64, f64)> = {
             let db = lock(&self.db);
-            let mut stmt = db.prepare("SELECT id, fingerprint, n, faces, at_s FROM appearances WHERE person_id = ? ORDER BY quality DESC")?;
+            let mut stmt = db.prepare("SELECT id, fingerprint, n, faces, at_s FROM appearances WHERE person_id = ? ORDER BY n >= 0 DESC, quality DESC")?;
             let rows = stmt
                 .query_map([person], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
                 .collect::<rusqlite::Result<_>>()?;
@@ -866,16 +879,17 @@ impl Faces {
         let videos = load_videos(&shared.db(), &shared.thumbs_dir, &format!("v.fingerprint IN ({marks})"), &params, "")?;
         let by_fp: HashMap<String, LibraryVideo> = videos.into_iter().map(|v| (v.fingerprint.clone(), v)).collect();
         // Someone can be found twice in one video (two groups of faces that a merge or a name put
-        // together); rows come clearest first, so the first per video is the one shown.
+        // together, or a manual tag alongside a detected face); detected faces come clearest first.
         let mut seen = HashSet::new();
         Ok(rows
             .into_iter()
             .filter(|r| seen.insert(r.1.clone()))
             .filter_map(|(id, fp, n, faces, at_s)| {
+                let face = if n >= 0 { face_name(&fp, n as usize) } else { String::new() };
                 by_fp
                     .get(&fp)
                     .cloned()
-                    .map(|video| Appearance { id, video, face: face_name(&fp, n as usize), at_s, faces: faces as usize })
+                    .map(|video| Appearance { id, video, face, at_s, faces: faces.max(0) as usize })
             })
             .collect())
     }
@@ -1004,18 +1018,146 @@ impl Faces {
         let fp: String = shared.db().query_row("SELECT fingerprint FROM videos WHERE id = ?", [video_id], |r| r.get(0))?;
         let db = lock(&self.db);
         let mut stmt = db.prepare(
-            "SELECT p.id, p.name, a.n, a.at_s FROM appearances a JOIN people p ON p.id = a.person_id
+            "SELECT p.id, p.name, a.n, a.at_s,
+                    (SELECT b.fingerprint || ':' || b.n FROM appearances b WHERE b.person_id = p.id AND b.n >= 0 ORDER BY b.quality DESC LIMIT 1)
+             FROM appearances a JOIN people p ON p.id = a.person_id
              WHERE a.fingerprint = ?1 AND p.hidden = 0
-             ORDER BY p.name IS NULL, a.faces DESC",
+             ORDER BY p.name IS NULL, a.n >= 0 DESC, a.faces DESC",
         )?;
         let rows = stmt
             .query_map([&fp], |r| {
-                Ok(VideoPerson { person_id: r.get(0)?, name: r.get(1)?, face: face_name(&fp, r.get::<_, i64>(2)? as usize), at_s: r.get(3)? })
+                let n: i64 = r.get(2)?;
+                let fallback: Option<String> = r.get(4)?;
+                let face = if n >= 0 {
+                    face_name(&fp, n as usize)
+                } else {
+                    fallback
+                        .and_then(|s| {
+                            let (bfp, bn) = s.split_once(':')?;
+                            Some(face_name(bfp, bn.parse().ok()?))
+                        })
+                        .unwrap_or_default()
+                };
+                Ok(VideoPerson { person_id: r.get(0)?, name: r.get(1)?, face, at_s: r.get(3)? })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        // After a merge someone can appear twice in a video; show them once.
+        // After a merge or manual tag someone can appear twice in a video; show them once.
         let mut seen = HashSet::new();
         Ok(rows.into_iter().filter(|p| seen.insert(p.person_id)).collect())
+    }
+
+    /// Create a named person (or return the existing one with that name, un-hiding them).
+    pub fn create_person(&self, shared: &Shared, name: &str) -> Result<Person> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(Error::msg("Name cannot be empty"));
+        }
+        let id = {
+            let db = lock(&self.db);
+            let existing: Option<i64> = db
+                .query_row("SELECT id FROM people WHERE name = ?1 COLLATE NOCASE LIMIT 1", [name], |r| r.get(0))
+                .optional()?;
+            match existing {
+                Some(id) => {
+                    db.execute("UPDATE people SET hidden = 0 WHERE id = ?1", [id])?;
+                    id
+                }
+                None => {
+                    db.execute("INSERT INTO people(name) VALUES (?1)", [name])?;
+                    db.last_insert_rowid()
+                }
+            }
+        };
+        self.person(shared, id)?
+            .ok_or_else(|| Error::msg("Failed to load created person"))
+    }
+
+    /// Tag `person_ids` on `video_ids`, even when no face was detected in the video.
+    pub fn add_to_videos(&self, shared: &Shared, video_ids: &[i64], person_ids: &[i64]) -> Result<()> {
+        if video_ids.is_empty() || person_ids.is_empty() {
+            return Ok(());
+        }
+        let fps: Vec<String> = {
+            let db = shared.db();
+            let marks = vec!["?"; video_ids.len()].join(",");
+            let params: Vec<&dyn ToSql> = video_ids.iter().map(|id| id as &dyn ToSql).collect();
+            let mut stmt = db.prepare(&format!("SELECT fingerprint FROM videos WHERE id IN ({marks})"))?;
+            let rows = stmt.query_map(params.as_slice(), |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            rows
+        };
+        let mut db = lock(&self.db);
+        let tx = db.transaction()?;
+        for &person_id in person_ids {
+            tx.execute("UPDATE people SET hidden = 0 WHERE id = ?1", [person_id])?;
+            for fp in &fps {
+                let exists: bool = tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM appearances WHERE fingerprint = ?1 AND person_id = ?2)",
+                    params![fp, person_id],
+                    |r| r.get(0),
+                )?;
+                if !exists {
+                    tx.execute(
+                        "INSERT OR IGNORE INTO appearances(fingerprint, n, person_id, embedding, faces, at_s, quality)
+                         VALUES (?1, ?2, ?3, X'', 0, 0.0, 0.0)",
+                        params![fp, -person_id, person_id],
+                    )?;
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Remove `person_ids` from `video_ids`. Manual tags are deleted; detected face appearances are
+    /// split off into their own unnamed person so their face vectors aren't lost.
+    pub fn remove_from_videos(&self, shared: &Shared, video_ids: &[i64], person_ids: &[i64]) -> Result<()> {
+        if video_ids.is_empty() || person_ids.is_empty() {
+            return Ok(());
+        }
+        let fps: Vec<String> = {
+            let db = shared.db();
+            let marks = vec!["?"; video_ids.len()].join(",");
+            let params: Vec<&dyn ToSql> = video_ids.iter().map(|id| id as &dyn ToSql).collect();
+            let mut stmt = db.prepare(&format!("SELECT fingerprint FROM videos WHERE id IN ({marks})"))?;
+            let rows = stmt.query_map(params.as_slice(), |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            rows
+        };
+        let mut known = lock(&self.known);
+        let known = &mut *known;
+        let mut db = lock(&self.db);
+        let tx = db.transaction()?;
+        for &person_id in person_ids {
+            for fp in &fps {
+                tx.execute(
+                    "DELETE FROM appearances WHERE person_id = ?1 AND fingerprint = ?2 AND n < 0",
+                    params![person_id, fp],
+                )?;
+                let detected: Vec<i64> = {
+                    let mut stmt = tx.prepare("SELECT id FROM appearances WHERE person_id = ?1 AND fingerprint = ?2 AND n >= 0")?;
+                    let rows = stmt.query_map(params![person_id, fp], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+                    rows
+                };
+                if !detected.is_empty() {
+                    tx.execute("INSERT INTO people DEFAULT VALUES", [])?;
+                    let new_person = tx.last_insert_rowid();
+                    tx.execute(
+                        "UPDATE appearances SET person_id = ?1 WHERE person_id = ?2 AND fingerprint = ?3 AND n >= 0",
+                        params![new_person, person_id, fp],
+                    )?;
+                    for (id, p) in known.ids.iter().zip(known.people.iter_mut()) {
+                        if detected.contains(id) {
+                            *p = new_person;
+                        }
+                    }
+                }
+            }
+            tx.execute(
+                "DELETE FROM people WHERE id = ?1 AND name IS NULL AND NOT EXISTS (SELECT 1 FROM appearances WHERE person_id = ?1)",
+                [person_id],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn rename(&self, id: i64, name: Option<String>) -> Result<()> {
@@ -1032,6 +1174,7 @@ impl Faces {
     /// Fold `others` into `into`; `into` keeps its name, or takes the first of theirs if it has none.
     pub fn merge(&self, into: i64, others: &[i64]) -> Result<()> {
         let mut known = lock(&self.known);
+        let known = &mut *known;
         let mut db = lock(&self.db);
         let tx = db.transaction()?;
         let has_name: bool = tx
@@ -1045,6 +1188,12 @@ impl Faces {
                     params![other, into],
                 )?;
             }
+            tx.execute(
+                "DELETE FROM appearances WHERE person_id = ?2 AND n < 0
+                 AND fingerprint IN (SELECT fingerprint FROM appearances WHERE person_id = ?1)",
+                params![into, other],
+            )?;
+            tx.execute("UPDATE appearances SET person_id = ?1, n = -?1 WHERE person_id = ?2 AND n < 0", params![into, other])?;
             tx.execute("UPDATE appearances SET person_id = ?1 WHERE person_id = ?2", params![into, other])?;
             tx.execute("DELETE FROM people WHERE id = ?", [other])?;
             for p in known.people.iter_mut().filter(|p| **p == other) {
@@ -1056,24 +1205,30 @@ impl Faces {
     }
 
     /// "Not this person": they're taken out of that video (every appearance of them there), which
-    /// becomes a person of its own.
+    /// becomes a person of its own (or simply removed if it was only a manual tag).
     pub fn split_off(&self, appearance: i64) -> Result<i64> {
         let mut known = lock(&self.known);
+        let known = &mut *known;
         let mut db = lock(&self.db);
         let tx = db.transaction()?;
         let (old, fp): (i64, String) =
             tx.query_row("SELECT person_id, fingerprint FROM appearances WHERE id = ?", [appearance], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        tx.execute("DELETE FROM appearances WHERE person_id = ?1 AND fingerprint = ?2 AND n < 0", params![old, fp])?;
         let moved: Vec<i64> = {
-            let mut stmt = tx.prepare("SELECT id FROM appearances WHERE person_id = ?1 AND fingerprint = ?2")?;
+            let mut stmt = tx.prepare("SELECT id FROM appearances WHERE person_id = ?1 AND fingerprint = ?2 AND n >= 0")?;
             let rows = stmt.query_map(params![old, fp], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
             rows
         };
-        tx.execute("INSERT INTO people DEFAULT VALUES", [])?;
-        let new = tx.last_insert_rowid();
-        tx.execute("UPDATE appearances SET person_id = ?1 WHERE person_id = ?2 AND fingerprint = ?3", params![new, old, fp])?;
-        tx.execute("DELETE FROM people WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM appearances WHERE person_id = ?1)", [old])?;
+        let new = if moved.is_empty() {
+            0
+        } else {
+            tx.execute("INSERT INTO people DEFAULT VALUES", [])?;
+            let new = tx.last_insert_rowid();
+            tx.execute("UPDATE appearances SET person_id = ?1 WHERE person_id = ?2 AND fingerprint = ?3 AND n >= 0", params![new, old, fp])?;
+            new
+        };
+        tx.execute("DELETE FROM people WHERE id = ?1 AND name IS NULL AND NOT EXISTS (SELECT 1 FROM appearances WHERE person_id = ?1)", [old])?;
         tx.commit()?;
-        let known = &mut *known;
         for (id, person) in known.ids.iter().zip(known.people.iter_mut()) {
             if moved.contains(id) {
                 *person = new;
@@ -1253,5 +1408,16 @@ mod tests {
         let left = faces.appearances(&shared, a).unwrap();
         assert_eq!(left.iter().map(|x| x.face.as_str()).collect::<Vec<_>>(), ["v2-f0.jpg"], "both v1 appearances moved out");
         assert_eq!(faces.people(&shared).unwrap().len(), 4, "Alice, the split-off v1, and the two strangers");
+
+        // Manual tagging works even on videos with no detected face (or before a face is found).
+        let v3 = shared.db().query_row("SELECT id FROM videos WHERE fingerprint = 'v3'", [], |r| r.get(0)).unwrap();
+        let cara = faces.create_person(&shared, "Cara").unwrap();
+        assert_eq!((cara.name.as_deref(), cara.videos, cara.cover.as_str()), (Some("Cara"), 0, ""));
+        faces.add_to_videos(&shared, &[v3], &[a, cara.id]).unwrap();
+        let in_v3 = faces.in_video(&shared, v3).unwrap();
+        assert!(in_v3.iter().any(|p| p.person_id == a && p.face == "v2-f0.jpg"), "Alice uses her clearest face from v2");
+        assert!(in_v3.iter().any(|p| p.person_id == cara.id && p.face.is_empty()), "Cara has no detected face crop yet");
+        faces.remove_from_videos(&shared, &[v3], &[cara.id]).unwrap();
+        assert!(!faces.in_video(&shared, v3).unwrap().iter().any(|p| p.person_id == cara.id));
     }
 }

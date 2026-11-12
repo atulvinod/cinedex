@@ -8,6 +8,7 @@ import type { Person } from "../api/types";
 import { faceUrl } from "../lib/faces";
 import { formatDuration, fromLibrary, thumbSrc } from "../lib/format";
 import { toastError } from "../store";
+import { PersonAvatar } from "./PersonPicker";
 import { matchesFilter } from "./QuickFilter";
 import { playItem } from "./VideoGrid";
 
@@ -239,7 +240,7 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
                         onMouseEnter={() => setPick(i)}
                         className={clsx("flex w-full items-center gap-3 px-3 py-2 text-left", i === pick && "bg-zinc-800")}
                       >
-                        <img src={faceUrl(p.cover)} className="size-9 shrink-0 rounded-full object-cover" draggable={false} />
+                        <PersonAvatar face={p.cover} name={p.name} className="size-9 shrink-0 text-xs" />
                         <span className="min-w-0 flex-1 truncate text-sm text-zinc-100">{p.name}</span>
                         <span className="text-xs text-zinc-400">
                           {p.videos} video{p.videos === 1 ? "" : "s"}

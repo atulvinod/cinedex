@@ -133,3 +133,27 @@ pub async fn merge_people(state: State<'_, AppState>, into: i64, others: Vec<i64
 pub async fn split_appearance(state: State<'_, AppState>, appearance_id: i64) -> Result<i64> {
     state.faces.split_off(appearance_id)
 }
+
+#[tauri::command]
+pub async fn create_person(state: State<'_, AppState>, name: String) -> Result<Person> {
+    let (faces, shared) = (state.faces.clone(), state.shared.clone());
+    tauri::async_runtime::spawn_blocking(move || faces.create_person(&shared, &name))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn add_people_to_videos(state: State<'_, AppState>, video_ids: Vec<i64>, person_ids: Vec<i64>) -> Result<()> {
+    let (faces, shared) = (state.faces.clone(), state.shared.clone());
+    tauri::async_runtime::spawn_blocking(move || faces.add_to_videos(&shared, &video_ids, &person_ids))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn remove_people_from_videos(state: State<'_, AppState>, video_ids: Vec<i64>, person_ids: Vec<i64>) -> Result<()> {
+    let (faces, shared) = (state.faces.clone(), state.shared.clone());
+    tauri::async_runtime::spawn_blocking(move || faces.remove_from_videos(&shared, &video_ids, &person_ids))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))?
+}

@@ -13,10 +13,19 @@ export const faceUrl = (name: string) => convertFileSrc(name, "thumb");
 
 export const personName = (p: Pick<Person, "id" | "name">) => p.name ?? `Person ${p.id}`;
 
-/** A person's video as a card: play starts where they appear. */
+/** Initials for a person when they don't have a detected face picture yet. */
+export function personInitials(name: string | null | undefined): string {
+  if (!name) return "?";
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+/** A person's video as a card: play starts where they appear (or normally when tagged by hand). */
 export function fromAppearance(a: Appearance): CardItem {
   // Keyed by appearance: after a merge a video can hold two of them.
-  return { ...fromLibrary(a.video), key: `a${a.id}`, match: { atS: a.atS } };
+  return { ...fromLibrary(a.video), key: `a${a.id}`, match: a.atS > 0 ? { atS: a.atS } : undefined };
 }
 
 /** The words of a search that aren't filters like `tag:` or `is:`. */

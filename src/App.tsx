@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useBackendEvents } from "./api/events";
 import { DetailPanel } from "./components/DetailPanel";
+import { PersonAvatar } from "./components/PersonPicker";
 import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/ui";
 import { Shortcuts } from "./components/Shortcuts";
@@ -22,7 +23,7 @@ import { StatsPage } from "./routes/Stats";
 import { WatchlistPage } from "./routes/Watchlist";
 import { useUi } from "./store";
 import { useWatchlist } from "./lib/watchlist";
-import { faceUrl, personName, plainSearchWords, usePeopleMatching } from "./lib/faces";
+import { personName, plainSearchWords, usePeopleMatching } from "./lib/faces";
 import clsx from "clsx";
 
 function SearchBox() {
@@ -129,7 +130,7 @@ function SearchBox() {
               onClick={() => go(`/people/${p.id}`)}
               className={clsx("flex w-full items-center gap-3 px-3 py-1.5 text-left text-sm", active === i ? "bg-zinc-800 text-zinc-50" : "text-zinc-300")}
             >
-              <img src={faceUrl(p.cover)} alt="" className="size-8 shrink-0 rounded-full bg-zinc-800 object-cover" />
+              <PersonAvatar face={p.cover} name={p.name} className="size-8 shrink-0 text-xs" />
               <span className="truncate">{personName(p)}</span>
               <span className="ml-auto shrink-0 text-xs text-subtle">
                 {p.videos} video{p.videos === 1 ? "" : "s"}

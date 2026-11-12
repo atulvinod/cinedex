@@ -7,6 +7,7 @@ import { api } from "../api";
 import type { Appearance, CardItem, Tag } from "../api/types";
 import { CardSizeSlider } from "../components/CardSizeSlider";
 import { MergePeopleDialog } from "../components/MergePeopleDialog";
+import { PersonAvatar } from "../components/PersonPicker";
 import { Button, ContextMenu, EmptyState, Modal } from "../components/ui";
 import { playItem, VideoGrid } from "../components/VideoGrid";
 import { faceUrl, fromAppearance, personName } from "../lib/faces";
@@ -155,18 +156,19 @@ export function PersonPage() {
     if (sort === "name") return a.video.filename.localeCompare(b.video.filename);
     return b.faces - a.faces;
   });
-  // Unwatched, most screen time first; play starts where they appear.
+  // Unwatched, most screen time first; play starts where they appear (or normally if tagged by hand).
   const playable = (list: Appearance[]) => list.filter((a) => a.video.online);
   const playNext = () => {
     const next = playable(unwatched).sort((a, b) => b.faces - a.faces)[0] ?? playable(appearances)[0];
-    if (next) playItem(fromLibrary(next.video), { startS: next.atS });
+    if (next) playItem(fromLibrary(next.video), next.atS > 0 ? { startS: next.atS } : {});
   };
   const shuffle = () => {
     const pool = playable(unwatched).length ? playable(unwatched) : playable(appearances);
     const pick = pool[Math.floor(Math.random() * pool.length)];
-    if (pick) playItem(fromLibrary(pick.video), { startS: pick.atS });
+    if (pick) playItem(fromLibrary(pick.video), pick.atS > 0 ? { startS: pick.atS } : {});
   };
   const name = person ? personName(person) : "…";
+  const faceClips = appearances.filter((a) => a.face);
 
   return (
     <div>
@@ -185,10 +187,10 @@ export function PersonPage() {
         </button>
         <div className="flex flex-wrap items-center gap-8 p-8">
           {person && (
-            <img
-              src={faceUrl(person.cover)}
-              className="size-[168px] shrink-0 rounded-full object-cover ring-2 ring-violet-500 ring-offset-4 ring-offset-zinc-900"
-              draggable={false}
+            <PersonAvatar
+              face={person.cover}
+              name={person.name}
+              className="size-[168px] shrink-0 text-4xl ring-2 ring-violet-500 ring-offset-4 ring-offset-zinc-900"
             />
           )}
           <div className="flex min-w-[320px] flex-1 flex-col gap-3.5">
@@ -250,9 +252,9 @@ export function PersonPage() {
             </div>
           </div>
         </div>
-        {appearances.length > 1 && (
+        {faceClips.length > 1 && (
           <div className="flex gap-2 overflow-hidden px-8 pb-6">
-            {appearances.slice(0, 12).map((a) => (
+            {faceClips.slice(0, 12).map((a) => (
               <button
                 key={a.id}
                 onClick={() => a.video.online && playItem(fromLibrary(a.video), { startS: a.atS })}
@@ -391,7 +393,7 @@ export function PersonPage() {
                         to={`/people/${p.id}`}
                         className="flex items-center gap-2.5 rounded-full border border-zinc-800 bg-zinc-950/60 py-1.5 pl-1.5 pr-3.5 hover:border-zinc-600"
                       >
-                        <img src={faceUrl(p.cover)} className="size-10 shrink-0 rounded-full object-cover" draggable={false} loading="lazy" />
+                        <PersonAvatar face={p.cover} name={p.name} className="size-10 shrink-0 text-xs" />
                         <span className="flex min-w-0 flex-col">
                           <span className={clsx("truncate text-[13px]", p.name ? "text-zinc-100" : "text-zinc-400")}>{personName(p)}</span>
                           <span className="text-xs text-zinc-400">

@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Tags,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -32,6 +33,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { browseUrl, parentFolder } from "./Sidebar";
 import { DeleteDialog } from "./DeleteDialog";
 import { FrameScrubBars, FrameScrubImages, useFrameScrub } from "./FrameScrub";
+import { PersonPicker } from "./PersonPicker";
 import { RenameDialog } from "./RenameDialog";
 import { ScrollRow } from "./ScrollRow";
 import { TagChip, TagPicker } from "./TagPicker";
@@ -142,6 +144,7 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }:
   useEnsureMedia(items);
   const [menu, setMenu] = useState<{ x: number; y: number; item: CardItem } | null>(null);
   const [picker, setPicker] = useState<{ x: number; y: number; items: CardItem[] } | null>(null);
+  const [peoplePicker, setPeoplePicker] = useState<{ x: number; y: number; items: CardItem[] } | null>(null);
   const [renaming, setRenaming] = useState<CardItem | null>(null);
   const [deleting, setDeleting] = useState<string[] | null>(null);
   const canModify = (item: CardItem) => !!item.path && item.video?.online !== false;
@@ -255,6 +258,11 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }:
         icon: <Tags className="size-3.5" />,
         onClick: () => setPicker({ x: menu?.x ?? 0, y: menu?.y ?? 0, items: targets }),
       },
+      {
+        label: multi ? `Edit people (${targets.length})…` : "Edit people…",
+        icon: <Users className="size-3.5" />,
+        onClick: () => setPeoplePicker({ x: menu?.x ?? 0, y: menu?.y ?? 0, items: targets }),
+      },
       !multi && item.videoId != null && watchlist.videoIds.has(item.videoId)
         ? {
             label: "Remove from watchlist",
@@ -359,6 +367,7 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }:
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
       {picker && <TagPicker {...picker} onClose={() => setPicker(null)} />}
+      {peoplePicker && <PersonPicker {...peoplePicker} onClose={() => setPeoplePicker(null)} />}
       {deleting && <DeleteDialog paths={deleting} hasVideos onClose={() => setDeleting(null)} />}
       {renaming?.path && (
         <RenameDialog
@@ -754,6 +763,7 @@ function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTag
 export function BulkBar() {
   const { selection, clearSelection } = useUi();
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null);
+  const [peoplePicker, setPeoplePicker] = useState<{ x: number; y: number } | null>(null);
   const markWatched = useMarkWatched();
   const addToWatchlist = useAddToWatchlist();
   // One video gets the detail panel instead.
@@ -768,6 +778,9 @@ export function BulkBar() {
         <span className="mr-2 text-sm font-medium text-zinc-200">{items.length} selected</span>
         <Button variant="ghost" onClick={(e) => setPicker({ x: e.clientX - 120, y: e.clientY - 340 })}>
           <Tags className="size-4" /> Tags
+        </Button>
+        <Button variant="ghost" onClick={(e) => setPeoplePicker({ x: e.clientX - 120, y: e.clientY - 340 })}>
+          <Users className="size-4" /> People
         </Button>
         <Button variant="ghost" onClick={() => addToWatchlist({ videos: items })} title="Add to watchlist">
           <ListPlus className="size-4" /> Watchlist
@@ -788,6 +801,7 @@ export function BulkBar() {
         </button>
       </div>
       {picker && <TagPicker items={items} x={picker.x} y={picker.y} onClose={() => setPicker(null)} />}
+      {peoplePicker && <PersonPicker items={items} x={peoplePicker.x} y={peoplePicker.y} onClose={() => setPeoplePicker(null)} />}
     </>
   );
 }

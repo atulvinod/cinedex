@@ -6,10 +6,11 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import type { FacesStatus, Person } from "../api/types";
 import { NamedPeople } from "../components/NamedPeople";
+import { PersonAvatar } from "../components/PersonPicker";
 import { WhoQueue } from "../components/WhoQueue";
 import { QuickFilter, matchesFilter } from "../components/QuickFilter";
 import { Button, EmptyState } from "../components/ui";
-import { faceUrl, personName, useFacesStatus } from "../lib/faces";
+import { personName, useFacesStatus } from "../lib/faces";
 import { formatSize } from "../lib/format";
 import { timeLeft } from "../lib/visual";
 import { toastError } from "../store";
@@ -102,12 +103,11 @@ function PersonFace({ person, size = FACE }: { person: Person; size?: number }) 
       className="group/face flex flex-col items-center gap-1.5 rounded-xl px-1 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
       title={personName(person)}
     >
-      <img
-        src={faceUrl(person.cover)}
+      <PersonAvatar
+        face={person.cover}
+        name={person.name}
         style={{ width: size, height: size }}
-        className="rounded-full object-cover outline outline-2 outline-offset-2 outline-transparent transition group-hover/face:outline-violet-500/70"
-        draggable={false}
-        loading="lazy"
+        className="text-2xl outline outline-2 outline-offset-2 outline-transparent transition group-hover/face:outline-violet-500/70"
       />
       <span className={clsx("max-w-full truncate text-sm", person.name ? "text-zinc-100" : "text-zinc-400")}>{personName(person)}</span>
       <span className="-mt-1 text-xs text-zinc-400">
@@ -133,7 +133,6 @@ export function PeoplePage() {
   const { data: people = [], isLoading } = useQuery({
     queryKey: ["people", status?.indexed],
     queryFn: api.listPeople,
-    enabled: status?.model === "ready",
     placeholderData: (prev) => prev,
   });
   const [search, setSearch] = useState("");
@@ -151,7 +150,7 @@ export function PeoplePage() {
   const hidden = people.filter((p) => p.hidden);
   // Typing searches everyone but hidden people, whichever tab is open.
   const found = search ? visible.filter((p) => matchesFilter(personName(p), search)) : [];
-  const ready = status?.model === "ready";
+  const ready = status?.model === "ready" || people.length > 0;
   const tabs: [Tab, string, number | null][] = [
     ["people", "People", named.length],
     ["who", "Who's this?", who.length + others.length],

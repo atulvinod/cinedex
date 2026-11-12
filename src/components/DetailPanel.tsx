@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Captions, Check, ChevronDown, Film, FolderOpen, ListChecks, ListPlus, Pencil, Play, RotateCcw, Trash2, X } from "lucide-react";
+import { Captions, Check, ChevronDown, Film, FolderOpen, ListChecks, ListPlus, Pencil, Play, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { CardItem, LibraryVideo } from "../api/types";
@@ -8,11 +8,12 @@ import { formatDuration, formatSize, formatTotalDuration, fromLibrary, progressO
 import { usePreviewFrames, useSettled } from "../lib/frames";
 import { linkSubtitle, pickAndLinkSubtitle, unlinkSubtitle } from "../lib/subtitles";
 import { fromHit, useVisualFeature, useVisualStatus } from "../lib/visual";
-import { faceUrl, personName, useFacesStatus } from "../lib/faces";
+import { personName } from "../lib/faces";
 import { useNavigate } from "react-router-dom";
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
 import { toastError, useUi } from "../store";
 import { DeleteDialog } from "./DeleteDialog";
+import { PersonAvatar, PersonPicker } from "./PersonPicker";
 import { RenameDialog } from "./RenameDialog";
 import { parentFolder } from "./Sidebar";
 import { TagChip, TagPicker } from "./TagPicker";
@@ -73,39 +74,69 @@ function Fact({ label, value }: { label: string; value: ReactNode }) {
 
 const iconBtn = "rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100";
 
-/** Who's in this video (faces), once it's been looked at. */
-function PeopleInVideo({ id }: { id: number }) {
+/** Who's in this video (detected faces and manually tagged people). */
+function PeopleInVideo({ id, item }: { id: number | null; item: CardItem }) {
   const navigate = useNavigate();
-  const { data: status } = useFacesStatus();
+  const qc = useQueryClient();
   const settled = useSettled(id);
-  const { data: people } = useQuery({
+  const { data: people = [] } = useQuery({
     queryKey: ["people", "in-video", id],
-    queryFn: () => api.peopleInVideo(id),
-    enabled: status?.model === "ready" && settled,
+    queryFn: () => api.peopleInVideo(id!),
+    enabled: id != null && settled,
   });
-  if (!people?.length) return null;
+  const [picker, setPicker] = useState<{ x: number; y: number } | null>(null);
+
+  const remove = async (personId: number) => {
+    if (id == null) return;
+    try {
+      await api.removePeopleFromVideos([id], [personId]);
+      qc.invalidateQueries({ queryKey: ["people"] });
+    } catch (e) {
+      toastError(e);
+    }
+  };
+
   return (
-    <Section title="People">
-      <div className="flex flex-wrap gap-3">
+    <Section title="People" count={people.length || undefined}>
+      <div className="flex flex-wrap items-start gap-3">
         {people.map((p) => (
-          <button
-            key={p.personId}
-            onClick={() => navigate(`/people/${p.personId}`)}
-            className="group/person flex w-16 flex-col items-center gap-1"
-            title={`${personName({ id: p.personId, name: p.name })}: see every video they're in`}
-          >
-            <img
-              src={faceUrl(p.face)}
-              className="size-14 rounded-full object-cover outline-2 outline-offset-2 outline-transparent group-hover/person:outline-violet-400"
-              draggable={false}
-              loading="lazy"
-            />
-            <span className={clsx("w-full truncate text-center text-xs", p.name ? "text-zinc-200" : "text-subtle")}>
-              {personName({ id: p.personId, name: p.name })}
-            </span>
-          </button>
+          <div key={p.personId} className="group/person relative flex w-16 flex-col items-center gap-1">
+            <button
+              onClick={() => navigate(`/people/${p.personId}`)}
+              className="flex w-full flex-col items-center gap-1"
+              title={`${personName({ id: p.personId, name: p.name })}: see every video they're in`}
+            >
+              <PersonAvatar
+                face={p.face}
+                name={p.name}
+                className="size-14 text-sm outline-2 outline-offset-2 outline-transparent group-hover/person:outline-violet-400"
+              />
+              <span className={clsx("w-full truncate text-center text-xs", p.name ? "text-zinc-200" : "text-subtle")}>
+                {personName({ id: p.personId, name: p.name })}
+              </span>
+            </button>
+            <button
+              onClick={() => remove(p.personId)}
+              title={`Remove ${personName({ id: p.personId, name: p.name })} from this video`}
+              className="absolute -right-0.5 -top-0.5 flex size-5 items-center justify-center rounded-full border border-zinc-700 bg-zinc-900 text-zinc-400 opacity-0 transition hover:border-zinc-500 hover:text-zinc-100 group-hover/person:opacity-100 focus-visible:opacity-100"
+            >
+              <X className="size-3" />
+            </button>
+          </div>
         ))}
+        <button
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setPicker({ x: r.left - 120, y: r.bottom + 4 });
+          }}
+          title="Add or edit people"
+          aria-label="Add or edit people"
+          className="flex size-14 shrink-0 items-center justify-center rounded-full border border-dashed border-zinc-700 text-zinc-400 transition hover:border-zinc-500 hover:text-zinc-200"
+        >
+          <Plus className="size-5" />
+        </button>
       </div>
+      {picker && <PersonPicker items={[item]} x={picker.x} y={picker.y} onClose={() => setPicker(null)} />}
     </Section>
   );
 }
@@ -455,7 +486,7 @@ Link it: load it every time this video plays`}
         </Section>
       )}
 
-      {id != null && <PeopleInVideo id={id} />}
+      <PeopleInVideo id={id} item={current} />
 
       {id != null && visualOn && <LooksLike id={id} />}
 

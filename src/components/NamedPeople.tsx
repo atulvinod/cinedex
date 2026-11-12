@@ -5,8 +5,9 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { Person, PersonSummary } from "../api/types";
-import { faceUrl, personName } from "../lib/faces";
+import { personName } from "../lib/faces";
 import { formatTotalDuration, fromLibrary, relativeTime, thumbUrl } from "../lib/format";
+import { PersonAvatar } from "./PersonPicker";
 import { playItem } from "./VideoGrid";
 
 type Sort = "videos" | "recent" | "left" | "watched" | "name" | "named";
@@ -71,7 +72,7 @@ function PersonCard({ s }: { s: PersonSummary }) {
   const done = all > 0 && watched >= all;
   const pct = all ? Math.min(100, (watched / all) * 100) : 0;
   const navigate = useNavigate();
-  const play = () => s.next && playItem(fromLibrary(s.next.video), { startS: s.next.atS });
+  const play = () => s.next && playItem(fromLibrary(s.next.video), s.next.atS > 0 ? { startS: s.next.atS } : {});
   return (
     // The whole card opens their page; the links inside keep it reachable by keyboard.
     <article
@@ -80,11 +81,10 @@ function PersonCard({ s }: { s: PersonSummary }) {
     >
       <div className="flex items-center gap-5">
         <Link to={`/people/${person.id}`} className="shrink-0">
-          <img
-            src={faceUrl(person.cover)}
-            className="size-[128px] rounded-full object-cover outline outline-2 outline-offset-2 outline-transparent transition group-hover/card:outline-violet-500/70"
-            draggable={false}
-            loading="lazy"
+          <PersonAvatar
+            face={person.cover}
+            name={person.name}
+            className="size-[128px] text-2xl outline outline-2 outline-offset-2 outline-transparent transition group-hover/card:outline-violet-500/70"
           />
         </Link>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -178,7 +178,7 @@ export function NamedPeople({ named, faceGrid }: { named: Person[]; faceGrid: (p
                 to={`/people/${person.id}`}
                 className="flex shrink-0 items-center gap-2.5 rounded-full border border-zinc-800 bg-zinc-900/60 py-1.5 pl-1.5 pr-3.5 hover:border-zinc-600"
               >
-                <img src={faceUrl(person.cover)} className="size-14 rounded-full object-cover" draggable={false} loading="lazy" />
+                <PersonAvatar face={person.cover} name={person.name} className="size-14 text-sm" />
                 <span className="flex flex-col">
                   <span className={clsx("text-[13px]", person.name ? "text-zinc-100" : "text-zinc-400")}>{personName(person)}</span>
                   <span className="text-xs text-zinc-400">{relativeTime(lastWatchedAt)}</span>

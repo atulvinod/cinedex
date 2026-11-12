@@ -3,9 +3,10 @@ import clsx from "clsx";
 import { Pencil, Save, ScanSearch, SearchX, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { faceUrl, personName, plainSearchWords, usePeopleMatching } from "../lib/faces";
+import { personName, plainSearchWords, usePeopleMatching } from "../lib/faces";
 import { api } from "../api";
 import { CardSizeSlider } from "../components/CardSizeSlider";
+import { PersonAvatar } from "../components/PersonPicker";
 import { SmartLabelDialog } from "../components/SmartLabelDialog";
 import { Button, ConfirmDialog, EmptyState, PageHeader } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
@@ -203,7 +204,7 @@ export function SearchPage() {
                 to={`/people/${p.id}`}
                 className="flex items-center gap-3 rounded-full border border-zinc-800 bg-zinc-900/60 py-1 pl-1 pr-4 hover:border-violet-500/60 hover:bg-zinc-800"
               >
-                <img src={faceUrl(p.cover)} alt="" className="size-10 rounded-full bg-zinc-800 object-cover" />
+                <PersonAvatar face={p.cover} name={p.name} className="size-10 text-xs" />
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium text-zinc-100">{personName(p)}</span>
                   <span className="block text-xs text-subtle">

@@ -7,6 +7,7 @@ import { api } from "../api";
 import type { Person } from "../api/types";
 import { faceUrl, personName } from "../lib/faces";
 import { toastError } from "../store";
+import { PersonAvatar } from "./PersonPicker";
 import { matchesFilter } from "./QuickFilter";
 
 /** Most candidates drawn at once; the name filter narrows the rest. */
@@ -82,7 +83,7 @@ export function MergePeopleDialog({ person, onClose, onMerged }: { person: Perso
         className="flex h-[min(760px,100%)] w-[min(1080px,100%)] flex-col overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-900 shadow-2xl shadow-black/60"
       >
         <div className="flex items-center gap-3.5 border-b border-zinc-800 px-5 py-4">
-          <img src={faceUrl(person.cover)} className="size-12 shrink-0 rounded-full object-cover ring-2 ring-violet-500/70 ring-offset-2 ring-offset-zinc-900" draggable={false} />
+          <PersonAvatar face={person.cover} name={person.name} className="size-12 shrink-0 text-sm ring-2 ring-violet-500/70 ring-offset-2 ring-offset-zinc-900" />
           <div className="min-w-0 flex-1">
             <div className="truncate text-[17px] font-semibold text-zinc-50">{person.name ? `Merge into ${name}` : `Who else is ${name}?`}</div>
             <div className="text-[13px] text-zinc-400">
@@ -98,7 +99,7 @@ export function MergePeopleDialog({ person, onClose, onMerged }: { person: Perso
           <aside className="flex flex-col gap-3 overflow-y-auto border-r border-zinc-800 px-5 py-5">
             <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{name} so far</div>
             <div className="grid grid-cols-3 gap-1.5">
-              {appearances.slice(0, 9).map((a) => (
+              {appearances.filter((a) => a.face).slice(0, 9).map((a) => (
                 <img key={a.id} src={faceUrl(a.face)} className="aspect-square w-full rounded-lg object-cover" draggable={false} loading="lazy" />
               ))}
             </div>
@@ -157,7 +158,7 @@ export function MergePeopleDialog({ person, onClose, onMerged }: { person: Perso
                       on ? "border-2 border-violet-500 bg-violet-950/40" : "border border-zinc-800 bg-zinc-950/60 hover:border-zinc-600",
                     )}
                   >
-                    <img src={faceUrl(p.cover)} className="aspect-square w-full rounded-[10px] object-cover" draggable={false} loading="lazy" />
+                    <PersonAvatar face={p.cover} name={p.name} className="aspect-square w-full !rounded-[10px] text-2xl" />
                     {on && (
                       <span className="absolute right-4 top-4 flex size-[22px] items-center justify-center rounded-full bg-violet-500 text-white">
                         <Check className="size-3.5" strokeWidth={3} />
@@ -191,7 +192,7 @@ export function MergePeopleDialog({ person, onClose, onMerged }: { person: Perso
           <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto">
             {[...picked.values()].map((p) => (
               <span key={p.id} className="flex shrink-0 items-center gap-1.5 rounded-full bg-zinc-800 py-0.5 pl-0.5 pr-1 text-xs text-zinc-200">
-                <img src={faceUrl(p.cover)} className="size-[22px] rounded-full object-cover" draggable={false} />
+                <PersonAvatar face={p.cover} name={p.name} className="size-[22px] text-[10px]" />
                 {personName(p)}
                 <button onClick={() => toggle(p)} aria-label={`Remove ${personName(p)}`} className="rounded-full p-0.5 text-zinc-400 hover:text-zinc-100">
                   <X className="size-3" />
