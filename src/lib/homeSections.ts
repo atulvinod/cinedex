@@ -4,6 +4,7 @@ import { useState } from "react";
 export const HOME_SECTIONS = [
   { id: "week", label: "This week", hint: "Watch time, streak and new videos" },
   { id: "continue", label: "Continue watching", hint: "Videos you stopped part-way through" },
+  { id: "watchlist", label: "Watchlist", hint: "Videos and folders you saved to watch later" },
   { id: "added", label: "Recently added", hint: "The newest videos in your library" },
   { id: "unknown", label: "Who's in these?", hint: "New videos with faces Cinedex couldn't match to anyone you've named" },
   { id: "people", label: "People you've watched", hint: "Who's in the videos you watched lately" },

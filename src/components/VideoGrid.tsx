@@ -70,6 +70,8 @@ interface Props {
   showLocation?: boolean;
   /** Don't show this label's chip on the cards (e.g. on that label's own page). */
   hideTagId?: number;
+  /** Custom item renderer for `layout="row"` when non-video cards (like folders) are interleaved in order. */
+  renderRowItems?: (renderVideo: (item: CardItem, index: number) => ReactNode) => ReactNode;
 }
 
 // The same video can be in several grids (e.g. on Home); only one should act on a key press.
@@ -137,7 +139,7 @@ function VirtualCardGrid({
   );
 }
 
-export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }: Props) {
+export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId, renderRowItems }: Props) {
   const { viewMode, selection, anchorKey, setSelection, clearSelection } = useUi();
   const mode = layout ?? viewMode;
   const cardWidth = useCardWidth();
@@ -357,7 +359,9 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId }:
           )}
         </div>
       ) : mode === "row" ? (
-        <ScrollRow className="-mx-1 flex gap-4 px-1 pb-1 pt-1 [&>*]:w-64 [&>*]:shrink-0">{cards}</ScrollRow>
+        <ScrollRow className="-mx-1 flex gap-4 px-1 pb-1 pt-1 [&>*]:w-64 [&>*]:shrink-0">
+          {renderRowItems ? renderRowItems(renderCard) : cards}
+        </ScrollRow>
       ) : virtual ? (
         <VirtualCardGrid items={items} minWidth={cardWidth} renderCard={renderCard} />
       ) : (

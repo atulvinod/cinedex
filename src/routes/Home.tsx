@@ -2,18 +2,21 @@ import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstac
 import clsx from "clsx";
 import { History, Play, Shuffle, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { LibraryVideo } from "../api/types";
+import { FolderGraphic, folderMeta } from "../components/FolderPreview";
 import { HomeLayoutDialog } from "../components/HomeLayoutDialog";
 import { PersonAvatar } from "../components/PersonPicker";
 import { ScrollRow } from "../components/ScrollRow";
+import { browseUrl, parentFolder } from "../components/Sidebar";
 import { smartLabelUrl } from "../components/SmartLabelDialog";
 import { Button, ConfirmDialog, EmptyState, PageHeader } from "../components/ui";
 import { playItem, VideoGrid } from "../components/VideoGrid";
 import { faceUrl, personName, useFacesStatus } from "../lib/faces";
 import { formatTotalDuration, fromLibrary, relativeTime, thumbSrc } from "../lib/format";
 import { useHomeLayout, type HomeSectionId } from "../lib/homeSections";
+import { useWatchlist } from "../lib/watchlist";
 import { toastError } from "../store";
 
 /** Smart labels that get a row of their own. */
@@ -194,6 +197,74 @@ function PeopleRow() {
   );
 }
 
+/** Videos and folders saved to the Watchlist, in the exact order of the Watchlist page. */
+function WatchlistRow() {
+  const navigate = useNavigate();
+  const { data: items = [] } = useWatchlist();
+  const shown = items.slice(0, ROW_SIZE);
+  const folderPaths = shown.flatMap((i) => (i.folder?.exists ? [i.folder.path] : []));
+  const { data: previews = [] } = useQuery({
+    queryKey: ["folder-previews", "watchlist", folderPaths.join("|")],
+    queryFn: () => api.folderPreviews(folderPaths),
+    enabled: folderPaths.length > 0,
+  });
+  if (!items.length) return null;
+
+  const done = items.filter((i) => i.done).length;
+  const toWatch = items.length - done;
+  const hint = toWatch > 0 ? `${toWatch} to watch${done ? ` · ${done} done` : ""}` : `${done} done`;
+
+  const previewByPath = new Map(previews.map((p) => [p.path.toLowerCase(), p]));
+  const videos = shown.flatMap((i) => (i.video ? [fromLibrary(i.video)] : []));
+  const videoById = new Map(videos.map((card, index) => [card.videoId!, { card, index }]));
+
+  return (
+    <Row
+      title="Watchlist"
+      hint={hint}
+      seeAll={
+        <Link to="/watchlist" className={seeAllClass}>
+          See all
+        </Link>
+      }
+    >
+      <VideoGrid
+        layout="row"
+        items={videos}
+        renderRowItems={(renderVideo) =>
+          shown.map((item) => {
+            if (item.folder) {
+              const f = item.folder;
+              const preview = previewByPath.get(f.path.toLowerCase());
+              const counts = f.exists ? folderMeta(preview) : "folder not found";
+              const meta = [counts, parentFolder(f.path)].filter(Boolean).join(" · ");
+              return (
+                <div
+                  key={`watchlist-folder-${item.id}`}
+                  onClick={() => f.exists && navigate(browseUrl(f.path))}
+                  className={clsx("group cursor-pointer", (item.done || !f.exists) && "opacity-50")}
+                >
+                  <FolderGraphic preview={preview} />
+                  <div className="mt-2 h-[38px] overflow-hidden px-0.5">
+                    <div className={clsx("truncate text-sm leading-5 text-zinc-200", item.done && "line-through")} title={f.name}>
+                      {f.name}
+                    </div>
+                    <div className="mt-0.5 truncate text-[13px] leading-4 text-zinc-400" title={meta}>
+                      {meta}
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+            const entry = item.video ? videoById.get(item.video.id) : undefined;
+            return entry ? renderVideo(entry.card, entry.index) : null;
+          })
+        }
+      />
+    </Row>
+  );
+}
+
 /** The shape of Home while its data loads: the week strip and a few rows of cards, shimmering. */
 function HomeSkeleton() {
   const bar = "shimmer rounded";
@@ -233,6 +304,7 @@ export function Home() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["home"], queryFn: api.getHome });
   const { data: smart = [] } = useQuery({ queryKey: ["smart-labels"], queryFn: api.listSmartLabels });
+  const { data: watchlist = [] } = useWatchlist();
   const smartRows = smart.filter((s) => s.count > 0).slice(0, SMART_ROWS);
   const smartResults = useQueries({
     queries: smartRows.map((s) => ({ queryKey: ["search", s.query], queryFn: () => api.search(s.query) })),
@@ -273,7 +345,7 @@ export function Home() {
   if (isLoading || !data) return <HomeSkeleton />;
   const hasHistory = data.recent.length > 0;
   const rediscover = seed != null && shuffled ? shuffled : data.rediscover;
-  const hasLibrary = hasHistory || data.recentlyAdded.length > 0;
+  const hasLibrary = hasHistory || data.recentlyAdded.length > 0 || watchlist.length > 0;
 
   // Each section by id, so they can be shown in the order chosen in Customize.
   const sections: Record<HomeSectionId, ReactNode> = {
@@ -283,6 +355,7 @@ export function Home() {
         <VideoGrid layout="row" items={data.continueWatching.map(fromLibrary)} extraMenu={(i) => removeMenu(i.videoId)} />
       </Row>
     ),
+    watchlist: <WatchlistRow />,
     added: data.recentlyAdded.length > 0 && (
       <Row
         title="Recently added"
