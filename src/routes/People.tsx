@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Cpu, Download, EyeOff, Pause, Play, Users, Zap } from "lucide-react";
+import { Cpu, Download, EyeOff, Pause, Play, Square, Users, Zap } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
@@ -13,8 +13,8 @@ import { QuickFilter, matchesFilter } from "../components/QuickFilter";
 import { Button, EmptyState } from "../components/ui";
 import { personName, useFacesStatus } from "../lib/faces";
 import { formatSize } from "../lib/format";
-import { timeLeft } from "../lib/visual";
-import { toastError } from "../store";
+import { idleIndexReason, timeLeft } from "../lib/visual";
+import { toastError, useUi } from "../store";
 
 /** Downloading the models, then indexing progress with pause/resume. */
 function FacesPanel({ s }: { s: FacesStatus }) {
@@ -58,16 +58,18 @@ function FacesPanel({ s }: { s: FacesStatus }) {
     );
   }
 
+  if (s.state === "stopped") return null;
   const left = s.total - s.indexed;
   if (left <= 0 && !s.working) return null;
   const pct = s.total ? (s.indexed / s.total) * 100 : 0;
   const eta = s.working ? timeLeft(left, s.secondsPerVideo) : null;
+  const running = s.state === "running";
   return (
     <div className="mb-5 flex items-center gap-4 rounded-xl border border-zinc-800/80 bg-zinc-900/40 px-4 py-3">
       <div className="min-w-0 flex-1">
         <div className="mb-1.5 flex items-baseline justify-between gap-3 text-xs">
           <span className="truncate text-zinc-300" title={s.current ?? undefined}>
-            {s.enabled ? (s.working ? <>Looking for faces in {s.current ?? "videos"}…</> : "Waiting for videos on drives that aren't connected") : "Paused"}
+            {running ? (s.working ? <>Looking for faces in {s.current ?? "videos"}…</> : idleIndexReason(s)) : "Paused"}
           </span>
           <span className="shrink-0 tabular-nums text-subtle">
             {s.indexed.toLocaleString()} of {s.total.toLocaleString()} videos{eta ? ` · ${eta} left` : ""}
@@ -77,6 +79,14 @@ function FacesPanel({ s }: { s: FacesStatus }) {
           <div className="h-full bg-violet-500 transition-[width]" style={{ width: `${pct}%` }} />
         </div>
         {s.error && <div className="mt-1.5 truncate text-xs text-red-300">{s.error}</div>}
+        {running && !s.working && s.missing > 0 && (
+          <div className="mt-1.5 text-xs text-subtle">
+            Files deleted or moved outside Cinedex stay in the library until removed.{" "}
+            <Link to="/drives" className="text-violet-300 hover:text-violet-200">
+              Clean up in Drives
+            </Link>
+          </div>
+        )}
         {s.working && (
           <div className="mt-1.5 text-xs text-subtle">Closing the window keeps this going in the background; Cinedex stays in the tray until it's done.</div>
         )}
@@ -86,9 +96,14 @@ function FacesPanel({ s }: { s: FacesStatus }) {
           {s.gpu ? <Zap className="size-3.5" /> : <Cpu className="size-3.5" />} {s.gpu ? "GPU" : "CPU"}
         </span>
       )}
-      <Button variant="ghost" onClick={() => api.facesSetEnabled(!s.enabled).catch(toastError)}>
-        {s.enabled ? <Pause className="size-4" /> : <Play className="size-4" />} {s.enabled ? "Pause" : "Resume"}
-      </Button>
+      <div className="flex shrink-0 items-center gap-1">
+        <Button variant="ghost" onClick={() => (running ? api.facesPause() : api.facesStart()).catch(toastError)}>
+          {running ? <Pause className="size-4" /> : <Play className="size-4" />} {running ? "Pause" : "Resume"}
+        </Button>
+        <Button variant="ghost" onClick={() => api.facesStop().catch(toastError)} title="Stop indexing and unload the AI models">
+          <Square className="size-3.5" /> Stop
+        </Button>
+      </div>
     </div>
   );
 }
@@ -143,6 +158,7 @@ export function PeoplePage() {
   const [tab, setTab] = useState<Tab>(asked === "who" || asked === "others" || asked === "hidden" ? asked : "people");
   const [othersShown, setOthersShown] = useState(PAGE);
   const navigate = useNavigate();
+  const toast = useUi((s) => s.toast);
 
   const visible = people.filter((p) => !p.hidden);
   const named = visible.filter((p) => p.name);
@@ -208,6 +224,29 @@ export function PeoplePage() {
             placeholder="Find a person"
           />
         )}
+        {status?.model === "ready" &&
+          (status.state === "stopped" || (status.state === "paused" && status.total - status.indexed <= 0 && !status.working)) && (
+            <Button
+              variant="default"
+              className="ml-auto"
+              onClick={() => {
+                const left = status.total - status.indexed;
+                api
+                  .facesStart()
+                  .then(() => {
+                    if (left <= 0) toast("Face indexing is on — all videos are already indexed");
+                  })
+                  .catch(toastError);
+              }}
+              title={
+                status.total - status.indexed > 0
+                  ? `Start face indexing (${(status.total - status.indexed).toLocaleString()} videos left)`
+                  : "Start face indexing"
+              }
+            >
+              <Play className="size-3.5" /> Start indexing
+            </Button>
+          )}
       </div>
 
       {status && <FacesPanel s={status} />}

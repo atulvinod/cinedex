@@ -203,15 +203,21 @@ export interface DuplicateGroup {
   reclaimable: number;
 }
 
+export type IndexState = "stopped" | "paused" | "running";
+
 export interface VisualStatus {
   model: "missing" | "downloading" | "ready";
   downloaded: number;
   downloadTotal: number;
-  /** Indexing is switched on (paused when off). */
+  /** Indexing is switched on (true when `state === "running"`). */
   enabled: boolean;
+  state: IndexState;
   working: boolean;
   indexed: number;
   total: number;
+  offline: number;
+  missing: number;
+  failed: number;
   current: string | null;
   secondsPerVideo: number | null;
   gpu: boolean | null;
@@ -227,9 +233,13 @@ export interface FacesStatus {
   downloaded: number;
   downloadTotal: number;
   enabled: boolean;
+  state: IndexState;
   working: boolean;
   indexed: number;
   total: number;
+  offline: number;
+  missing: number;
+  failed: number;
   current: string | null;
   secondsPerVideo: number | null;
   gpu: boolean | null;

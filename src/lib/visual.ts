@@ -30,3 +30,22 @@ export function timeLeft(videos: number, secondsPerVideo: number | null): string
   if (min < 90) return `about ${min} min`;
   return `about ${Math.round(min / 60)} h`;
 }
+
+/** Human-readable reason why an enabled indexer is idle with videos left unindexed. */
+export function idleIndexReason(s: { offline: number; missing: number; failed: number }): string {
+  const plural = (n: number) => `${n.toLocaleString()} ${n === 1 ? "video" : "videos"}`;
+  if (s.offline > 0 && s.missing === 0 && s.failed === 0) {
+    return "Waiting for videos on drives that aren't connected";
+  }
+  if (s.missing > 0 && s.offline === 0 && s.failed === 0) {
+    return `${plural(s.missing)} missing on disk`;
+  }
+  if (s.failed > 0 && s.offline === 0 && s.missing === 0) {
+    return `${plural(s.failed)} couldn't be read`;
+  }
+  const parts: string[] = [];
+  if (s.missing > 0) parts.push(`${s.missing.toLocaleString()} missing on disk`);
+  if (s.failed > 0) parts.push(`${s.failed.toLocaleString()} couldn't be read`);
+  if (s.offline > 0) parts.push(`${s.offline.toLocaleString()} on disconnected drives`);
+  return parts.length ? parts.join(" · ") : "Checking videos…";
+}

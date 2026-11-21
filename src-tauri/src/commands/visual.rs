@@ -29,6 +29,21 @@ pub async fn visual_set_enabled(state: State<'_, AppState>, enabled: bool) -> Re
 }
 
 #[tauri::command]
+pub async fn visual_start(state: State<'_, AppState>) -> Result<()> {
+    state.visual.start_indexing(&state.shared)
+}
+
+#[tauri::command]
+pub async fn visual_pause(state: State<'_, AppState>) -> Result<()> {
+    state.visual.pause_indexing(&state.shared)
+}
+
+#[tauri::command]
+pub async fn visual_stop(state: State<'_, AppState>) -> Result<()> {
+    state.visual.stop_indexing(&state.shared)
+}
+
+#[tauri::command]
 pub async fn visual_search(state: State<'_, AppState>, query: String) -> Result<Vec<VisualHit>> {
     let (visual, shared) = (state.visual.clone(), state.shared.clone());
     tauri::async_runtime::spawn_blocking(move || visual.search(&shared, query.trim()))

@@ -1,17 +1,31 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useQueryClient } from "@tanstack/react-query";
-import { Pause, Play, Power, ScanSearch, SquareArrowOutUpRight, Users } from "lucide-react";
+import { Pause, Play, Power, ScanSearch, Square, SquareArrowOutUpRight, Users } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { api } from "./api";
 import type { FacesStatus, VisualStatus } from "./api/types";
 import { AutostartSwitch } from "./components/AutostartSwitch";
 import { useFacesStatus } from "./lib/faces";
-import { timeLeft, useVisualFeature, useVisualStatus } from "./lib/visual";
+import { idleIndexReason, timeLeft, useVisualFeature, useVisualStatus } from "./lib/visual";
 
 type Status = VisualStatus | FacesStatus;
 
-function Job({ icon, title, s, onToggle }: { icon: ReactNode; title: string; s: Status | undefined; onToggle: (enabled: boolean) => void }) {
+function Job({
+  icon,
+  title,
+  s,
+  onStart,
+  onPause,
+  onStop,
+}: {
+  icon: ReactNode;
+  title: string;
+  s: Status | undefined;
+  onStart: () => void;
+  onPause: () => void;
+  onStop: () => void;
+}) {
   if (!s) return null;
   const ready = s.model === "ready";
   const left = s.total - s.indexed;
@@ -22,13 +36,15 @@ function Job({ icon, title, s, onToggle }: { icon: ReactNode; title: string; s: 
       ? "Not set up"
       : s.model === "downloading"
         ? "Downloading the model…"
-        : !s.enabled
-          ? "Paused"
-          : s.working
-            ? (s.current ?? "Working…")
-            : left > 0
-              ? "Waiting for drives that aren't connected"
-              : "Up to date";
+        : s.state === "stopped"
+          ? "Stopped"
+          : s.state === "paused"
+            ? "Paused"
+            : s.working
+              ? (s.current ?? "Working…")
+              : left > 0
+                ? idleIndexReason(s)
+                : "Up to date";
   return (
     <div className="rounded-lg bg-zinc-900 px-3 py-2.5">
       <div className="flex items-center gap-2">
@@ -36,15 +52,36 @@ function Job({ icon, title, s, onToggle }: { icon: ReactNode; title: string; s: 
         <span className="text-[13px] font-medium text-zinc-100">{title}</span>
         <span className="flex-1" />
         {ready && (
-          <button
-            onClick={() => onToggle(!s.enabled)}
-            className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-          >
-            {s.enabled ? <Pause className="size-3" /> : <Play className="size-3" />} {s.enabled ? "Pause" : "Resume"}
-          </button>
+          <div className="flex items-center gap-0.5">
+            {s.state === "stopped" ? (
+              <button
+                onClick={onStart}
+                className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              >
+                <Play className="size-3" /> Start
+              </button>
+            ) : (
+              <>
+                <button
+                  onClick={s.state === "running" ? onPause : onStart}
+                  className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                >
+                  {s.state === "running" ? <Pause className="size-3" /> : <Play className="size-3" />}{" "}
+                  {s.state === "running" ? "Pause" : "Resume"}
+                </button>
+                <button
+                  onClick={onStop}
+                  title="Stop indexing"
+                  className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                >
+                  <Square className="size-2.5" /> Stop
+                </button>
+              </>
+            )}
+          </div>
         )}
       </div>
-      <div className="mt-1 truncate text-xs text-zinc-400" title={s.current ?? undefined}>
+      <div className="mt-1 truncate text-xs text-zinc-400" title={s.current ?? state}>
         {state}
       </div>
       {ready && (
@@ -91,8 +128,24 @@ export function TrayPanel() {
         <span className="text-sm font-semibold">Cinedex</span>
         <span className="text-xs text-subtle">{busy ? "Indexing in the background" : "Nothing running"}</span>
       </div>
-      {visualOn && <Job icon={<ScanSearch className="size-4" />} title="Visual search" s={visual} onToggle={(on) => api.visualSetEnabled(on)} />}
-      <Job icon={<Users className="size-4" />} title="People" s={faces} onToggle={(on) => api.facesSetEnabled(on)} />
+      {visualOn && (
+        <Job
+          icon={<ScanSearch className="size-4" />}
+          title="Visual search"
+          s={visual}
+          onStart={() => api.visualStart()}
+          onPause={() => api.visualPause()}
+          onStop={() => api.visualStop()}
+        />
+      )}
+      <Job
+        icon={<Users className="size-4" />}
+        title="People"
+        s={faces}
+        onStart={() => api.facesStart()}
+        onPause={() => api.facesPause()}
+        onStop={() => api.facesStop()}
+      />
       <div className="mt-auto px-1">
         <AutostartSwitch small label="Start with Windows to carry on indexing" />
       </div>

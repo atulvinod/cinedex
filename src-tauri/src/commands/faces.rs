@@ -28,6 +28,21 @@ pub async fn faces_set_enabled(state: State<'_, AppState>, enabled: bool) -> Res
 }
 
 #[tauri::command]
+pub async fn faces_start(state: State<'_, AppState>) -> Result<()> {
+    state.faces.start_indexing(&state.shared)
+}
+
+#[tauri::command]
+pub async fn faces_pause(state: State<'_, AppState>) -> Result<()> {
+    state.faces.pause_indexing(&state.shared)
+}
+
+#[tauri::command]
+pub async fn faces_stop(state: State<'_, AppState>) -> Result<()> {
+    state.faces.stop_indexing(&state.shared)
+}
+
+#[tauri::command]
 pub async fn list_people(state: State<'_, AppState>) -> Result<Vec<Person>> {
     let (faces, shared) = (state.faces.clone(), state.shared.clone());
     tauri::async_runtime::spawn_blocking(move || faces.people(&shared))

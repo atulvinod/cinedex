@@ -38,14 +38,20 @@ pub async fn repoint_drive(state: State<'_, AppState>, from: String, to: String)
     if from == to || !connected(&to) {
         return Err(Error::msg(format!("Pick a different, connected drive than {from}")));
     }
-    drives::repoint(&mut state.shared.db(), &from, &to)
+    let moved = drives::repoint(&mut state.shared.db(), &from, &to)?;
+    state.visual.wake();
+    state.faces.wake();
+    Ok(moved)
 }
 
 #[tauri::command]
 pub async fn forget_drive(state: State<'_, AppState>, letter: String) -> Result<usize> {
     let letter = drives::parse_letter(&letter)?;
     require_offline(&letter)?;
-    drives::forget_drive(&state.shared.db(), &state.shared.thumbs_dir, &letter)
+    let removed = drives::forget_drive(&state.shared.db(), &state.shared.thumbs_dir, &letter)?;
+    state.visual.wake();
+    state.faces.wake();
+    Ok(removed)
 }
 
 /// Library entries on connected drives whose file is gone (deleted outside Cinedex).
@@ -65,7 +71,10 @@ pub async fn find_missing(state: State<'_, AppState>, include: Vec<String>) -> R
 #[tauri::command]
 pub async fn clean_missing(state: State<'_, AppState>, paths: Vec<String>) -> Result<crate::missing::Cleanup> {
     let shared = state.shared.clone();
-    tauri::async_runtime::spawn_blocking(move || crate::missing::clean(&shared.db(), &shared.thumbs_dir, &paths, connected, |p| p.exists()))
+    let cleanup = tauri::async_runtime::spawn_blocking(move || crate::missing::clean(&shared.db(), &shared.thumbs_dir, &paths, connected, |p| p.exists()))
         .await
-        .map_err(|e| Error::msg(e.to_string()))?
+        .map_err(|e| Error::msg(e.to_string()))??;
+    state.visual.wake();
+    state.faces.wake();
+    Ok(cleanup)
 }

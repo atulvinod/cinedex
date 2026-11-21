@@ -14,6 +14,7 @@ use crate::face_model::{self, FaceModel, DIM, FRAME_H, FRAME_W};
 use crate::library::{load_videos, LibraryVideo, Tag};
 use crate::state::{get_setting, set_setting, Shared};
 use crate::tools::{resolve, Tool};
+use crate::visual::{IndexState, Skipped};
 use rusqlite::{params, Connection, OptionalExtension, ToSql};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -62,11 +63,20 @@ pub struct FacesStatus {
     pub model: &'static str,
     pub downloaded: u64,
     pub download_total: u64,
+    /// Indexing is switched on (true when `state == Running`).
     pub enabled: bool,
+    /// "stopped", "paused" or "running".
+    pub state: IndexState,
     pub working: bool,
     /// Library videos looked at, out of `total` with a known length.
     pub indexed: usize,
     pub total: usize,
+    /// Unindexed videos whose known paths are on drives that aren't connected.
+    pub offline: usize,
+    /// Unindexed videos whose files don't exist on connected drives (or have no recorded path).
+    pub missing: usize,
+    /// Unindexed videos that couldn't be read or processed in this session.
+    pub failed: usize,
     pub current: Option<String>,
     pub seconds_per_video: Option<f64>,
     pub gpu: Option<bool>,
@@ -273,8 +283,14 @@ pub struct Faces {
     status: Mutex<FacesStatus>,
     /// Fingerprints already looked at (with or without faces).
     done: Mutex<HashSet<String>>,
+    /// Fingerprints handed to `detect_loop` and not finished yet.
+    in_flight: Mutex<HashSet<String>>,
+    /// Fingerprints whose frame extraction or face detection failed in this session.
+    failed: Mutex<HashSet<String>>,
     known: Mutex<Known>,
     wake: Mutex<Sender<()>>,
+    frame_working: AtomicBool,
+    unload_model: AtomicBool,
     cancel_download: AtomicBool,
     emit: Box<dyn Fn(&FacesStatus) + Send + Sync>,
 }
@@ -349,19 +365,25 @@ impl Faces {
             rows
         };
         let known = load_known(&db)?;
-        let enabled = get_setting(&shared.db(), SETTING).as_deref() == Some("on");
+        let state = IndexState::from_setting(get_setting(&shared.db(), SETTING).as_deref());
+        let enabled = state == IndexState::Running;
         let (wake_tx, wake_rx) = channel();
         let faces = Arc::new(Self {
             db: Mutex::new(db),
             status: Mutex::new(FacesStatus {
                 enabled,
+                state,
                 model: if download::present(&dir, &FILES) { "ready" } else { "missing" },
                 ..Default::default()
             }),
             dir,
             done: Mutex::new(done),
+            in_flight: Mutex::new(HashSet::new()),
+            failed: Mutex::new(HashSet::new()),
             known: Mutex::new(known),
             wake: Mutex::new(wake_tx),
+            frame_working: AtomicBool::new(false),
+            unload_model: AtomicBool::new(false),
             cancel_download: AtomicBool::new(false),
             emit,
         });
@@ -415,16 +437,102 @@ impl Faces {
         });
     }
 
+    fn is_running(&self) -> bool {
+        lock(&self.status).state == IndexState::Running
+    }
+
     /// Look for work now (e.g. after a scan found new videos) instead of at the next check.
     pub fn wake(&self) {
         let _ = lock(&self.wake).send(());
     }
 
-    pub fn set_enabled(&self, shared: &Shared, enabled: bool) -> Result<()> {
-        set_setting(&shared.db(), SETTING, if enabled { "on" } else { "off" })?;
-        self.update(|s| s.enabled = enabled);
-        let _ = lock(&self.wake).send(());
+    pub fn start_indexing(&self, shared: &Shared) -> Result<()> {
+        set_setting(&shared.db(), SETTING, IndexState::Running.as_setting())?;
+        self.unload_model.store(false, Ordering::Release);
+        lock(&self.failed).clear();
+        self.update(|s| {
+            let was_stopped = s.state == IndexState::Stopped;
+            s.state = IndexState::Running;
+            s.enabled = true;
+            s.error = None;
+            s.offline = 0;
+            s.missing = 0;
+            s.failed = 0;
+            if was_stopped {
+                s.seconds_per_video = None;
+            }
+        });
+        self.recount(shared);
+        self.wake();
         Ok(())
+    }
+
+    pub fn pause_indexing(&self, shared: &Shared) -> Result<()> {
+        set_setting(&shared.db(), SETTING, IndexState::Paused.as_setting())?;
+        self.update(|s| {
+            s.state = IndexState::Paused;
+            s.enabled = false;
+        });
+        self.wake();
+        Ok(())
+    }
+
+    pub fn stop_indexing(&self, shared: &Shared) -> Result<()> {
+        set_setting(&shared.db(), SETTING, IndexState::Stopped.as_setting())?;
+        self.unload_model.store(true, Ordering::Release);
+        lock(&self.failed).clear();
+        self.update(|s| {
+            s.state = IndexState::Stopped;
+            s.enabled = false;
+            s.working = false;
+            s.current = None;
+            s.seconds_per_video = None;
+            s.error = None;
+            s.offline = 0;
+            s.missing = 0;
+            s.failed = 0;
+        });
+        self.wake();
+        Ok(())
+    }
+
+    pub fn set_enabled(&self, shared: &Shared, enabled: bool) -> Result<()> {
+        if enabled {
+            self.start_indexing(shared)
+        } else {
+            self.pause_indexing(shared)
+        }
+    }
+
+    fn finish_idle_pass(&self, shared: &Shared, skipped: &mut Skipped) {
+        let fps: HashSet<String> = {
+            let db = shared.db();
+            let Ok(mut stmt) = db.prepare("SELECT fingerprint FROM videos WHERE duration_s > 0") else { return };
+            let rows = stmt.query_map([], |r| r.get(0)).and_then(|r| r.collect::<rusqlite::Result<_>>());
+            rows.unwrap_or_default()
+        };
+        let done = lock(&self.done).clone();
+        let indexed = fps.iter().filter(|fp| done.contains(*fp)).count();
+        skipped.offline.retain(|fp| fps.contains(fp) && !done.contains(fp));
+        skipped.missing.retain(|fp| fps.contains(fp) && !done.contains(fp));
+        let failed_count = {
+            let mut failed = lock(&self.failed);
+            failed.retain(|fp| fps.contains(fp) && !done.contains(fp));
+            failed.len()
+        };
+        let offline = skipped.offline.len();
+        let missing = skipped.missing.len();
+        self.update(|s| {
+            s.total = fps.len();
+            s.indexed = indexed;
+            s.working = false;
+            s.current = None;
+            if s.state == IndexState::Running {
+                s.offline = offline;
+                s.missing = missing;
+                s.failed = failed_count;
+            }
+        });
     }
 
     pub fn download(self: &Arc<Self>, shared: Arc<Shared>) {
@@ -463,51 +571,66 @@ impl Faces {
     // ---------- indexing ----------
 
     fn frame_loop(&self, shared: &Shared, wake: Receiver<()>, jobs: SyncSender<FrameJob>) {
-        let mut tried = HashSet::new();
-        let mut offline = HashSet::new();
+        let mut skipped = Skipped::default();
         std::thread::sleep(crate::autostart::indexing_wait());
         self.prune(shared);
         loop {
             let ready = {
                 let s = lock(&self.status);
-                s.enabled && s.model == "ready"
+                s.state == IndexState::Running && s.model == "ready"
             };
             let next = if ready {
                 let done = lock(&self.done).clone();
-                crate::visual::next_video(shared, |fp| done.contains(fp) || tried.contains(fp), &mut offline)
+                let in_flight = lock(&self.in_flight).clone();
+                let failed = lock(&self.failed).clone();
+                crate::visual::next_video(shared, |fp| done.contains(fp) || in_flight.contains(fp) || failed.contains(fp), &mut skipped)
             } else {
                 None
             };
             let Some((fp, name, duration, path)) = next else {
-                self.update(|s| {
-                    s.working = false;
-                    s.current = None;
-                });
+                self.frame_working.store(false, Ordering::Release);
+                if !ready {
+                    if lock(&self.in_flight).is_empty() {
+                        self.update(|s| {
+                            s.working = false;
+                            s.current = None;
+                        });
+                    }
+                } else if lock(&self.in_flight).is_empty() {
+                    self.finish_idle_pass(shared, &mut skipped);
+                }
                 match wake.recv_timeout(Duration::from_secs(120)) {
                     Err(RecvTimeoutError::Disconnected) => return,
                     _ => {
                         while wake.try_recv().is_ok() {}
-                        offline.clear();
+                        skipped.clear();
                         self.recount(shared);
                     }
                 }
                 continue;
             };
-            tried.insert(fp.clone());
+            self.frame_working.store(true, Ordering::Release);
             let started = Instant::now();
             self.update(|s| {
                 s.working = true;
                 s.current = Some(name.clone());
             });
             let Some(ffmpeg) = resolve(&shared.db(), Tool::Ffmpeg) else {
-                self.update(|s| s.error = Some("ffmpeg wasn't found, so frames can't be taken from videos".into()));
+                self.frame_working.store(false, Ordering::Release);
+                self.update(|s| {
+                    s.working = false;
+                    s.current = None;
+                    s.error = Some("ffmpeg wasn't found, so frames can't be taken from videos".into());
+                });
                 let _ = wake.recv_timeout(Duration::from_secs(120));
-                tried.remove(&fp);
                 continue;
             };
             let times: Vec<f64> = (0..FRAMES_PER_VIDEO).map(|i| duration * (i as f64 + 0.5) / FRAMES_PER_VIDEO as f64).collect();
             let mut frames: Vec<(f64, Vec<u8>)> = Vec::new();
             for chunk in times.chunks(GRAB_THREADS) {
+                if !self.is_running() {
+                    break;
+                }
                 let grabbed: Vec<(f64, Vec<u8>)> = std::thread::scope(|scope| {
                     let handles: Vec<_> = chunk
                         .iter()
@@ -520,9 +643,14 @@ impl Faces {
                 });
                 frames.extend(grabbed);
             }
-            if frames.is_empty() {
+            if !self.is_running() {
                 continue;
             }
+            if frames.is_empty() {
+                lock(&self.failed).insert(fp);
+                continue;
+            }
+            lock(&self.in_flight).insert(fp.clone());
             if jobs.send(FrameJob { fingerprint: fp, name, frames, started }).is_err() {
                 return;
             }
@@ -532,16 +660,31 @@ impl Faces {
     fn detect_loop(&self, shared: &Shared, jobs: Receiver<FrameJob>) {
         let mut model: Option<FaceModel> = None;
         let mut last_done: Option<Instant> = None;
+        let mut idle_since = Instant::now();
         loop {
-            let job = match jobs.recv_timeout(Duration::from_secs(60)) {
+            let job = match jobs.recv_timeout(Duration::from_secs(1)) {
                 Ok(job) => job,
                 Err(RecvTimeoutError::Timeout) => {
-                    model = None;
-                    last_done = None;
+                    if self.unload_model.swap(false, Ordering::AcqRel)
+                        || (model.is_some() && idle_since.elapsed() >= Duration::from_secs(60))
+                    {
+                        model = None;
+                        last_done = None;
+                    }
                     continue;
                 }
                 Err(RecvTimeoutError::Disconnected) => return,
             };
+            let fp = job.fingerprint.clone();
+            if !self.is_running() {
+                if self.unload_model.swap(false, Ordering::AcqRel) {
+                    model = None;
+                    last_done = None;
+                }
+                self.finish_job(&fp);
+                idle_since = Instant::now();
+                continue;
+            }
             if model.is_none() {
                 match FaceModel::load(&self.dir.join("det_10g.onnx"), &self.dir.join("w600k_r50.onnx")) {
                     Ok(m) => {
@@ -555,16 +698,40 @@ impl Faces {
                     Err(e) => {
                         self.update(|s| {
                             s.error = Some(e.to_string());
+                            s.state = IndexState::Paused;
                             s.enabled = false;
+                            s.working = false;
+                            s.current = None;
                         });
+                        self.finish_job(&fp);
+                        idle_since = Instant::now();
                         continue;
                     }
                 }
             }
-            let Some(m) = model.as_mut() else { continue };
-            if let Err(e) = self.process(shared, m, &job) {
-                self.update(|s| s.error = Some(format!("{}: {e}", job.name)));
+            let Some(m) = model.as_mut() else {
+                self.finish_job(&fp);
+                idle_since = Instant::now();
                 continue;
+            };
+            match self.process(shared, m, &job) {
+                Ok(true) => {}
+                Ok(false) => {
+                    if self.unload_model.swap(false, Ordering::AcqRel) {
+                        model = None;
+                        last_done = None;
+                    }
+                    self.finish_job(&fp);
+                    idle_since = Instant::now();
+                    continue;
+                }
+                Err(e) => {
+                    lock(&self.failed).insert(fp.clone());
+                    self.update(|s| s.error = Some(format!("{}: {e}", job.name)));
+                    self.finish_job(&fp);
+                    idle_since = Instant::now();
+                    continue;
+                }
             }
             let secs = last_done.filter(|t| *t > job.started).unwrap_or(job.started).elapsed().as_secs_f64();
             last_done = Some(Instant::now());
@@ -573,15 +740,39 @@ impl Faces {
                 s.total = s.total.max(s.indexed);
                 s.seconds_per_video = Some(s.seconds_per_video.map_or(secs, |r| r * 0.9 + secs * 0.1));
             });
+            if self.unload_model.swap(false, Ordering::AcqRel) {
+                model = None;
+                last_done = None;
+            }
+            self.finish_job(&fp);
+            idle_since = Instant::now();
+        }
+    }
+
+    fn finish_job(&self, fp: &str) {
+        let empty = {
+            let mut in_flight = lock(&self.in_flight);
+            in_flight.remove(fp);
+            in_flight.is_empty()
+        };
+        if empty && !self.frame_working.load(Ordering::Acquire) {
+            self.wake();
         }
     }
 
     /// Find the faces in a video's frames, group them into appearances and file each under a person.
-    fn process(&self, shared: &Shared, model: &mut FaceModel, job: &FrameJob) -> Result<()> {
+    /// Returns `Ok(false)` if paused or stopped before finishing.
+    fn process(&self, shared: &Shared, model: &mut FaceModel, job: &FrameJob) -> Result<bool> {
         // (frame, face)
         let mut found: Vec<(usize, face_model::Face)> = Vec::new();
         for (i, (_, rgb)) in job.frames.iter().enumerate() {
+            if !self.is_running() {
+                return Ok(false);
+            }
             found.extend(model.faces(rgb)?.into_iter().map(|f| (i, f)));
+        }
+        if !self.is_running() {
+            return Ok(false);
         }
         found.sort_by(|a, b| b.1.quality.total_cmp(&a.1.quality));
         found.truncate(MAX_FACES);
@@ -601,7 +792,7 @@ impl Faces {
             appearances.push((n, normalized(sum), members.len(), job.frames[*frame].0, face.quality));
         }
         self.file(&job.fingerprint, appearances)?;
-        Ok(())
+        Ok(true)
     }
 
     /// Save a video's appearances, each joining the best-matching person or a new one.
@@ -1452,5 +1643,42 @@ mod tests {
         assert!(in_v3.iter().any(|p| p.person_id == cara.id && p.face.is_empty()), "Cara has no detected face crop yet");
         faces.remove_from_videos(&shared, &[v3], &[cara.id]).unwrap();
         assert!(!faces.in_video(&shared, v3).unwrap().iter().any(|p| p.person_id == cara.id));
+    }
+
+    #[test]
+    fn faces_start_pause_stop_and_idle_breakdown() {
+        let data = tempfile::tempdir().unwrap();
+        let thumbs = tempfile::tempdir().unwrap();
+        let shared = Arc::new(Shared::new(crate::db::open_in_memory().unwrap(), thumbs.path().to_path_buf()));
+        for fp in ["v_missing", "v_offline", "v_failed"] {
+            let id = crate::library::upsert_video(&shared.db(), fp, 1, None, &format!("D:\\{fp}.mkv"), fp).unwrap();
+            shared.db().execute("UPDATE videos SET duration_s = 120.0 WHERE id = ?1", [id]).unwrap();
+        }
+        let faces = Faces::start(data.path(), shared.clone(), Box::new(|_| {})).unwrap();
+        assert_eq!(faces.status().state, IndexState::Stopped);
+
+        faces.start_indexing(&shared).unwrap();
+        assert_eq!(faces.status().state, IndexState::Running);
+        assert!(faces.status().enabled);
+
+        lock(&faces.failed).insert("v_failed".into());
+        let mut skipped = Skipped {
+            offline: HashSet::from(["v_offline".to_string()]),
+            missing: HashSet::from(["v_missing".to_string()]),
+        };
+        faces.finish_idle_pass(&shared, &mut skipped);
+        let s = faces.status();
+        assert_eq!((s.total, s.indexed, s.offline, s.missing, s.failed), (3, 0, 1, 1, 1));
+
+        faces.pause_indexing(&shared).unwrap();
+        assert_eq!(faces.status().state, IndexState::Paused);
+        assert!(!faces.status().enabled);
+
+        faces.stop_indexing(&shared).unwrap();
+        let s = faces.status();
+        assert_eq!(s.state, IndexState::Stopped);
+        assert!(!s.enabled);
+        assert_eq!((s.offline, s.missing, s.failed), (0, 0, 0));
+        assert!(lock(&faces.failed).is_empty());
     }
 }

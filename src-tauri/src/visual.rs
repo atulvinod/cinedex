@@ -103,6 +103,54 @@ pub fn frame_name(fingerprint: &str, i: usize) -> String {
     format!("{fingerprint}-v{i}.jpg")
 }
 
+/// Running state of a background AI indexer (visual search or people).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IndexState {
+    #[default]
+    Stopped,
+    Paused,
+    Running,
+}
+
+impl IndexState {
+    pub fn from_setting(val: Option<&str>) -> Self {
+        match val {
+            Some("on") => Self::Running,
+            Some("paused") => Self::Paused,
+            _ => Self::Stopped,
+        }
+    }
+
+    pub fn as_setting(self) -> &'static str {
+        match self {
+            Self::Running => "on",
+            Self::Paused => "paused",
+            Self::Stopped => "off",
+        }
+    }
+}
+
+/// Unindexed videos skipped during the current indexing pass, grouped by why they couldn't be opened.
+#[derive(Default)]
+pub struct Skipped {
+    /// Videos whose known paths are on drives that aren't currently connected.
+    pub offline: HashSet<String>,
+    /// Videos whose files don't exist on connected drives (deleted/moved outside Cinedex) or have no path.
+    pub missing: HashSet<String>,
+}
+
+impl Skipped {
+    pub fn clear(&mut self) {
+        self.offline.clear();
+        self.missing.clear();
+    }
+
+    pub fn contains(&self, fp: &str) -> bool {
+        self.offline.contains(fp) || self.missing.contains(fp)
+    }
+}
+
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VisualStatus {
@@ -110,13 +158,21 @@ pub struct VisualStatus {
     pub model: &'static str,
     pub downloaded: u64,
     pub download_total: u64,
-    /// Indexing is switched on (it pauses when off).
+    /// Indexing is switched on (true when `state == Running`).
     pub enabled: bool,
+    /// "stopped", "paused" or "running".
+    pub state: IndexState,
     /// A video is being indexed right now.
     pub working: bool,
     /// Library videos with frames in the index, out of `total` with a known length.
     pub indexed: usize,
     pub total: usize,
+    /// Unindexed videos whose known paths are on drives that aren't connected.
+    pub offline: usize,
+    /// Unindexed videos whose files don't exist on connected drives (or have no recorded path).
+    pub missing: usize,
+    /// Unindexed videos that couldn't be read or processed in this session.
+    pub failed: usize,
     pub current: Option<String>,
     /// Recent average, for a time estimate.
     pub seconds_per_video: Option<f64>,
@@ -175,9 +231,15 @@ pub struct Visual {
     status: Mutex<VisualStatus>,
     /// Fingerprints with frames in the index.
     indexed: Mutex<HashSet<String>>,
+    /// Fingerprints handed to `embed_loop` and not finished yet.
+    in_flight: Mutex<HashSet<String>>,
+    /// Fingerprints whose frame extraction or embedding failed in this session.
+    failed: Mutex<HashSet<String>>,
     index: Mutex<Option<Index>>,
     text: Mutex<Option<clip::Text>>,
     wake: Mutex<Sender<()>>,
+    frame_working: AtomicBool,
+    unload_model: AtomicBool,
     cancel_download: AtomicBool,
     dup_running: AtomicBool,
     emit: Box<dyn Fn(&VisualStatus) + Send + Sync>,
@@ -221,9 +283,24 @@ fn open_db(path: &Path) -> rusqlite::Result<Connection> {
 }
 
 /// The next library video to work on, newest first: its fingerprint, file name, length and a path
-/// that's reachable now. Skips videos `done` says are finished (or were tried), and ones whose
-/// drive isn't connected, which go into `offline` so they aren't checked again until it's cleared.
-pub fn next_video(shared: &Shared, done: impl Fn(&str) -> bool, offline: &mut HashSet<String>) -> Option<(String, String, f64, PathBuf)> {
+/// that's reachable now. Skips videos `done` says are finished (or failed), and classifies
+/// unreachable ones into `skipped.offline` (drive isn't connected) or `skipped.missing` (file is
+/// gone on a connected drive or has no recorded path).
+pub fn next_video(
+    shared: &Shared,
+    done: impl Fn(&str) -> bool,
+    skipped: &mut Skipped,
+) -> Option<(String, String, f64, PathBuf)> {
+    next_video_with(shared, done, skipped, |letter| Path::new(&format!("{letter}\\")).exists(), |p| p.is_file())
+}
+
+pub fn next_video_with(
+    shared: &Shared,
+    done: impl Fn(&str) -> bool,
+    skipped: &mut Skipped,
+    drive_connected: impl Fn(&str) -> bool,
+    is_file: impl Fn(&Path) -> bool,
+) -> Option<(String, String, f64, PathBuf)> {
     let candidates: Vec<(i64, String, String, f64, Option<String>)> = {
         let db = shared.db();
         let mut stmt = db
@@ -234,8 +311,9 @@ pub fn next_video(shared: &Shared, done: impl Fn(&str) -> bool, offline: &mut Ha
             .and_then(|r| r.collect::<rusqlite::Result<Vec<_>>>());
         rows.ok()?
     };
+    let mut connected_cache: HashMap<String, bool> = HashMap::new();
     for (id, fp, name, duration, last) in candidates {
-        if done(&fp) || offline.contains(&fp) {
+        if done(&fp) || skipped.contains(&fp) {
             continue;
         }
         let mut paths: Vec<String> = last.into_iter().collect();
@@ -244,11 +322,17 @@ pub fn next_video(shared: &Shared, done: impl Fn(&str) -> bool, offline: &mut Ha
                 paths.extend(rows.flatten());
             }
         }
-        match paths.into_iter().map(PathBuf::from).find(|p| p.is_file()) {
-            Some(path) => return Some((fp, name, duration, path)),
-            None => {
-                offline.insert(fp);
-            }
+        if let Some(path) = paths.iter().map(PathBuf::from).find(|p| is_file(p)) {
+            return Some((fp, name, duration, path));
+        }
+        let on_offline_drive = paths.iter().any(|p| {
+            crate::drives::letter_of(p)
+                .is_some_and(|letter| !*connected_cache.entry(letter.clone()).or_insert_with(|| drive_connected(&letter)))
+        });
+        if on_offline_drive {
+            skipped.offline.insert(fp);
+        } else {
+            skipped.missing.insert(fp);
         }
     }
     None
@@ -266,16 +350,21 @@ impl Visual {
             let rows = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
             rows
         };
-        let enabled = get_setting(&shared.db(), SETTING).as_deref() == Some("on");
+        let state = IndexState::from_setting(get_setting(&shared.db(), SETTING).as_deref());
+        let enabled = state == IndexState::Running;
         let (wake_tx, wake_rx) = channel();
         let visual = Arc::new(Self {
             dir,
             db: Mutex::new(db),
-            status: Mutex::new(VisualStatus { enabled, ..Default::default() }),
+            status: Mutex::new(VisualStatus { enabled, state, ..Default::default() }),
             indexed: Mutex::new(indexed),
+            in_flight: Mutex::new(HashSet::new()),
+            failed: Mutex::new(HashSet::new()),
             index: Mutex::new(None),
             text: Mutex::new(None),
             wake: Mutex::new(wake_tx),
+            frame_working: AtomicBool::new(false),
+            unload_model: AtomicBool::new(false),
             cancel_download: AtomicBool::new(false),
             dup_running: AtomicBool::new(false),
             emit,
@@ -348,11 +437,97 @@ impl Visual {
         });
     }
 
-    pub fn set_enabled(&self, shared: &Shared, enabled: bool) -> Result<()> {
-        set_setting(&shared.db(), SETTING, if enabled { "on" } else { "off" })?;
-        self.update(|s| s.enabled = enabled);
+    fn is_running(&self) -> bool {
+        lock(&self.status).state == IndexState::Running
+    }
+
+    pub fn start_indexing(&self, shared: &Shared) -> Result<()> {
+        set_setting(&shared.db(), SETTING, IndexState::Running.as_setting())?;
+        self.unload_model.store(false, Ordering::Release);
+        lock(&self.failed).clear();
+        self.update(|s| {
+            let was_stopped = s.state == IndexState::Stopped;
+            s.state = IndexState::Running;
+            s.enabled = true;
+            s.error = None;
+            s.offline = 0;
+            s.missing = 0;
+            s.failed = 0;
+            if was_stopped {
+                s.seconds_per_video = None;
+            }
+        });
+        self.recount(shared);
         self.poke();
         Ok(())
+    }
+
+    pub fn pause_indexing(&self, shared: &Shared) -> Result<()> {
+        set_setting(&shared.db(), SETTING, IndexState::Paused.as_setting())?;
+        self.update(|s| {
+            s.state = IndexState::Paused;
+            s.enabled = false;
+        });
+        self.poke();
+        Ok(())
+    }
+
+    pub fn stop_indexing(&self, shared: &Shared) -> Result<()> {
+        set_setting(&shared.db(), SETTING, IndexState::Stopped.as_setting())?;
+        self.unload_model.store(true, Ordering::Release);
+        lock(&self.failed).clear();
+        self.update(|s| {
+            s.state = IndexState::Stopped;
+            s.enabled = false;
+            s.working = false;
+            s.current = None;
+            s.seconds_per_video = None;
+            s.error = None;
+            s.offline = 0;
+            s.missing = 0;
+            s.failed = 0;
+        });
+        self.poke();
+        Ok(())
+    }
+
+    pub fn set_enabled(&self, shared: &Shared, enabled: bool) -> Result<()> {
+        if enabled {
+            self.start_indexing(shared)
+        } else {
+            self.pause_indexing(shared)
+        }
+    }
+
+    fn finish_idle_pass(&self, shared: &Shared, skipped: &mut Skipped) {
+        let fps: HashSet<String> = {
+            let db = shared.db();
+            let Ok(mut stmt) = db.prepare("SELECT fingerprint FROM videos WHERE duration_s > 0") else { return };
+            let rows = stmt.query_map([], |r| r.get(0)).and_then(|r| r.collect::<rusqlite::Result<_>>());
+            rows.unwrap_or_default()
+        };
+        let indexed_set = lock(&self.indexed).clone();
+        let indexed = fps.iter().filter(|fp| indexed_set.contains(*fp)).count();
+        skipped.offline.retain(|fp| fps.contains(fp) && !indexed_set.contains(fp));
+        skipped.missing.retain(|fp| fps.contains(fp) && !indexed_set.contains(fp));
+        let failed_count = {
+            let mut failed = lock(&self.failed);
+            failed.retain(|fp| fps.contains(fp) && !indexed_set.contains(fp));
+            failed.len()
+        };
+        let offline = skipped.offline.len();
+        let missing = skipped.missing.len();
+        self.update(|s| {
+            s.total = fps.len();
+            s.indexed = indexed;
+            s.working = false;
+            s.current = None;
+            if s.state == IndexState::Running {
+                s.offline = offline;
+                s.missing = missing;
+                s.failed = failed_count;
+            }
+        });
     }
 
     // ---------- model download ----------
@@ -396,49 +571,61 @@ impl Visual {
     // ---------- indexing ----------
 
     fn frame_loop(&self, shared: &Shared, wake: Receiver<()>, jobs: std::sync::mpsc::SyncSender<FrameJob>) {
-        let mut tried = HashSet::new();
-        let mut offline = HashSet::new();
+        let mut skipped = Skipped::default();
         std::thread::sleep(crate::autostart::indexing_wait());
         // Clean out frames of videos that left the library while the app was closed.
         self.prune(shared);
         loop {
             let ready = {
                 let s = lock(&self.status);
-                s.enabled && s.model == "ready"
+                s.state == IndexState::Running && s.model == "ready"
             };
             let next = if ready {
                 let indexed = lock(&self.indexed).clone();
-                next_video(shared, |fp| indexed.contains(fp) || tried.contains(fp), &mut offline)
+                let in_flight = lock(&self.in_flight).clone();
+                let failed = lock(&self.failed).clone();
+                next_video(shared, |fp| indexed.contains(fp) || in_flight.contains(fp) || failed.contains(fp), &mut skipped)
             } else {
                 None
             };
             let Some((fp, name, duration, path)) = next else {
-                self.update(|s| {
-                    s.working = false;
-                    s.current = None;
-                });
+                self.frame_working.store(false, Ordering::Release);
+                if !ready {
+                    if lock(&self.in_flight).is_empty() {
+                        self.update(|s| {
+                            s.working = false;
+                            s.current = None;
+                        });
+                    }
+                } else if lock(&self.in_flight).is_empty() {
+                    self.finish_idle_pass(shared, &mut skipped);
+                }
                 // Idle: look again when asked to, or every couple of minutes for new videos
                 // and newly connected drives.
                 match wake.recv_timeout(Duration::from_secs(120)) {
                     Err(RecvTimeoutError::Disconnected) => return,
                     _ => {
                         while wake.try_recv().is_ok() {}
-                        offline.clear();
+                        skipped.clear();
                         self.recount(shared);
                     }
                 }
                 continue;
             };
-            tried.insert(fp.clone());
+            self.frame_working.store(true, Ordering::Release);
             let started = Instant::now();
             self.update(|s| {
                 s.working = true;
                 s.current = Some(name.clone());
             });
             let Some(ffmpeg) = resolve(&shared.db(), Tool::Ffmpeg) else {
-                self.update(|s| s.error = Some("ffmpeg wasn't found, so frames can't be taken from videos".into()));
+                self.frame_working.store(false, Ordering::Release);
+                self.update(|s| {
+                    s.working = false;
+                    s.current = None;
+                    s.error = Some("ffmpeg wasn't found, so frames can't be taken from videos".into());
+                });
                 let _ = wake.recv_timeout(Duration::from_secs(120));
-                tried.remove(&fp);
                 continue;
             };
             // All frames at once: each grab is mostly seeking and decoding one picture.
@@ -453,9 +640,14 @@ impl Visual {
                     .collect();
                 handles.into_iter().filter_map(|h| h.join().ok().flatten()).collect()
             });
-            if frames.is_empty() {
+            if !self.is_running() {
                 continue;
             }
+            if frames.is_empty() {
+                lock(&self.failed).insert(fp);
+                continue;
+            }
+            lock(&self.in_flight).insert(fp.clone());
             if jobs.send(FrameJob { fingerprint: fp, name, frames, started }).is_err() {
                 return;
             }
@@ -468,17 +660,32 @@ impl Visual {
         // When the previous video was finished, for the rate: frames for the next video are taken
         // while this one runs, so time per video is the gap between finishes.
         let mut last_done: Option<Instant> = None;
+        let mut idle_since = Instant::now();
         loop {
-            let job = match jobs.recv_timeout(Duration::from_secs(60)) {
+            let job = match jobs.recv_timeout(Duration::from_secs(1)) {
                 Ok(job) => job,
-                // Nothing to do for a while: give the model's memory back.
+                // Nothing to do for a while (or explicitly stopped): give the model's memory back.
                 Err(RecvTimeoutError::Timeout) => {
-                    vision = None;
-                    last_done = None;
+                    if self.unload_model.swap(false, Ordering::AcqRel)
+                        || (vision.is_some() && idle_since.elapsed() >= Duration::from_secs(60))
+                    {
+                        vision = None;
+                        last_done = None;
+                    }
                     continue;
                 }
                 Err(RecvTimeoutError::Disconnected) => return,
             };
+            let fp = job.fingerprint.clone();
+            if !self.is_running() {
+                if self.unload_model.swap(false, Ordering::AcqRel) {
+                    vision = None;
+                    last_done = None;
+                }
+                self.finish_job(&fp);
+                idle_since = Instant::now();
+                continue;
+            }
             if vision.is_none() {
                 match clip::Vision::load(&self.dir.join("vision_model.onnx"), threads) {
                     Ok(v) => {
@@ -493,13 +700,22 @@ impl Visual {
                     Err(e) => {
                         self.update(|s| {
                             s.error = Some(e.to_string());
+                            s.state = IndexState::Paused;
                             s.enabled = false;
+                            s.working = false;
+                            s.current = None;
                         });
+                        self.finish_job(&fp);
+                        idle_since = Instant::now();
                         continue;
                     }
                 }
             }
-            let Some(model) = vision.as_mut() else { continue };
+            let Some(model) = vision.as_mut() else {
+                self.finish_job(&fp);
+                idle_since = Instant::now();
+                continue;
+            };
             let mut pixels = Vec::with_capacity(job.frames.len() * 3 * clip::SIDE * clip::SIDE);
             for (_, _, rgb) in &job.frames {
                 clip::push_pixels(rgb, &mut pixels);
@@ -507,12 +723,27 @@ impl Visual {
             let vectors = match model.embed(pixels, job.frames.len()) {
                 Ok(v) => v,
                 Err(e) => {
+                    lock(&self.failed).insert(fp.clone());
                     self.update(|s| s.error = Some(format!("{}: {e}", job.name)));
+                    self.finish_job(&fp);
+                    idle_since = Instant::now();
                     continue;
                 }
             };
+            if !self.is_running() {
+                if self.unload_model.swap(false, Ordering::AcqRel) {
+                    vision = None;
+                    last_done = None;
+                }
+                self.finish_job(&fp);
+                idle_since = Instant::now();
+                continue;
+            }
             if let Err(e) = self.store(&job, &vectors) {
+                lock(&self.failed).insert(fp.clone());
                 self.update(|s| s.error = Some(e.to_string()));
+                self.finish_job(&fp);
+                idle_since = Instant::now();
                 continue;
             }
             let secs = last_done.filter(|t| *t > job.started).unwrap_or(job.started).elapsed().as_secs_f64();
@@ -527,6 +758,23 @@ impl Visual {
                 // A smoothed rate: steady enough for an estimate, quick to follow a change of drive.
                 s.seconds_per_video = Some(s.seconds_per_video.map_or(secs, |r| r * 0.9 + secs * 0.1));
             });
+            if self.unload_model.swap(false, Ordering::AcqRel) {
+                vision = None;
+                last_done = None;
+            }
+            self.finish_job(&fp);
+            idle_since = Instant::now();
+        }
+    }
+
+    fn finish_job(&self, fp: &str) {
+        let empty = {
+            let mut in_flight = lock(&self.in_flight);
+            in_flight.remove(fp);
+            in_flight.is_empty()
+        };
+        if empty && !self.frame_working.load(Ordering::Acquire) {
+            self.poke();
         }
     }
 
@@ -1049,5 +1297,59 @@ mod tests {
         let dups = visual.duplicate_of("orig").unwrap();
         assert_eq!(dups.len(), 1);
         assert_eq!(dups[0].0, "reencode");
+    }
+
+    #[test]
+    fn next_video_distinguishes_offline_drives_from_missing_files() {
+        let thumbs = tempfile::tempdir().unwrap();
+        let shared = Arc::new(Shared::new(crate::db::open_in_memory().unwrap(), thumbs.path().to_path_buf()));
+        let add = |fp: &str, path: &str| {
+            let id = crate::library::upsert_video(&shared.db(), fp, 1, None, path, fp).unwrap();
+            shared.db().execute("UPDATE videos SET duration_s = 60.0 WHERE id = ?1", [id]).unwrap();
+            id
+        };
+        add("live", "D:\\Movies\\live.mkv");
+        add("gone_on_d", "D:\\Movies\\deleted.mkv");
+        add("on_offline_e", "E:\\Backup\\far.mkv");
+        let pathless = add("pathless", "D:\\Movies\\temp.mkv");
+        shared.db().execute("DELETE FROM video_files WHERE video_id = ?1", [pathless]).unwrap();
+        shared.db().execute("UPDATE videos SET last_known_path = NULL WHERE id = ?1", [pathless]).unwrap();
+
+        let mut skipped = Skipped::default();
+        let connected = |letter: &str| letter.eq_ignore_ascii_case("D:");
+        let exists = |p: &Path| p == Path::new("D:\\Movies\\live.mkv");
+
+        let first = next_video_with(&shared, |_| false, &mut skipped, connected, exists);
+        assert_eq!(first.as_ref().map(|v| v.0.as_str()), Some("live"));
+        let done: HashSet<String> = ["live".to_string()].into();
+        let second = next_video_with(&shared, |fp| done.contains(fp), &mut skipped, connected, exists);
+        assert!(second.is_none());
+        assert_eq!(skipped.offline, HashSet::from(["on_offline_e".to_string()]));
+        assert_eq!(skipped.missing, HashSet::from(["gone_on_d".to_string(), "pathless".to_string()]));
+    }
+
+    #[test]
+    fn index_state_transitions_and_settings() {
+        let data = tempfile::tempdir().unwrap();
+        let thumbs = tempfile::tempdir().unwrap();
+        let shared = Arc::new(Shared::new(crate::db::open_in_memory().unwrap(), thumbs.path().to_path_buf()));
+        let visual = Visual::start(data.path(), shared.clone(), Box::new(|_| {})).unwrap();
+        assert_eq!(visual.status().state, IndexState::Stopped);
+        assert!(!visual.status().enabled);
+
+        visual.start_indexing(&shared).unwrap();
+        assert_eq!(visual.status().state, IndexState::Running);
+        assert!(visual.status().enabled);
+        assert_eq!(get_setting(&shared.db(), SETTING).as_deref(), Some("on"));
+
+        visual.pause_indexing(&shared).unwrap();
+        assert_eq!(visual.status().state, IndexState::Paused);
+        assert!(!visual.status().enabled);
+        assert_eq!(get_setting(&shared.db(), SETTING).as_deref(), Some("paused"));
+
+        visual.stop_indexing(&shared).unwrap();
+        assert_eq!(visual.status().state, IndexState::Stopped);
+        assert!(!visual.status().enabled);
+        assert_eq!(get_setting(&shared.db(), SETTING).as_deref(), Some("off"));
     }
 }

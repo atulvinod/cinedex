@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Cpu, Download, Loader2, Pause, Play, ScanSearch, SearchX, X, Zap } from "lucide-react";
+import { Cpu, Download, Loader2, Pause, Play, ScanSearch, SearchX, Square, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
@@ -9,8 +9,8 @@ import { VideoGridSkeleton } from "../components/Skeleton";
 import { Button, EmptyState } from "../components/ui";
 import { VideoGrid } from "../components/VideoGrid";
 import { formatSize } from "../lib/format";
-import { fromHit, timeLeft, useVisualFeature, useVisualStatus } from "../lib/visual";
-import { toastError } from "../store";
+import { fromHit, idleIndexReason, timeLeft, useVisualFeature, useVisualStatus } from "../lib/visual";
+import { toastError, useUi } from "../store";
 
 const EXAMPLES = ["a beach at sunset", "night, city lights", "snow", "a kitchen", "people on a stage", "red dress"];
 
@@ -56,16 +56,18 @@ function IndexPanel({ s }: { s: VisualStatus }) {
     );
   }
 
+  if (s.state === "stopped") return null;
   const left = s.total - s.indexed;
   if (left <= 0 && !s.working) return null;
   const pct = s.total ? (s.indexed / s.total) * 100 : 0;
   const eta = s.working ? timeLeft(left, s.secondsPerVideo) : null;
+  const running = s.state === "running";
   return (
     <div className="mb-5 flex items-center gap-4 rounded-xl border border-zinc-800/80 bg-zinc-900/40 px-4 py-3">
       <div className="min-w-0 flex-1">
         <div className="mb-1.5 flex items-baseline justify-between gap-3 text-xs">
           <span className="truncate text-zinc-300" title={s.current ?? undefined}>
-            {s.enabled ? (s.working ? <>Looking at {s.current ?? "videos"}…</> : "Waiting for videos on drives that aren't connected") : "Paused"}
+            {running ? (s.working ? <>Looking at {s.current ?? "videos"}…</> : idleIndexReason(s)) : "Paused"}
           </span>
           <span className="shrink-0 tabular-nums text-subtle">
             {s.indexed.toLocaleString()} of {s.total.toLocaleString()} videos{eta ? ` · ${eta} left` : ""}
@@ -75,15 +77,28 @@ function IndexPanel({ s }: { s: VisualStatus }) {
           <div className="h-full bg-violet-500 transition-[width]" style={{ width: `${pct}%` }} />
         </div>
         {s.error && <div className="mt-1.5 truncate text-xs text-red-300">{s.error}</div>}
+        {running && !s.working && s.missing > 0 && (
+          <div className="mt-1.5 text-xs text-subtle">
+            Files deleted or moved outside Cinedex stay in the library until removed.{" "}
+            <Link to="/drives" className="text-violet-300 hover:text-violet-200">
+              Clean up in Drives
+            </Link>
+          </div>
+        )}
       </div>
       {s.gpu != null && (
         <span className="flex shrink-0 items-center gap-1 text-xs text-subtle" title={s.gpu ? `Running on ${s.gpuName ?? "the graphics card"}` : "Running on the processor"}>
           {s.gpu ? <Zap className="size-3.5" /> : <Cpu className="size-3.5" />} {s.gpu ? (s.gpuName ?? "GPU") : "CPU"}
         </span>
       )}
-      <Button variant="ghost" onClick={() => api.visualSetEnabled(!s.enabled).catch(toastError)}>
-        {s.enabled ? <Pause className="size-4" /> : <Play className="size-4" />} {s.enabled ? "Pause" : "Resume"}
-      </Button>
+      <div className="flex shrink-0 items-center gap-1">
+        <Button variant="ghost" onClick={() => (running ? api.visualPause() : api.visualStart()).catch(toastError)}>
+          {running ? <Pause className="size-4" /> : <Play className="size-4" />} {running ? "Pause" : "Resume"}
+        </Button>
+        <Button variant="ghost" onClick={() => api.visualStop().catch(toastError)} title="Stop indexing and unload the AI model">
+          <Square className="size-3.5" /> Stop
+        </Button>
+      </div>
     </div>
   );
 }
@@ -105,6 +120,7 @@ export function VisualPage() {
 function VisualSearch() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const toast = useUi((s) => s.toast);
   const q = params.get("q") ?? "";
   const like = Number(params.get("like")) || null;
   const { data: status } = useVisualStatus();
@@ -167,6 +183,28 @@ function VisualSearch() {
           </div>
         )}
         <span className="flex-1" />
+        {status?.model === "ready" &&
+          (status.state === "stopped" || (status.state === "paused" && status.total - status.indexed <= 0 && !status.working)) && (
+            <Button
+              variant="default"
+              onClick={() => {
+                const left = status.total - status.indexed;
+                api
+                  .visualStart()
+                  .then(() => {
+                    if (left <= 0) toast("Visual indexing is on — all videos are already indexed");
+                  })
+                  .catch(toastError);
+              }}
+              title={
+                status.total - status.indexed > 0
+                  ? `Start visual indexing (${(status.total - status.indexed).toLocaleString()} videos left)`
+                  : "Start visual indexing"
+              }
+            >
+              <Play className="size-3.5" /> Start indexing
+            </Button>
+          )}
         {hits.length > 0 && <CardSizeSlider />}
       </div>
 
