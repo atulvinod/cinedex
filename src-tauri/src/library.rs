@@ -130,6 +130,33 @@ pub fn upsert_video(
     Ok(id)
 }
 
+fn remove_thumb_files(thumbs_dir: &Path, fp: &str) {
+    let _ = std::fs::remove_file(thumb_path(thumbs_dir, fp));
+    for i in 0..FRAME_COUNT {
+        let _ = std::fs::remove_file(thumbs_dir.join(frame_name(fp, i)));
+    }
+    for i in 0..crate::visual::FRAMES_PER_VIDEO {
+        let _ = std::fs::remove_file(thumbs_dir.join(crate::visual::frame_name(fp, i)));
+    }
+}
+
+/// Remove a video record directly by id (along with its file entries, labels, history, watchlist
+/// entry and cached thumbnails). Touches nothing on disk. Useful for offline or pathless records.
+pub fn forget_video(conn: &Connection, thumbs_dir: &Path, id: i64) -> Result<bool> {
+    let fp: Option<String> = conn
+        .query_row("SELECT fingerprint FROM videos WHERE id = ?", [id], |r| r.get(0))
+        .optional()?;
+    let deleted = conn.execute("DELETE FROM videos WHERE id = ?", [id])?;
+    if deleted > 0 {
+        if let Some(fp) = fp {
+            remove_thumb_files(thumbs_dir, &fp);
+        }
+        Ok(true)
+    } else {
+        Ok(false)
+    }
+}
+
 /// Forget a file that was deleted. When no other copy of the video is known, the video's
 /// record goes too (with its tags, history and thumbnail); otherwise it points at a copy.
 /// Returns true if the video record was removed.
@@ -150,22 +177,7 @@ pub fn forget_path(conn: &Connection, thumbs_dir: &Path, path: &str) -> Result<b
             )?;
             Ok(false)
         }
-        None => {
-            let fp: Option<String> = conn
-                .query_row("SELECT fingerprint FROM videos WHERE id = ?", [id], |r| r.get(0))
-                .optional()?;
-            conn.execute("DELETE FROM videos WHERE id = ?", [id])?;
-            if let Some(fp) = fp {
-                let _ = std::fs::remove_file(thumb_path(thumbs_dir, &fp));
-                for i in 0..FRAME_COUNT {
-                    let _ = std::fs::remove_file(thumbs_dir.join(frame_name(&fp, i)));
-                }
-                for i in 0..crate::visual::FRAMES_PER_VIDEO {
-                    let _ = std::fs::remove_file(thumbs_dir.join(crate::visual::frame_name(&fp, i)));
-                }
-            }
-            Ok(true)
-        }
+        None => forget_video(conn, thumbs_dir, id),
     }
 }
 
@@ -382,6 +394,23 @@ mod tests {
         // Wildcard characters in the folder name are matched literally.
         assert_eq!(forget_folder(&conn, thumbs.path(), "D:\\100%_real").unwrap(), 1);
         assert_eq!(forget_folder(&conn, thumbs.path(), "D:\\1").unwrap(), 0);
+    }
+
+    #[test]
+    fn forgetting_a_video_by_id_drops_pathless_and_offline_records() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let thumbs = tempfile::tempdir().unwrap();
+        let id = upsert_video(&conn, "fp_orphan", 10, Some(1), "E:\\gone.mkv", "gone.mkv").unwrap();
+        // Simulate a pathless record (no video_files and NULL last_known_path).
+        conn.execute("DELETE FROM video_files WHERE video_id = ?", [id]).unwrap();
+        conn.execute("UPDATE videos SET last_known_path = NULL WHERE id = ?", [id]).unwrap();
+        std::fs::write(thumb_path(thumbs.path(), "fp_orphan"), b"jpg").unwrap();
+
+        assert!(forget_video(&conn, thumbs.path(), id).unwrap());
+        assert!(!forget_video(&conn, thumbs.path(), id).unwrap());
+        let left: i64 = conn.query_row("SELECT COUNT(*) FROM videos", [], |r| r.get(0)).unwrap();
+        assert_eq!(left, 0);
+        assert!(!thumb_path(thumbs.path(), "fp_orphan").exists());
     }
 
     #[test]

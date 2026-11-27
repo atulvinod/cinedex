@@ -17,6 +17,7 @@ import { PersonAvatar, PersonPicker } from "./PersonPicker";
 import { RenameDialog } from "./RenameDialog";
 import { parentFolder } from "./Sidebar";
 import { TagChip, TagPicker } from "./TagPicker";
+import { ConfirmDialog } from "./ui";
 import { playItem, useMarkWatched, useOfflineReason } from "./VideoGrid";
 
 /** Folder subtitles listed before "Show all". */
@@ -258,6 +259,7 @@ function PanelContent({ item }: { item: CardItem }) {
   useEffect(() => setAllSubs(false), [id]);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [forgetting, setForgetting] = useState(false);
   const markWatched = useMarkWatched();
   const addToWatchlist = useAddToWatchlist();
   const removeFromWatchlist = useRemoveFromWatchlist();
@@ -563,13 +565,23 @@ Link it: load it every time this video plays`}
         >
           <FolderOpen className="size-3.5" /> Show
         </button>
-        <button
-          disabled={!path || offline}
-          onClick={() => setDeleting(true)}
-          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-red-950/90 bg-red-950/20 py-1.5 text-[13px] text-red-300 transition-colors hover:border-red-500/40 hover:bg-red-500/15 disabled:opacity-40"
-        >
-          <Trash2 className="size-3.5" /> Delete
-        </button>
+        {offline && id != null ? (
+          <button
+            onClick={() => setForgetting(true)}
+            title="Remove this offline record from Cinedex's database (touches nothing on disk)"
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-red-950/90 bg-red-950/20 py-1.5 text-[13px] text-red-300 transition-colors hover:border-red-500/40 hover:bg-red-500/15"
+          >
+            <Trash2 className="size-3.5" /> Remove
+          </button>
+        ) : (
+          <button
+            disabled={!path || offline}
+            onClick={() => setDeleting(true)}
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-red-950/90 bg-red-950/20 py-1.5 text-[13px] text-red-300 transition-colors hover:border-red-500/40 hover:bg-red-500/15 disabled:opacity-40"
+          >
+            <Trash2 className="size-3.5" /> Delete
+          </button>
+        )}
       </div>
 
       {picker && <TagPicker items={[current]} x={picker.x} y={picker.y} onClose={() => setPicker(null)} />}
@@ -582,6 +594,24 @@ Link it: load it every time this video plays`}
         />
       )}
       {deleting && path && <DeleteDialog paths={[path]} hasVideos onClose={() => setDeleting(false)} />}
+      {forgetting && id != null && (
+        <ConfirmDialog
+          title={`Remove "${name}" from library?`}
+          message="Removes this offline record from Cinedex's database along with its labels, watch history and watchlist entry. No files on disk are touched."
+          confirmLabel="Remove from library"
+          danger
+          onConfirm={() => {
+            api
+              .forgetVideos([id])
+              .then(() => {
+                clearSelection();
+                qc.invalidateQueries();
+                useUi.getState().toast("Removed video from the library");
+              }, toastError);
+          }}
+          onClose={() => setForgetting(false)}
+        />
+      )}
     </aside>
   );
 }

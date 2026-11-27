@@ -59,6 +59,7 @@ export const api = {
   indexPaths: (paths: string[]) => invoke<number[]>("index_paths", { paths }),
   setWatched: (videoIds: number[], watched: boolean) => invoke<void>("set_watched", { videoIds, watched }),
   ensureMedia: (videoIds: number[]) => invoke<void>("ensure_media", { videoIds }),
+  forgetVideos: (videoIds: number[]) => invoke<number>("forget_videos", { videoIds }),
   listDuplicates: () => invoke<DuplicateGroup[]>("list_duplicates"),
   listSimilar: () => invoke<SimilarGroup[]>("list_similar"),
   getShellMenu: () => invoke<boolean>("get_shell_menu"),

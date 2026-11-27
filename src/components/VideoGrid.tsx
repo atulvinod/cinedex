@@ -38,7 +38,7 @@ import { RenameDialog } from "./RenameDialog";
 import { ScrollRow } from "./ScrollRow";
 import { TagChip, TagPicker } from "./TagPicker";
 import { VirtualRows } from "./VirtualRows";
-import { Button, ContextMenu, type MenuItem } from "./ui";
+import { Button, ConfirmDialog, ContextMenu, type MenuItem } from "./ui";
 
 export async function playItem(item: CardItem, opts: { subtitle?: string; fromStart?: boolean; startS?: number } = {}) {
   try {
@@ -149,7 +149,9 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId, r
   const [peoplePicker, setPeoplePicker] = useState<{ x: number; y: number; items: CardItem[] } | null>(null);
   const [renaming, setRenaming] = useState<CardItem | null>(null);
   const [deleting, setDeleting] = useState<string[] | null>(null);
+  const [forgetting, setForgetting] = useState<CardItem[] | null>(null);
   const canModify = (item: CardItem) => !!item.path && item.video?.online !== false;
+  const canForget = (item: CardItem) => item.video?.online === false && item.videoId != null;
   const markWatched = useMarkWatched();
   const qc = useQueryClient();
   const addToWatchlist = useAddToWatchlist();
@@ -221,6 +223,8 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId, r
     const targets = selection.has(item.key) && selection.size > 1 ? [...selection.values()] : [item];
     const multi = targets.length > 1;
     const watched = item.video?.isWatched;
+    const onlineTargets = targets.filter(canModify);
+    const offlineTargets = targets.filter(canForget);
     return [
       ...(item.match
         ? [
@@ -302,13 +306,32 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId, r
         onClick: () => item.path && api.revealInExplorer(item.path).catch(toastError),
       },
       { separator: true, label: "" },
-      {
-        label: multi ? `Delete ${targets.length} files…` : "Delete…",
-        icon: <Trash2 className="size-3.5" />,
-        danger: true,
-        disabled: !targets.some(canModify),
-        onClick: () => setDeleting(targets.filter(canModify).map((t) => t.path!)),
-      },
+      ...(onlineTargets.length > 0 || offlineTargets.length === 0
+        ? [
+            {
+              label: multi ? `Delete ${onlineTargets.length || targets.length} files…` : "Delete…",
+              icon: <Trash2 className="size-3.5" />,
+              danger: true,
+              disabled: onlineTargets.length === 0,
+              onClick: () => setDeleting(onlineTargets.map((t) => t.path!)),
+            },
+          ]
+        : []),
+      ...(offlineTargets.length > 0
+        ? [
+            {
+              label:
+                offlineTargets.length === 1 && !multi
+                  ? "Remove from library…"
+                  : onlineTargets.length > 0
+                    ? `Remove ${offlineTargets.length} offline from library…`
+                    : `Remove ${offlineTargets.length} from library…`,
+              icon: <Trash2 className="size-3.5" />,
+              danger: true,
+              onClick: () => setForgetting(offlineTargets),
+            },
+          ]
+        : []),
       ...(extraMenu ? [{ separator: true, label: "" }, ...extraMenu(item)] : []),
     ];
   };
@@ -373,6 +396,29 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId, r
       {picker && <TagPicker {...picker} onClose={() => setPicker(null)} />}
       {peoplePicker && <PersonPicker {...peoplePicker} onClose={() => setPeoplePicker(null)} />}
       {deleting && <DeleteDialog paths={deleting} hasVideos onClose={() => setDeleting(null)} />}
+      {forgetting && (
+        <ConfirmDialog
+          title={
+            forgetting.length === 1
+              ? `Remove "${forgetting[0].name}" from library?`
+              : `Remove ${forgetting.length} videos from library?`
+          }
+          message="Removes these offline records from Cinedex's database along with their labels, watch history and watchlist entries. No files on disk are touched — if their drive is connected later, browsing or scanning will add them back."
+          confirmLabel={forgetting.length === 1 ? "Remove from library" : `Remove ${forgetting.length} videos`}
+          danger
+          onConfirm={() => {
+            const ids = forgetting.map((t) => t.videoId!).filter((id) => id != null);
+            api
+              .forgetVideos(ids)
+              .then((n) => {
+                clearSelection();
+                qc.invalidateQueries();
+                useUi.getState().toast(`Removed ${n} video${n === 1 ? "" : "s"} from the library`);
+              }, toastError);
+          }}
+          onClose={() => setForgetting(null)}
+        />
+      )}
       {renaming?.path && (
         <RenameDialog
           path={renaming.path}
@@ -828,13 +874,16 @@ function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTag
 /** Floating actions for the current multi-selection. */
 export function BulkBar() {
   const { selection, clearSelection } = useUi();
+  const qc = useQueryClient();
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null);
   const [peoplePicker, setPeoplePicker] = useState<{ x: number; y: number } | null>(null);
+  const [forgetting, setForgetting] = useState<CardItem[] | null>(null);
   const markWatched = useMarkWatched();
   const addToWatchlist = useAddToWatchlist();
   // One video gets the detail panel instead.
   if (selection.size <= 1) return null;
   const items = [...selection.values()];
+  const offlineItems = items.filter((i) => i.video?.online === false && i.videoId != null);
   return (
     <>
       <div
@@ -859,6 +908,16 @@ export function BulkBar() {
         <Button variant="ghost" onClick={() => markWatched(items, false)}>
           <Circle className="size-4" /> Unwatched
         </Button>
+        {offlineItems.length > 0 && (
+          <Button
+            variant="ghost"
+            className="text-red-300 hover:bg-red-500/15 hover:text-red-200"
+            onClick={() => setForgetting(offlineItems)}
+            title="Remove offline records from Cinedex's database (touches nothing on disk)"
+          >
+            <Trash2 className="size-4" /> Remove{offlineItems.length < items.length ? ` ${offlineItems.length} offline` : ""}
+          </Button>
+        )}
         {items.length === 1 && (
           <Button variant="primary" onClick={() => playItem(items[0])}>
             <Play className="size-4 fill-current" /> Play
@@ -870,6 +929,25 @@ export function BulkBar() {
       </div>
       {picker && <TagPicker items={items} x={picker.x} y={picker.y} onClose={() => setPicker(null)} />}
       {peoplePicker && <PersonPicker items={items} x={peoplePicker.x} y={peoplePicker.y} onClose={() => setPeoplePicker(null)} />}
+      {forgetting && (
+        <ConfirmDialog
+          title={`Remove ${forgetting.length} offline video${forgetting.length === 1 ? "" : "s"} from library?`}
+          message="Removes these offline records from Cinedex's database along with their labels, watch history and watchlist entries. No files on disk are touched."
+          confirmLabel={`Remove ${forgetting.length} video${forgetting.length === 1 ? "" : "s"}`}
+          danger
+          onConfirm={() => {
+            const ids = forgetting.map((t) => t.videoId!).filter((id) => id != null);
+            api
+              .forgetVideos(ids)
+              .then((n) => {
+                clearSelection();
+                qc.invalidateQueries();
+                useUi.getState().toast(`Removed ${n} video${n === 1 ? "" : "s"} from the library`);
+              }, toastError);
+          }}
+          onClose={() => setForgetting(null)}
+        />
+      )}
     </>
   );
 }

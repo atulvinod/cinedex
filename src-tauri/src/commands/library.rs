@@ -1,5 +1,5 @@
 use crate::error::{Error, Result};
-use crate::library::{ensure_indexed, load_video, load_videos, normalize_path, LibraryVideo, Tag};
+use crate::library::{ensure_indexed, forget_video, load_video, load_videos, normalize_path, LibraryVideo, Tag};
 use crate::indexer::is_hidden_dir;
 use crate::query;
 use crate::srt::is_video;
@@ -76,6 +76,21 @@ pub async fn set_watched(state: State<'_, AppState>, video_ids: Vec<i64>, watche
     }
     tx.commit()?;
     Ok(())
+}
+
+/// Remove videos from the library database (along with their labels, history and thumbnails)
+/// without touching any files on disk.
+#[tauri::command]
+pub async fn forget_videos(state: State<'_, AppState>, video_ids: Vec<i64>) -> Result<usize> {
+    let db = state.shared.db();
+    let thumbs_dir = &state.shared.thumbs_dir;
+    let mut removed = 0;
+    for id in video_ids {
+        if forget_video(&db, thumbs_dir, id)? {
+            removed += 1;
+        }
+    }
+    Ok(removed)
 }
 
 // ---------- tags ----------

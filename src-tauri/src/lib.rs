@@ -339,6 +339,7 @@ pub fn run() {
             commands::library::index_paths,
             commands::library::set_watched,
             commands::library::ensure_media,
+            commands::library::forget_videos,
             commands::library::list_duplicates,
             commands::library::list_similar,
             commands::library::video_details,
