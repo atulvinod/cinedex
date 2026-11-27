@@ -30,7 +30,12 @@ export function DriveSpaceBar({ drive, compact, className }: { drive: Drive; com
         aria-valuetext={summary}
       >
         <div
-          className={clsx("h-full rounded-full", s.almostFull ? "bg-amber-400" : "bg-violet-500")}
+          className={clsx(
+            "h-full rounded-full transition-[width] duration-300",
+            s.almostFull
+              ? "bg-gradient-to-r from-amber-500 to-orange-400"
+              : "bg-gradient-to-r from-violet-600 to-violet-400",
+          )}
           style={{ width: `${pct}%`, minWidth: s.used > 0 ? 3 : 0 }}
         />
       </div>

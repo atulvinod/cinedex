@@ -1,11 +1,11 @@
-import { ArrowLeft, ArrowRight, Command, Folder, Home as HomeIcon, ListChecks, Menu, Search, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Command, Home as HomeIcon, ListChecks, Menu, Search, Users, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useBackendEvents } from "./api/events";
 import { DetailPanel } from "./components/DetailPanel";
 import { PersonAvatar } from "./components/PersonPicker";
 import { Sidebar } from "./components/Sidebar";
-import { Toasts } from "./components/ui";
+import { BrandMark, Toasts } from "./components/ui";
 import { Shortcuts } from "./components/Shortcuts";
 import { BulkBar } from "./components/VideoGrid";
 import { Browse } from "./routes/Browse";
@@ -68,57 +68,80 @@ function SearchBox() {
         else go(`/search?q=${encodeURIComponent(value.trim())}`);
       }}
     >
-      <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle" />
-      <input
-        ref={ref}
-        value={value}
-        onChange={(e) => {
-          setValue(e.target.value);
-          setOpen(true);
-        }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        onKeyDown={(e) => {
-          if (!showList) return;
-          if (e.key === "ArrowDown") {
-            e.preventDefault();
-            setActive((a) => (a + 1 >= people.length ? -1 : a + 1));
-          } else if (e.key === "ArrowUp") {
-            e.preventDefault();
-            setActive((a) => (a <= -1 ? people.length - 1 : a - 1));
-          } else if (e.key === "Escape") {
-            setOpen(false);
-          }
-        }}
-        role="combobox"
-        aria-expanded={showList}
-        aria-controls="search-suggestions"
-        aria-activedescendant={showList && active >= 0 ? `search-person-${people[active].id}` : undefined}
-        placeholder="Search videos, people, or tag:anime -tag:seen is:unwatched   (Ctrl+F)"
-        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 py-2 pl-9 pr-3 text-sm text-zinc-100 outline-none placeholder:text-subtle focus:border-violet-500"
-      />
+      <div className="group/search relative flex items-center rounded-xl border border-zinc-800/90 bg-zinc-900/80 shadow-[inset_0_1px_2px_rgba(0,0,0,0.3)] transition-all duration-150 hover:border-zinc-700/90 focus-within:border-violet-500/70 focus-within:bg-zinc-900 focus-within:ring-2 focus-within:ring-violet-500/20">
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle transition-colors group-focus-within/search:text-violet-400" />
+        <input
+          ref={ref}
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
+          onKeyDown={(e) => {
+            if (!showList) return;
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              setActive((a) => (a + 1 >= people.length ? -1 : a + 1));
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              setActive((a) => (a <= -1 ? people.length - 1 : a - 1));
+            } else if (e.key === "Escape") {
+              setOpen(false);
+            }
+          }}
+          role="combobox"
+          aria-expanded={showList}
+          aria-controls="search-suggestions"
+          aria-activedescendant={showList && active >= 0 ? `search-person-${people[active].id}` : undefined}
+          placeholder="Search videos, people, or tag:anime -tag:seen is:unwatched"
+          className="w-full bg-transparent py-2 pl-9 pr-16 text-sm text-zinc-100 outline-none placeholder:text-subtle"
+        />
+        {value ? (
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setValue("");
+              ref.current?.focus();
+            }}
+            aria-label="Clear search"
+            className="absolute right-2 rounded-md p-1 text-subtle transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+          >
+            <X className="size-3.5" />
+          </button>
+        ) : (
+          <kbd className="pointer-events-none absolute right-2.5 rounded-md border border-zinc-700/70 bg-zinc-800/70 px-1.5 py-0.5 font-mono text-[11px] text-subtle">
+            Ctrl F
+          </kbd>
+        )}
+      </div>
       {showList && (
         <div
           id="search-suggestions"
           role="listbox"
           // Keep focus in the box while clicking a row.
           onMouseDown={(e) => e.preventDefault()}
-          className="absolute inset-x-0 top-full z-50 mt-1.5 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900 py-1 shadow-xl shadow-black/40"
+          className="animate-overlay-in surface-overlay absolute inset-x-0 top-full z-50 mt-1.5 overflow-hidden rounded-xl border border-zinc-700/80 bg-zinc-900/95 p-1 backdrop-blur-xl"
         >
           <button
             type="submit"
             role="option"
             aria-selected={active === -1}
             onMouseEnter={() => setActive(-1)}
-            className={clsx("flex w-full items-center gap-3 px-3 py-2 text-left text-sm", active === -1 ? "bg-zinc-800 text-zinc-50" : "text-zinc-300")}
+            className={clsx(
+              "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors",
+              active === -1 ? "bg-violet-600/20 text-zinc-50" : "text-zinc-300",
+            )}
           >
-            <Search className="size-4 shrink-0 text-subtle" />
+            <Search className="size-4 shrink-0 text-violet-400" />
             <span className="truncate">
               Search videos for “<span className="text-zinc-100">{value.trim()}</span>”
             </span>
             <span className="ml-auto shrink-0 text-xs text-subtle">Enter</span>
           </button>
-          <div className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-subtle">People</div>
+          <div className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-subtle">People</div>
           {people.map((p, i) => (
             <button
               key={p.id}
@@ -128,7 +151,10 @@ function SearchBox() {
               aria-selected={active === i}
               onMouseEnter={() => setActive(i)}
               onClick={() => go(`/people/${p.id}`)}
-              className={clsx("flex w-full items-center gap-3 px-3 py-1.5 text-left text-sm", active === i ? "bg-zinc-800 text-zinc-50" : "text-zinc-300")}
+              className={clsx(
+                "flex w-full items-center gap-3 rounded-lg px-3 py-1.5 text-left text-sm transition-colors",
+                active === i ? "bg-violet-600/20 text-zinc-50" : "text-zinc-300",
+              )}
             >
               <PersonAvatar face={p.cover} name={p.name} className="size-8 shrink-0 text-xs" />
               <span className="truncate">{personName(p)}</span>
@@ -151,14 +177,12 @@ function MenuButton() {
   return (
     <button
       onClick={() => setSidebarOpen(true)}
-      className="-ml-2 flex shrink-0 items-center gap-2.5 rounded-lg border border-zinc-800 bg-zinc-900 py-1 pl-1.5 pr-3 text-zinc-200 hover:border-zinc-700 hover:bg-zinc-800"
+      className="surface-card -ml-2 flex shrink-0 items-center gap-2.5 rounded-xl border border-zinc-800/90 bg-zinc-900/90 py-1.5 pl-2 pr-3 text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-zinc-800/90"
       title="Open the sidebar (Ctrl+B)"
     >
-      <Menu className="size-4" />
-      <span className="flex size-[22px] items-center justify-center rounded-md bg-violet-600 text-white">
-        <Folder className="size-3 fill-current" />
-      </span>
-      <span className="text-sm font-semibold">Cinedex</span>
+      <Menu className="size-4 text-zinc-400" />
+      <BrandMark size="sm" />
+      <span className="text-sm font-semibold tracking-tight text-zinc-100">Cinedex</span>
     </button>
   );
 }
@@ -171,7 +195,12 @@ function QuickLinks() {
   const { data: watchlist = [] } = useWatchlist();
   const left = watchlist.filter((i) => !i.done).length;
   const link = (active: boolean) =>
-    clsx("relative rounded-md p-1.5", active ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100");
+    clsx(
+      "relative rounded-lg p-1.5 transition-colors",
+      active
+        ? "bg-zinc-800/90 text-violet-300 ring-1 ring-inset ring-zinc-700/70"
+        : "text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100",
+    );
   return (
     <div className="flex shrink-0 items-center gap-0.5 border-l border-zinc-800 pl-2">
       <button className={link(pathname === "/")} onClick={() => navigate("/")} title="Home" aria-label="Home">
@@ -317,7 +346,7 @@ export function App() {
     <div className="flex h-full">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-800/80 px-6">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-800/80 bg-zinc-950/85 px-6 backdrop-blur-md">
           <MenuButton />
           <HistoryButtons />
           <QuickLinks />
@@ -325,11 +354,11 @@ export function App() {
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <button
               onClick={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))}
-              className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              className="flex items-center gap-1.5 rounded-lg border border-transparent px-2.5 py-1.5 text-sm text-zinc-400 transition-colors hover:border-zinc-800 hover:bg-zinc-900 hover:text-zinc-100"
               title="Quick jump to a folder, label, video or page (Ctrl+K). Press ? for all shortcuts."
             >
-              <Command className="size-4" />
-              <kbd className="rounded border border-zinc-700 px-1 font-mono text-xs text-subtle">Ctrl K</kbd>
+              <Command className="size-3.5" />
+              <kbd className="rounded-md border border-zinc-700/80 bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] text-subtle">Ctrl K</kbd>
             </button>
             {import.meta.env.DEV && (
               <span
@@ -343,7 +372,7 @@ export function App() {
         </header>
         {/* No top padding here: sticky toolbars pin to the padding edge, so pages add their own. */}
         <div className="flex min-h-0 flex-1">
-          <main ref={mainRef} className="min-w-0 flex-1 overflow-y-auto px-6 pb-24 [overflow-anchor:none]" onClick={clearSelection}>
+          <main ref={mainRef} className="ambient-canvas min-w-0 flex-1 overflow-y-auto px-6 pb-24 [overflow-anchor:none]" onClick={clearSelection}>
             <Routes>
               <Route path="/" element={<Page><Home /></Page>} />
               <Route path="/browse" element={<Browse />} />

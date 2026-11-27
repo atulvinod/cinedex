@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { BarChart3, Film, Play } from "lucide-react";
+import { BarChart3, CheckCircle2, Clock, Film, Flame, Play } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
@@ -9,10 +9,6 @@ import { Skeleton } from "../components/Skeleton";
 import { EmptyState, PageHeader } from "../components/ui";
 import { playItem } from "../components/VideoGrid";
 import { formatSize, formatTotalDuration, fromLibrary, thumbSrc } from "../lib/format";
-
-/** The one data colour on this page: every chart shows a single measure (validated on the dark surface). */
-const BAR = "#8b5cf6";
-const BAR_HOVER = "#a78bfa";
 
 /** "45m", "2h 14m"; from 10 hours on the minutes are noise, so "31h", "1,820h". */
 const hours = (s: number) => {
@@ -23,11 +19,32 @@ const hours = (s: number) => {
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 const weekLabel = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
-function Tile({ label, value, detail }: { label: string; value: string; detail?: ReactNode }) {
+function Tile({
+  label,
+  value,
+  detail,
+  icon,
+  tone = "violet",
+}: {
+  label: string;
+  value: string;
+  detail?: ReactNode;
+  icon?: ReactNode;
+  tone?: "violet" | "amber" | "emerald" | "sky";
+}) {
+  const toneClass = {
+    violet: "bg-violet-500/15 text-violet-300 ring-violet-500/25",
+    amber: "bg-amber-500/15 text-amber-300 ring-amber-500/25",
+    emerald: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/25",
+    sky: "bg-sky-500/15 text-sky-300 ring-sky-500/25",
+  }[tone];
   return (
-    <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-4">
-      <div className="text-xs font-medium text-subtle">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tabular-nums text-zinc-50">{value}</div>
+    <div className="surface-card rounded-2xl border border-zinc-800/85 bg-zinc-900/50 p-4">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-xs font-medium text-subtle">{label}</div>
+        {icon && <span className={clsx("flex size-7 items-center justify-center rounded-lg ring-1 ring-inset", toneClass)}>{icon}</span>}
+      </div>
+      <div className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-zinc-50">{value}</div>
       {detail && <div className="mt-1 text-xs text-zinc-400">{detail}</div>}
     </div>
   );
@@ -35,8 +52,8 @@ function Tile({ label, value, detail }: { label: string; value: string; detail?:
 
 function Card({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
-    <section className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-5">
-      <h2 className="font-medium text-zinc-100">{title}</h2>
+    <section className="surface-card rounded-2xl border border-zinc-800/85 bg-zinc-900/50 p-5">
+      <h2 className="font-semibold text-zinc-100">{title}</h2>
       {subtitle && <p className="mt-0.5 text-xs text-subtle">{subtitle}</p>}
       <div className="mt-4">{children}</div>
     </section>
@@ -68,36 +85,50 @@ function WeeklyChart({ weeks }: { weeks: WatchStats["weeks"] }) {
         </div>
         <div className="relative flex-1">
           {ticks.map((t) => (
-            <div key={t} className="absolute inset-x-0 border-t border-zinc-800/80" style={{ bottom: `${(t * 3600 / top) * 100}%` }} />
+            <div key={t} className="absolute inset-x-0 border-t border-zinc-800/70" style={{ bottom: `${(t * 3600 / top) * 100}%` }} />
           ))}
-          <div className="absolute inset-0 flex items-end gap-[2px]">
-            {weeks.map((w, i) => (
-              <div
-                key={w.start}
-                className="relative flex h-full flex-1 items-end"
-                onMouseEnter={() => setHover(i)}
-                onMouseLeave={() => setHover(null)}
-              >
+          <div className="absolute inset-0 flex items-end gap-1">
+            {weeks.map((w, i) => {
+              const isCurrent = i === weeks.length - 1;
+              const active = hover === i;
+              return (
                 <div
-                  className="w-full rounded-t"
-                  style={{ height: `${(w.seconds / top) * 100}%`, minHeight: w.seconds > 0 ? 2 : 0, backgroundColor: hover === i ? BAR_HOVER : BAR }}
-                />
-                {hover === i && (
-                  <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs shadow-xl">
-                    <div className="text-zinc-400">Week of {weekLabel(w.start)}</div>
-                    <div className="font-medium text-zinc-100">
-                      {hours(w.seconds)} · {plural(w.sessions, "session")}
+                  key={w.start}
+                  className="relative flex h-full flex-1 items-end"
+                  onMouseEnter={() => setHover(i)}
+                  onMouseLeave={() => setHover(null)}
+                >
+                  <div
+                    className={clsx(
+                      "w-full rounded-t-md transition-all duration-150",
+                      isCurrent && "ring-1 ring-inset ring-white/20",
+                    )}
+                    style={{
+                      height: `${(w.seconds / top) * 100}%`,
+                      minHeight: w.seconds > 0 ? 3 : 0,
+                      backgroundImage: active || isCurrent
+                        ? "linear-gradient(to top, var(--color-violet-600), var(--color-violet-300))"
+                        : "linear-gradient(to top, color-mix(in oklab, var(--color-violet-700) 85%, transparent), var(--color-violet-500))",
+                      boxShadow: active || isCurrent ? "0 0 12px color-mix(in oklab, var(--color-violet-500) 40%, transparent)" : undefined,
+                    }}
+                  />
+                  {active && (
+                    <div className="animate-overlay-in surface-overlay pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-zinc-700/80 bg-zinc-900/95 px-2.5 py-1.5 text-xs backdrop-blur-md">
+                      <div className="text-zinc-400">{isCurrent ? "This week" : `Week of ${weekLabel(w.start)}`}</div>
+                      <div className="font-semibold text-zinc-100">
+                        {hours(w.seconds)} · {plural(w.sessions, "session")}
+                      </div>
                     </div>
-                  </div>
-                )}
-              </div>
-            ))}
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
-      <div className="ml-10 mt-1.5 flex gap-[2px]">
+      <div className="ml-10 mt-1.5 flex gap-1">
         {weeks.map((w, i) => (
-          <span key={w.start} className="flex-1 text-center text-xs text-subtle">
+          <span key={w.start} className={clsx("flex-1 text-center text-xs", i === weeks.length - 1 ? "font-medium text-violet-300" : "text-subtle")}>
             {i % 2 === 1 || i === weeks.length - 1 ? (i === weeks.length - 1 ? "This week" : weekLabel(w.start)) : ""}
           </span>
         ))}
@@ -124,7 +155,7 @@ function WeeklyChart({ weeks }: { weeks: WatchStats["weeks"] }) {
 function BarList({ rows }: { rows: { key: string; label: string; dot?: string; value: number; text: string; onClick?: () => void }[] }) {
   const max = Math.max(...rows.map((r) => r.value), 1);
   return (
-    <ul className="space-y-2.5">
+    <ul className="space-y-3">
       {rows.map((r) => (
         <li key={r.key} title={`${r.label}: ${r.text}`}>
           <div className="mb-1 flex items-center gap-2 text-sm">
@@ -138,8 +169,17 @@ function BarList({ rows }: { rows: { key: string; label: string; dot?: string; v
             </button>
             <span className="shrink-0 text-xs tabular-nums text-zinc-400">{r.text}</span>
           </div>
-          <div className="h-2 rounded-full bg-zinc-800/80">
-            <div className="h-full rounded-full" style={{ width: `${(r.value / max) * 100}%`, minWidth: r.value > 0 ? 4 : 0, backgroundColor: BAR }} />
+          <div className="h-2 overflow-hidden rounded-full bg-zinc-800/80">
+            <div
+              className="h-full rounded-full transition-[width] duration-300"
+              style={{
+                width: `${(r.value / max) * 100}%`,
+                minWidth: r.value > 0 ? 4 : 0,
+                backgroundImage: r.dot
+                  ? `linear-gradient(to right, ${r.dot}aa, ${r.dot})`
+                  : "linear-gradient(to right, var(--color-violet-600), var(--color-violet-400))",
+              }}
+            />
           </div>
         </li>
       ))}
@@ -206,16 +246,40 @@ export function StatsPage() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile
           label="Watched this week"
+          icon={<Clock className="size-3.5" />}
+          tone="violet"
           value={hours(s.thisWeekSeconds)}
           detail={
-            s.lastWeekSeconds === 0 && s.thisWeekSeconds === 0
-              ? "Nothing last week either"
-              : `${diff >= 0 ? "↑" : "↓"} ${hours(Math.abs(diff))} vs last week`
+            s.lastWeekSeconds === 0 && s.thisWeekSeconds === 0 ? (
+              "Nothing last week either"
+            ) : (
+              <span className={diff >= 0 ? "text-emerald-300" : "text-zinc-400"}>
+                {diff >= 0 ? "↑" : "↓"} {hours(Math.abs(diff))} vs last week
+              </span>
+            )
           }
         />
-        <Tile label="Current streak" value={plural(s.streakDays, "day")} detail={s.streakDays ? "Days in a row with something watched" : "Watch something to start one"} />
-        <Tile label="Finished" value={s.videosFinished.toLocaleString()} detail={`of ${plural(s.videosStarted, "video")} you've started`} />
-        <Tile label="Unwatched" value={`${unwatchedPct}%`} detail={`${s.libraryUnwatched.toLocaleString()} of ${plural(s.libraryVideos, "video")} · ${hours(s.librarySeconds)} in total`} />
+        <Tile
+          label="Current streak"
+          icon={<Flame className="size-3.5" />}
+          tone="amber"
+          value={plural(s.streakDays, "day")}
+          detail={s.streakDays ? "Days in a row with something watched" : "Watch something to start one"}
+        />
+        <Tile
+          label="Finished"
+          icon={<CheckCircle2 className="size-3.5" />}
+          tone="emerald"
+          value={s.videosFinished.toLocaleString()}
+          detail={`of ${plural(s.videosStarted, "video")} you've started`}
+        />
+        <Tile
+          label="Unwatched"
+          icon={<Film className="size-3.5" />}
+          tone="sky"
+          value={`${unwatchedPct}%`}
+          detail={`${s.libraryUnwatched.toLocaleString()} of ${plural(s.libraryVideos, "video")} · ${hours(s.librarySeconds)} in total`}
+        />
       </div>
 
       {s.sessions === 0 ? (

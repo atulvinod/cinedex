@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { ArchiveRestore, CheckCircle2, DatabaseBackup, FolderOpen, Loader2, XCircle } from "lucide-react";
+import { ArchiveRestore, Check, CheckCircle2, DatabaseBackup, FolderOpen, Loader2, XCircle } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { api } from "../api";
@@ -9,7 +9,7 @@ import type { BackupSummary } from "../api/types";
 import { AutostartSwitch } from "../components/AutostartSwitch";
 import { Button, Modal, PageHeader } from "../components/ui";
 import { formatSize } from "../lib/format";
-import { toastError, useUi } from "../store";
+import { ACCENT_THEMES, toastError, useUi } from "../store";
 
 const TOOL_HELP: Record<string, string> = {
   potplayer: "Preferred player. Install with: winget install Daum.PotPlayer",
@@ -21,8 +21,8 @@ const TOOL_HELP: Record<string, string> = {
 
 function Section({ id, title, description, children }: { id?: string; title: string; description?: string; children: ReactNode }) {
   return (
-    <section id={id} className="mb-6 scroll-mt-5 rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-5">
-      <h2 className="font-medium text-zinc-100">{title}</h2>
+    <section id={id} className="surface-card mb-6 scroll-mt-5 rounded-2xl border border-zinc-800/85 bg-zinc-900/50 p-5">
+      <h2 className="font-semibold text-zinc-100">{title}</h2>
       {description && <p className="mt-0.5 text-sm text-subtle">{description}</p>}
       <div className="mt-4">{children}</div>
     </section>
@@ -164,6 +164,8 @@ function ShellMenuSwitch() {
 export function SettingsPage() {
   const qc = useQueryClient();
   const toast = useUi((s) => s.toast);
+  const accent = useUi((s) => s.accent);
+  const setAccent = useUi((s) => s.setAccent);
   const { data: settings } = useQuery({ queryKey: ["settings"], queryFn: api.getSettings });
   const { data: tools = [] } = useQuery({ queryKey: ["tools"], queryFn: api.toolStatus });
   const { data: scan } = useQuery({ queryKey: ["scan-status"], queryFn: api.scanStatus, staleTime: Infinity });
@@ -199,6 +201,36 @@ export function SettingsPage() {
   return (
     <div className="max-w-3xl">
       <PageHeader title="Settings" />
+
+      <Section title="Appearance" description="Pick an accent colour for buttons, progress bars, highlights and charts.">
+        <div className="flex flex-wrap gap-2">
+          {ACCENT_THEMES.map((t) => {
+            const active = accent === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setAccent(t.id)}
+                className={clsx(
+                  "flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition-all",
+                  active
+                    ? "border-violet-500/70 bg-violet-500/15 text-zinc-50 ring-1 ring-inset ring-violet-400/25"
+                    : "border-zinc-800 bg-zinc-950/50 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800/70 hover:text-zinc-100",
+                )}
+              >
+                <span
+                  className="flex size-4 items-center justify-center rounded-full ring-1 ring-white/25"
+                  style={{ backgroundColor: t.swatch }}
+                >
+                  {active && <Check className="size-2.5 text-white" strokeWidth={3} />}
+                </span>
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      </Section>
 
       <Section title="External tools" description="Found automatically on PATH or in their usual install folders. Override a path if needed.">
         <div className="space-y-3">
@@ -255,7 +287,7 @@ export function SettingsPage() {
             step={5}
             value={Math.round(threshold * 100)}
             onChange={(e) => save({ watched_threshold: String(Number(e.target.value) / 100) })}
-            className="w-48 accent-violet-500"
+            className="w-48"
           />
           <span className="text-sm tabular-nums text-zinc-400">{Math.round(threshold * 100)}%</span>
         </div>

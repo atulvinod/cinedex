@@ -1,6 +1,6 @@
 import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { History, Play, Shuffle, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowRight, Clock, Film, Flame, History, Play, RotateCcw, Shuffle, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
@@ -14,10 +14,10 @@ import { smartLabelUrl } from "../components/SmartLabelDialog";
 import { Button, ConfirmDialog, EmptyState, PageHeader } from "../components/ui";
 import { playItem, VideoGrid } from "../components/VideoGrid";
 import { faceUrl, personName, useFacesStatus } from "../lib/faces";
-import { formatTotalDuration, fromLibrary, relativeTime, thumbSrc } from "../lib/format";
+import { folderName, formatDuration, formatSize, formatTotalDuration, fromLibrary, progressOf, relativeTime, resolutionLabel, thumbSrc } from "../lib/format";
 import { useHomeLayout, type HomeSectionId } from "../lib/homeSections";
 import { useWatchlist } from "../lib/watchlist";
-import { toastError } from "../store";
+import { toastError, useUi } from "../store";
 
 /** Smart labels that get a row of their own. */
 const SMART_ROWS = 3;
@@ -69,37 +69,189 @@ function WeekStrip({ addedThisWeek }: { addedThisWeek: number }) {
   const { data: s } = useQuery({ queryKey: ["stats"], queryFn: api.watchStats });
   if (!s) return null;
   const diff = s.thisWeekSeconds - s.lastWeekSeconds;
-  const divider = <div className="w-px self-stretch bg-zinc-800" />;
+  const hasDiff = s.thisWeekSeconds > 0 || s.lastWeekSeconds > 0;
+  const divider = <div className="hidden w-px self-stretch bg-zinc-800/80 sm:block" />;
   return (
-    <section className="mb-8 flex flex-wrap items-center gap-x-7 gap-y-3 rounded-xl border border-zinc-800/80 bg-zinc-900/40 px-5 py-4">
-      <div>
-        <div className="text-xs text-subtle">This week</div>
-        <div className="text-[22px] font-semibold tabular-nums text-zinc-50">
-          {hours(s.thisWeekSeconds)}{" "}
-          <span className="text-[13px] font-normal text-zinc-400">
-            watched{s.thisWeekSeconds || s.lastWeekSeconds ? ` · ${diff >= 0 ? "↑" : "↓"} ${hours(Math.abs(diff))} vs last week` : ""}
-          </span>
+    <section className="surface-card mb-8 flex flex-wrap items-center gap-x-7 gap-y-4 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 px-5 py-4">
+      <div className="flex items-center gap-3.5">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-300 ring-1 ring-inset ring-violet-500/25">
+          <Clock className="size-4.5" />
+        </span>
+        <div>
+          <div className="text-xs font-medium text-subtle">Watched this week</div>
+          <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
+            <span className="text-[22px] font-bold leading-none tabular-nums tracking-tight text-zinc-50">{hours(s.thisWeekSeconds)}</span>
+            {hasDiff && (
+              <span
+                className={clsx(
+                  "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums",
+                  diff >= 0
+                    ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-inset ring-emerald-500/25"
+                    : "bg-zinc-800 text-zinc-400 ring-1 ring-inset ring-zinc-700/70",
+                )}
+              >
+                {diff >= 0 ? "↑" : "↓"} {hours(Math.abs(diff))} vs last week
+              </span>
+            )}
+          </div>
         </div>
       </div>
       {divider}
-      <div>
-        <div className="text-xs text-subtle">Streak</div>
-        <div className="text-[22px] font-semibold tabular-nums text-zinc-50">
-          {s.streakDays} day{s.streakDays === 1 ? "" : "s"}
+      <div className="flex items-center gap-3.5">
+        <span
+          className={clsx(
+            "flex size-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset",
+            s.streakDays > 0
+              ? "bg-amber-500/15 text-amber-300 ring-amber-500/25"
+              : "bg-zinc-800/80 text-zinc-400 ring-zinc-700/60",
+          )}
+        >
+          <Flame className="size-4.5" />
+        </span>
+        <div>
+          <div className="text-xs font-medium text-subtle">Streak</div>
+          <div className="mt-0.5 text-[22px] font-bold leading-none tabular-nums tracking-tight text-zinc-50">
+            {s.streakDays} <span className="text-sm font-normal text-zinc-400">day{s.streakDays === 1 ? "" : "s"}</span>
+          </div>
         </div>
       </div>
       {divider}
-      <div>
-        <div className="text-xs text-subtle">Added</div>
-        <div className="text-[22px] font-semibold tabular-nums text-zinc-50">
-          {addedThisWeek} video{addedThisWeek === 1 ? "" : "s"}
+      <div className="flex items-center gap-3.5">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-300 ring-1 ring-inset ring-sky-500/25">
+          <Film className="size-4.5" />
+        </span>
+        <div>
+          <div className="text-xs font-medium text-subtle">Added this week</div>
+          <div className="mt-0.5 text-[22px] font-bold leading-none tabular-nums tracking-tight text-zinc-50">
+            {addedThisWeek} <span className="text-sm font-normal text-zinc-400">video{addedThisWeek === 1 ? "" : "s"}</span>
+          </div>
         </div>
       </div>
       <span className="flex-1" />
-      <Link to="/stats" className={seeAllClass}>
-        Open stats
+      <Link
+        to="/stats"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/80 px-3 py-1.5 text-[13px] font-medium text-violet-300 transition-colors hover:border-violet-500/40 hover:bg-violet-500/10 hover:text-violet-200"
+      >
+        Open stats <ArrowRight className="size-3.5" />
       </Link>
     </section>
+  );
+}
+
+/** Cinematic spotlight banner for the top in-progress video. */
+function ResumeSpotlight({ video }: { video: LibraryVideo }) {
+  const setSelection = useUi((s) => s.setSelection);
+  const item = fromLibrary(video);
+  const src = thumbSrc(video);
+  const progress = progressOf(video) ?? 0;
+  const pct = Math.round(progress * 100);
+  const remaining = video.durationS != null && video.lastPositionS != null ? Math.max(0, video.durationS - video.lastPositionS) : null;
+  const res = resolutionLabel(video.width, video.height);
+  const meta = [res, video.size > 0 ? formatSize(video.size) : null, video.path ? folderName(parentFolder(video.path)) : null]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <div
+      onClick={(e) => {
+        e.stopPropagation();
+        setSelection([item], item.key);
+      }}
+      onDoubleClick={() => video.online && playItem(item)}
+      className="surface-card group relative mb-4 cursor-pointer overflow-hidden rounded-2xl border border-zinc-800/90 bg-zinc-900/70 transition-colors hover:border-violet-500/40"
+    >
+      {src && (
+        <img
+          src={src}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 size-full scale-110 object-cover opacity-25 blur-3xl saturate-150 transition-opacity duration-500 group-hover:opacity-35"
+          draggable={false}
+        />
+      )}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-zinc-950/95 via-zinc-950/80 to-zinc-950/45" />
+      <div className="relative flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-500/20 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-violet-200 ring-1 ring-inset ring-violet-400/30">
+              <span className="size-1.5 rounded-full bg-violet-400" /> Up next
+            </span>
+            {pct > 0 && <span className="text-xs font-medium tabular-nums text-zinc-400">{pct}% watched</span>}
+            {remaining != null && remaining > 0 && (
+              <span className="text-xs tabular-nums text-subtle">· {formatDuration(remaining)} left</span>
+            )}
+          </div>
+          <h3 className="line-clamp-2 text-xl font-bold tracking-tight text-zinc-50 sm:text-2xl" title={video.filename}>
+            {video.filename}
+          </h3>
+          {meta && <div className="truncate text-[13px] text-zinc-400">{meta}</div>}
+          <div className="mt-0.5 max-w-md">
+            <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800/90">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-violet-600 to-violet-400 shadow-[0_0_10px_var(--color-violet-500)]"
+                style={{ width: `${Math.max(2, pct)}%` }}
+              />
+            </div>
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              disabled={!video.online}
+              onClick={(e) => {
+                e.stopPropagation();
+                playItem(item);
+              }}
+              className="px-4 py-2 font-semibold"
+            >
+              <Play className="size-4 fill-current" />
+              {video.lastPositionS ? `Resume from ${formatDuration(video.lastPositionS)}` : "Play"}
+            </Button>
+            {video.lastPositionS != null && video.online && (
+              <Button
+                variant="default"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  playItem(item, { fromStart: true });
+                }}
+                className="py-2"
+              >
+                <RotateCcw className="size-3.5" /> From start
+              </Button>
+            )}
+          </div>
+        </div>
+        <div
+          onClick={(e) => {
+            e.stopPropagation();
+            if (video.online) playItem(item);
+          }}
+          className="relative aspect-video w-full shrink-0 overflow-hidden rounded-xl bg-zinc-800 shadow-2xl shadow-black/60 ring-1 ring-white/15 sm:w-64 md:w-80"
+        >
+          {src ? (
+            <img
+              src={src}
+              className="size-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.035]"
+              draggable={false}
+            />
+          ) : (
+            <div className="flex size-full items-center justify-center text-subtle">
+              <Film className="size-9 opacity-75" strokeWidth={1.5} />
+            </div>
+          )}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+          {video.online && (
+            <span className="absolute inset-0 m-auto flex size-12 scale-95 items-center justify-center rounded-full bg-violet-600/90 text-white opacity-0 shadow-xl ring-1 ring-white/25 backdrop-blur-md transition-all duration-200 group-hover:scale-100 group-hover:opacity-100">
+              <Play className="ml-0.5 size-5 fill-current" />
+            </span>
+          )}
+          {video.durationS != null && (
+            <span className="absolute bottom-2 right-2 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-zinc-50 ring-1 ring-white/10 backdrop-blur-md">
+              {formatDuration(video.durationS)}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -127,10 +279,17 @@ function UnknownFacesRow() {
                 onClick={() => playItem(fromLibrary(video), { startS: people[0]?.atS })}
                 disabled={!video.online}
                 title={`${video.filename}\nPlay from where they appear`}
-                className="group/thumb relative aspect-video overflow-hidden rounded-[10px] bg-gradient-to-br from-zinc-800 to-zinc-900 outline outline-2 outline-offset-2 outline-transparent hover:outline-violet-500/60 disabled:opacity-40"
+                className="group/thumb relative aspect-video overflow-hidden rounded-xl bg-gradient-to-br from-zinc-800/90 to-zinc-900 shadow-md shadow-black/30 ring-1 ring-inset ring-white/[0.06] outline outline-2 outline-offset-2 outline-transparent transition-all duration-200 hover:outline-violet-500/60 disabled:opacity-40"
               >
-                {src && <img src={src} className="size-full object-cover" draggable={false} loading="lazy" />}
-                <span className="absolute inset-0 m-auto flex size-11 items-center justify-center rounded-full bg-violet-600 text-white opacity-0 shadow-lg transition group-hover/thumb:opacity-100 group-focus-visible/thumb:opacity-100 group-has-[:focus-visible]/thumb:opacity-100">
+                {src && (
+                  <img
+                    src={src}
+                    className="size-full object-cover transition-transform duration-300 ease-out group-hover/thumb:scale-[1.035]"
+                    draggable={false}
+                    loading="lazy"
+                  />
+                )}
+                <span className="absolute inset-0 m-auto flex size-11 scale-90 items-center justify-center rounded-full bg-violet-600/90 text-white opacity-0 shadow-xl ring-1 ring-white/25 backdrop-blur-md transition-all duration-200 group-hover/thumb:scale-100 group-hover/thumb:opacity-100 group-focus-visible/thumb:scale-100 group-focus-visible/thumb:opacity-100 group-has-[:focus-visible]/thumb:scale-100 group-has-[:focus-visible]/thumb:opacity-100">
                   <Play className="ml-0.5 size-4 fill-current" />
                 </span>
               </button>
@@ -352,7 +511,10 @@ export function Home() {
     week: hasLibrary && <WeekStrip addedThisWeek={data.addedThisWeek} />,
     continue: data.continueWatching.length > 0 && (
       <Row title="Continue watching" hint={`${data.continueWatching.length} in progress`}>
-        <VideoGrid layout="row" items={data.continueWatching.map(fromLibrary)} extraMenu={(i) => removeMenu(i.videoId)} />
+        <ResumeSpotlight video={data.continueWatching[0]} />
+        {data.continueWatching.length > 1 && (
+          <VideoGrid layout="row" items={data.continueWatching.slice(1).map(fromLibrary)} extraMenu={(i) => removeMenu(i.videoId)} />
+        )}
       </Row>
     ),
     watchlist: <WatchlistRow />,

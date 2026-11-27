@@ -159,13 +159,17 @@ export function Labels() {
               e.preventDefault();
               setMenu({ x: e.clientX, y: e.clientY, tag: t });
             }}
-            className="group relative cursor-pointer overflow-hidden rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-4 transition hover:border-zinc-700 hover:bg-zinc-900"
+            style={{ backgroundImage: `radial-gradient(125% 110% at 0% 0%, ${t.color}24 0%, transparent 65%)` }}
+            className="surface-card group relative cursor-pointer overflow-hidden rounded-2xl border border-zinc-800/85 bg-zinc-900/55 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-zinc-700 hover:bg-zinc-900/85 hover:shadow-lg hover:shadow-black/35"
           >
-            <div className="absolute inset-y-0 left-0 w-1" style={{ backgroundColor: t.color }} />
-            <div className="flex items-start justify-between gap-2">
+            <div className="absolute inset-y-0 left-0 w-1 transition-all duration-200 group-hover:w-1.5" style={{ backgroundColor: t.color }} />
+            <div className="flex items-start justify-between gap-2 pl-1">
               <div className="min-w-0">
-                <div className="truncate font-medium text-zinc-100">{t.name}</div>
-                <div className="mt-1 text-sm text-subtle">
+                <div className="flex items-center gap-2">
+                  <span className="size-2.5 shrink-0 rounded-full shadow-xs" style={{ backgroundColor: t.color }} />
+                  <span className="truncate font-semibold text-zinc-100 group-hover:text-white">{t.name}</span>
+                </div>
+                <div className="mt-2 inline-flex items-center rounded-full border border-zinc-800/90 bg-zinc-950/50 px-2 py-0.5 text-xs tabular-nums text-zinc-400">
                   {t.count} video{t.count === 1 ? "" : "s"}
                 </div>
               </div>
@@ -174,7 +178,7 @@ export function Labels() {
                   e.stopPropagation();
                   setMenu({ x: e.clientX, y: e.clientY, tag: t });
                 }}
-                className="rounded p-1 text-subtle opacity-0 hover:bg-zinc-800 hover:text-zinc-200 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100"
+                className="rounded-lg p-1 text-subtle opacity-0 transition-opacity hover:bg-zinc-800 hover:text-zinc-200 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100"
               >
                 <MoreHorizontal className="size-4" />
               </button>

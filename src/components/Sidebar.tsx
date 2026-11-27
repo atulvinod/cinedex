@@ -33,7 +33,7 @@ import type { Drive, SmartLabel } from "../api/types";
 import { folderName } from "../lib/format";
 import { DriveSpaceBar } from "./DriveSpace";
 import { SmartLabelDialog, smartLabelUrl } from "./SmartLabelDialog";
-import { ConfirmDialog, ContextMenu } from "./ui";
+import { BrandMark, ConfirmDialog, ContextMenu } from "./ui";
 import { useWatchlist } from "../lib/watchlist";
 import { toastError, useUi } from "../store";
 import { useVisualFeature } from "../lib/visual";
@@ -62,15 +62,24 @@ function NavItem({ to, icon, label, badge }: { to: string; icon: React.ReactNode
       end
       className={({ isActive }) =>
         clsx(
-          "flex h-9 items-center gap-3 rounded-lg px-2.5 text-sm",
-          isActive ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
+          "group/nav relative flex h-9 items-center gap-3 rounded-lg px-2.5 text-sm transition-colors",
+          isActive
+            ? "bg-zinc-800/90 font-medium text-zinc-50 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+            : "text-zinc-400 hover:bg-zinc-800/55 hover:text-zinc-200",
         )
       }
     >
-      {icon}
-      <span className="flex-1">{label}</span>
-      {!!badge && (
-        <span className="rounded-full bg-violet-600 px-1.5 text-xs font-semibold leading-5 tabular-nums text-white">{badge}</span>
+      {({ isActive }) => (
+        <>
+          {isActive && <span className="absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-violet-400" />}
+          <span className={clsx("transition-colors", isActive ? "text-violet-400" : "text-zinc-400 group-hover/nav:text-zinc-200")}>{icon}</span>
+          <span className="flex-1">{label}</span>
+          {!!badge && (
+            <span className="rounded-full bg-violet-600/90 px-1.5 text-xs font-semibold leading-5 tabular-nums text-white shadow-xs">
+              {badge}
+            </span>
+          )}
+        </>
       )}
     </NavLink>
   );
@@ -392,8 +401,8 @@ export function Sidebar() {
           "overflow-hidden",
           floating
             ? // Slides by `left`, not a transform: a transform would trap its menus and dialogs inside it.
-              "fixed bottom-3 top-3 z-50 w-[272px] rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl shadow-black/60 transition-[left] duration-200 ease-out"
-            : "w-64 shrink-0 border-r border-zinc-800/80 bg-zinc-900/40",
+              "surface-overlay fixed bottom-3 top-3 z-50 w-[272px] rounded-2xl border border-zinc-700/80 bg-zinc-900/95 backdrop-blur-xl transition-[left] duration-200 ease-out"
+            : "w-64 shrink-0 border-r border-zinc-800/80 bg-zinc-900/45",
         )}
         style={floating ? { left: open ? 12 : -300 } : undefined}
         aria-hidden={hidden}
@@ -401,11 +410,9 @@ export function Sidebar() {
         {...(hidden && { inert: "" })}
       >
         <div className="flex h-full w-full flex-col">
-          <div className={clsx("flex items-center gap-2 pl-4 pr-2", floating ? "h-12" : "h-14")}>
-            <div className="flex size-7 items-center justify-center rounded-lg bg-violet-600 text-white">
-              <Folder className="size-4 fill-current" />
-            </div>
-            <span className="flex-1 font-semibold text-zinc-100">Cinedex</span>
+          <div className={clsx("flex items-center gap-2.5 pl-4 pr-2", floating ? "h-12" : "h-14")}>
+            <BrandMark />
+            <span className="flex-1 font-semibold tracking-tight text-zinc-50">Cinedex</span>
             <button
               onClick={() => setSidebarPinned(!pinned)}
               className={clsx(iconBtn, pinned && "text-zinc-300")}

@@ -45,7 +45,10 @@ export function LabelDetail() {
   return (
     <div>
       {/* Sticky toolbar, flush with the top; spans <main>'s side padding like the folder view. */}
-      <div className="sticky top-0 z-20 -mx-6 mb-5 flex items-center justify-between gap-4 border-b border-zinc-800/70 bg-zinc-950/90 px-6 py-2.5 backdrop-blur">
+      <div
+        className="sticky top-0 z-20 -mx-6 mb-5 flex items-center justify-between gap-4 border-b border-zinc-800/70 bg-zinc-950/90 px-6 py-2.5 backdrop-blur-md"
+        style={tag ? { backgroundImage: `radial-gradient(55% 180% at 0% 50%, ${tag.color}24 0%, transparent 72%)` } : undefined}
+      >
         <div className="flex min-w-0 items-center gap-3">
           <button
             onClick={() => navigate("/labels")}

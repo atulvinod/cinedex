@@ -27,7 +27,7 @@ function readView(): View {
   }
 }
 
-function Thumbnail({ item, className }: { item: WatchItem; className?: string }) {
+function Thumbnail({ item, className, zoom }: { item: WatchItem; className?: string; zoom?: boolean }) {
   const [failed, setFailed] = useState(false);
   const v = item.video;
   const src = thumbSrc(v);
@@ -36,20 +36,37 @@ function Thumbnail({ item, className }: { item: WatchItem; className?: string })
   return (
     <div
       {...scrub.handlers}
-      className={clsx("relative aspect-video shrink-0 overflow-hidden bg-gradient-to-br from-zinc-800 to-zinc-900", className)}
+      className={clsx(
+        "relative aspect-video shrink-0 overflow-hidden bg-gradient-to-br from-zinc-800/90 to-zinc-900 ring-1 ring-inset ring-white/[0.06]",
+        className,
+      )}
     >
       {src && !failed ? (
-        <img src={src} onError={() => setFailed(true)} className="size-full object-cover" draggable={false} />
+        <img
+          src={src}
+          onError={() => setFailed(true)}
+          className={clsx(
+            "size-full object-cover",
+            zoom && !scrub.scrubbing && "transition-transform duration-300 ease-out group-hover:scale-[1.035]",
+          )}
+          draggable={false}
+        />
       ) : (
         <div className="flex size-full items-center justify-center text-subtle">
-          <Film className="size-7" strokeWidth={1.5} />
+          <Film className="size-7 opacity-75" strokeWidth={1.5} />
         </div>
       )}
       <FrameScrubImages scrub={scrub} />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+      {zoom && v?.online && !item.done && (
+        <span className="pointer-events-none absolute inset-0 m-auto flex size-10 scale-90 items-center justify-center rounded-full bg-violet-600/90 text-white opacity-0 shadow-xl shadow-black/50 ring-1 ring-white/25 backdrop-blur-md transition-all duration-200 group-hover:scale-100 group-hover:opacity-100">
+          <Play className="ml-0.5 size-4 fill-current" />
+        </span>
+      )}
       {v?.durationS != null && (
         <span
           className={clsx(
-            "absolute right-1 rounded bg-black/75 px-1 py-px text-xs font-medium tabular-nums text-zinc-100",
+            "absolute right-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-zinc-50 ring-1 ring-white/10 backdrop-blur-md",
             scrub.scrubbing ? "bottom-3" : "bottom-1.5",
           )}
         >
@@ -59,7 +76,10 @@ function Thumbnail({ item, className }: { item: WatchItem; className?: string })
       <FrameScrubBars scrub={scrub} />
       {progress != null && progress > 0.01 && !scrub.scrubbing && !scrub.loading && (
         <div className="absolute inset-x-0 bottom-0 h-1 bg-black/60">
-          <div className="h-full bg-violet-500" style={{ width: `${progress * 100}%` }} />
+          <div
+            className="h-full bg-gradient-to-r from-violet-600 to-violet-400 shadow-[0_0_8px_var(--color-violet-500)]"
+            style={{ width: `${progress * 100}%` }}
+          />
         </div>
       )}
     </div>
@@ -336,17 +356,18 @@ export function WatchlistPage() {
                 ) : (
                   <Thumbnail
                     item={item}
+                    zoom
                     className={clsx(
-                      "w-full rounded-lg ring-2 ring-transparent transition group-hover:ring-zinc-700",
+                      "w-full rounded-xl shadow-md shadow-black/30 outline outline-2 outline-offset-2 outline-transparent transition-all duration-200 group-hover:outline-violet-500/60 group-hover:shadow-lg group-hover:shadow-black/50",
                       (item.done || missing) && "opacity-50",
                     )}
                   />
                 )}
-                {doneCheckbox(item, clsx("absolute left-2 bg-black/60 backdrop-blur", item.folder ? "top-6" : "top-2"))}
+                {doneCheckbox(item, clsx("absolute left-2 bg-black/65 ring-1 ring-white/15 backdrop-blur-md", item.folder ? "top-5" : "top-2"))}
                 <div
                   className={clsx(
-                    "absolute right-1.5 flex gap-1 opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100",
-                    item.folder ? "top-5" : "top-1.5",
+                    "absolute right-2 flex gap-1 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100",
+                    item.folder ? "top-5" : "top-2",
                   )}
                 >
                   <button
@@ -355,7 +376,7 @@ export function WatchlistPage() {
                       e.stopPropagation();
                       openContaining(item);
                     }}
-                    className="rounded-md bg-black/60 p-1 text-zinc-300 backdrop-blur hover:text-white disabled:pointer-events-none disabled:opacity-40"
+                    className="rounded-md bg-black/65 p-1 text-zinc-200 ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-black/85 hover:text-white disabled:pointer-events-none disabled:opacity-40"
                     title="Open containing folder"
                   >
                     <FolderSearch className="size-4" />
@@ -365,7 +386,7 @@ export function WatchlistPage() {
                       e.stopPropagation();
                       remove({ ids: [item.id] });
                     }}
-                    className="rounded-md bg-black/60 p-1 text-zinc-300 backdrop-blur hover:text-red-300"
+                    className="rounded-md bg-black/65 p-1 text-zinc-200 ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-black/85 hover:text-red-300"
                     title="Remove from watchlist"
                   >
                     <X className="size-4" />
@@ -373,7 +394,7 @@ export function WatchlistPage() {
                 </div>
               </div>
               <div className={clsx("mt-2 px-0.5", (item.done || missing) && "opacity-50")}>
-                <div className={clsx("line-clamp-2 text-sm leading-snug text-zinc-200", item.done && "line-through")} title={title}>
+                <div className={clsx("line-clamp-2 text-sm font-medium leading-snug text-zinc-200 transition-colors group-hover:text-zinc-50", item.done && "line-through")} title={title}>
                   {title}
                 </div>
                 <div className="mt-1 truncate text-xs text-subtle" title={meta}>
@@ -386,7 +407,7 @@ export function WatchlistPage() {
               key={item.id}
               {...itemProps(item, index)}
               className={clsx(
-                "group relative flex cursor-pointer items-center gap-3 rounded-lg border border-zinc-800/80 bg-zinc-900/50 p-2 pr-3 hover:border-zinc-700 hover:bg-zinc-900",
+                "surface-card group relative flex cursor-pointer items-center gap-3 rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-2 pr-3 transition-all duration-150 hover:border-zinc-700/90 hover:bg-zinc-900/90",
                 dragId === item.id && "opacity-40",
               )}
             >

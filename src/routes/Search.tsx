@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Pencil, Save, ScanSearch, SearchX, Sparkles, Trash2, Undo2 } from "lucide-react";
+import { ChevronDown, HelpCircle, Pencil, Save, ScanSearch, SearchX, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { personName, plainSearchWords, usePeopleMatching } from "../lib/faces";
@@ -36,8 +36,10 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
     <button
       onClick={onClick}
       className={clsx(
-        "rounded-full border px-2.5 py-0.5 text-xs",
-        active ? "border-violet-500 bg-violet-600 text-white" : "border-zinc-700 text-zinc-400 hover:text-zinc-200",
+        "rounded-full border px-2.5 py-0.5 text-xs font-medium transition-all duration-150",
+        active
+          ? "border-violet-500 bg-violet-600 text-white shadow-sm shadow-violet-950/50"
+          : "border-zinc-700/80 bg-zinc-900/50 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200",
       )}
     >
       {children}
@@ -59,6 +61,7 @@ export function SearchPage() {
   const { data: results = [], isLoading, isFetching } = useQuery({ queryKey: ["search", q], queryFn: () => api.search(q) });
   const smart = smartLabels.find((s) => s.id === smartId);
   const [dialog, setDialog] = useState<"save" | "rename" | "delete" | null>(null);
+  const [showSyntax, setShowSyntax] = useState(false);
 
   const toks = tokens(q).map((t) => t.toLowerCase().replace(/"/g, ""));
   // Editing a smart label's search keeps it open, so its changes can be saved.
@@ -143,7 +146,7 @@ export function SearchPage() {
         }
       />
 
-      <div className="mb-6 space-y-2 rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-3">
+      <div className="surface-card mb-6 space-y-2.5 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-3.5">
         {rows.map((row) => {
           const rowTokens = row.chips.map(([t]) => t);
           return (
@@ -159,6 +162,18 @@ export function SearchPage() {
                   Unlabelled
                 </Chip>
               )}
+              {row.label === "Status" && (
+                <button
+                  type="button"
+                  onClick={() => setShowSyntax((s) => !s)}
+                  aria-expanded={showSyntax}
+                  className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs text-subtle transition-colors hover:bg-zinc-800/80 hover:text-zinc-200"
+                >
+                  <HelpCircle className="size-3.5" />
+                  Syntax
+                  <ChevronDown className={clsx("size-3 transition-transform", showSyntax && "rotate-180")} />
+                </button>
+              )}
             </div>
           );
         })}
@@ -173,13 +188,13 @@ export function SearchPage() {
                   key={t.id}
                   onClick={() => cycleTag(t.name)}
                   title="Click: include → exclude → off"
-                  className={clsx("rounded-full border px-2.5 py-0.5 text-xs", exc && "line-through opacity-70")}
+                  className={clsx("rounded-full border px-2.5 py-0.5 text-xs font-medium transition-all", exc && "line-through opacity-70")}
                   style={
                     inc
                       ? { backgroundColor: t.color, borderColor: t.color, color: "white" }
                       : exc
                         ? { borderColor: "#ef4444", color: "#fca5a5" }
-                        : { borderColor: `${t.color}55`, color: t.color }
+                        : { borderColor: `${t.color}55`, backgroundColor: `${t.color}12`, color: t.color }
                   }
                 >
                   {t.name}
@@ -188,11 +203,20 @@ export function SearchPage() {
             })}
           </div>
         )}
-        <div className="pt-1 text-xs leading-relaxed text-subtle">
-          Syntax: <code>tag:a tag:b</code> both · <code>tag:a|b</code> either · <code>-tag:x</code> exclude · <code>is:untagged</code> ·{" "}
-          <code>added:7d</code> · <code>res:4k|1080p</code> · <code>len:&gt;30m</code> · <code>drive:F</code> · put <code>-</code> before any
-          filter to exclude it · plain words match file names. Only videos Cinedex has seen (browsed, scanned or played) are searchable.
-        </div>
+        {showSyntax && (
+          <div className="border-t border-zinc-800/80 pt-2.5 text-xs leading-relaxed text-subtle">
+            Syntax: <code className="rounded bg-zinc-800/80 px-1 py-0.5 text-zinc-300">tag:a tag:b</code> both ·{" "}
+            <code className="rounded bg-zinc-800/80 px-1 py-0.5 text-zinc-300">tag:a|b</code> either ·{" "}
+            <code className="rounded bg-zinc-800/80 px-1 py-0.5 text-zinc-300">-tag:x</code> exclude ·{" "}
+            <code className="rounded bg-zinc-800/80 px-1 py-0.5 text-zinc-300">is:untagged</code> ·{" "}
+            <code className="rounded bg-zinc-800/80 px-1 py-0.5 text-zinc-300">added:7d</code> ·{" "}
+            <code className="rounded bg-zinc-800/80 px-1 py-0.5 text-zinc-300">res:4k|1080p</code> ·{" "}
+            <code className="rounded bg-zinc-800/80 px-1 py-0.5 text-zinc-300">len:&gt;30m</code> ·{" "}
+            <code className="rounded bg-zinc-800/80 px-1 py-0.5 text-zinc-300">drive:F</code> · put{" "}
+            <code className="rounded bg-zinc-800/80 px-1 py-0.5 text-zinc-300">-</code> before any filter to exclude it · plain words match
+            file names. Only videos Cinedex has seen (browsed, scanned or played) are searchable.
+          </div>
+        )}
       </div>
 
       {people.length > 0 && (

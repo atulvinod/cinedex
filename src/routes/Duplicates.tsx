@@ -152,7 +152,7 @@ function GroupCard({
   const extras = present.filter((p) => p !== keep);
   const res = resolutionLabel(v.width, v.height);
   return (
-    <section className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-4">
+    <section className="surface-card rounded-2xl border border-zinc-800/85 bg-zinc-900/50 p-4">
       <div className="flex gap-4">
         <div className="relative aspect-video w-44 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-zinc-800 to-zinc-900">
           {src ? (
@@ -206,11 +206,21 @@ function GroupCard({
           return (
             <li
               key={c.path}
-              className={clsx("flex items-center gap-3 px-3 py-2 text-sm", kept ? "bg-emerald-500/10" : "", !c.exists && "opacity-50")}
+              className={clsx(
+                "flex items-center gap-3 px-3 py-2 text-sm transition-colors",
+                kept ? "bg-emerald-500/10" : "hover:bg-zinc-800/35",
+                !c.exists && "opacity-50",
+              )}
             >
-              <label className={clsx("flex w-16 shrink-0 items-center gap-1.5 text-xs", c.exists ? "cursor-pointer" : "invisible")}>
+              <label className={clsx("flex w-20 shrink-0 items-center gap-1.5 text-xs", c.exists ? "cursor-pointer" : "invisible")}>
                 <input type="radio" checked={kept} onChange={() => onKeep(c.path)} className="accent-emerald-500" />
-                <span className={kept ? "text-emerald-300" : "text-subtle"}>Keep</span>
+                {kept ? (
+                  <span className="rounded-full bg-emerald-500/20 px-1.5 py-px font-semibold text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
+                    Keep
+                  </span>
+                ) : (
+                  <span className="text-subtle">Keep</span>
+                )}
               </label>
               <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-px text-xs font-medium text-zinc-300">{c.path.slice(0, 2)}</span>
               <div className="min-w-0 flex-1" title={c.path}>
@@ -272,7 +282,7 @@ function SimilarCard({
         ? "Visually identical frames across timeline"
         : "Same length, similar names";
   return (
-    <section className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-4">
+    <section className="surface-card rounded-2xl border border-zinc-800/85 bg-zinc-900/50 p-4">
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-300">
@@ -317,10 +327,16 @@ function SimilarCard({
           const res = resolutionLabel(v.width, v.height);
           const path = v.path ?? "";
           return (
-            <li key={v.id} className={clsx("flex items-center gap-3 px-3 py-2 text-sm", kept && "bg-emerald-500/10")}>
-              <label className="flex w-16 shrink-0 cursor-pointer items-center gap-1.5 text-xs">
+            <li key={v.id} className={clsx("flex items-center gap-3 px-3 py-2 text-sm transition-colors", kept ? "bg-emerald-500/10" : "hover:bg-zinc-800/35")}>
+              <label className="flex w-20 shrink-0 cursor-pointer items-center gap-1.5 text-xs">
                 <input type="radio" checked={kept} onChange={() => onKeep(v.id)} className="accent-emerald-500" />
-                <span className={kept ? "text-emerald-300" : "text-subtle"}>Keep</span>
+                {kept ? (
+                  <span className="rounded-full bg-emerald-500/20 px-1.5 py-px font-semibold text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
+                    Keep
+                  </span>
+                ) : (
+                  <span className="text-subtle">Keep</span>
+                )}
               </label>
               <div className="relative aspect-video w-24 shrink-0 overflow-hidden rounded bg-zinc-800">
                 {src ? (
@@ -537,10 +553,12 @@ function SimilarList({ crossOnly }: { crossOnly: boolean }) {
 function Tab({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
+      role="tab"
+      aria-selected={active}
       onClick={onClick}
       className={clsx(
-        "rounded-md px-3 py-1.5 text-sm",
-        active ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
+        "rounded-[7px] px-3 py-1 text-[13px] font-medium transition-colors",
+        active ? "bg-zinc-800 text-zinc-50 shadow-xs" : "text-zinc-400 hover:text-zinc-200",
       )}
     >
       {children}
@@ -590,13 +608,15 @@ export function DuplicatesPage() {
         }
       />
 
-      <div className="mb-4 flex items-center gap-1">
-        <Tab active={tab === "exact"} onClick={() => setTab("exact")}>
-          Exact copies{groups.length ? ` (${groups.length})` : ""}
-        </Tab>
-        <Tab active={tab === "similar"} onClick={() => setTab("similar")}>
-          Likely the same video{similar?.length ? ` (${similar.length})` : ""}
-        </Tab>
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <div role="tablist" className="flex gap-1 rounded-[10px] border border-zinc-800 bg-zinc-900/60 p-[3px]">
+          <Tab active={tab === "exact"} onClick={() => setTab("exact")}>
+            Exact copies{groups.length ? <span className="ml-1.5 text-subtle">{groups.length}</span> : null}
+          </Tab>
+          <Tab active={tab === "similar"} onClick={() => setTab("similar")}>
+            Likely the same video{similar?.length ? <span className="ml-1.5 text-subtle">{similar.length}</span> : null}
+          </Tab>
+        </div>
         {tab === "similar" && (
           <label className="ml-auto flex items-center gap-2 text-sm text-zinc-400">
             <input type="checkbox" checked={crossOnly} onChange={(e) => setCrossOnly(e.target.checked)} className="accent-violet-500" />

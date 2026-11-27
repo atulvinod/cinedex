@@ -50,6 +50,37 @@ function readCardSize(): number {
   }
 }
 
+/** Curated accent color themes; CSS overrides Tailwind's violet palette tokens so every accent surface adapts. */
+export const ACCENT_THEMES = [
+  { id: "violet", label: "Violet", swatch: "#8b5cf6" },
+  { id: "indigo", label: "Indigo", swatch: "#6366f1" },
+  { id: "sky", label: "Sky", swatch: "#0ea5e9" },
+  { id: "emerald", label: "Emerald", swatch: "#10b981" },
+  { id: "amber", label: "Amber", swatch: "#f59e0b" },
+  { id: "rose", label: "Rose", swatch: "#f43f5e" },
+] as const;
+
+export type AccentTheme = (typeof ACCENT_THEMES)[number]["id"];
+
+function readAccent(): AccentTheme {
+  try {
+    const saved = localStorage.getItem("accentTheme") as AccentTheme | null;
+    if (saved && ACCENT_THEMES.some((t) => t.id === saved)) return saved;
+  } catch {
+    /* storage unavailable */
+  }
+  return "violet";
+}
+
+function applyAccent(theme: AccentTheme) {
+  if (typeof document === "undefined") return;
+  if (theme === "violet") delete document.documentElement.dataset.accent;
+  else document.documentElement.dataset.accent = theme;
+}
+
+const initialAccent = readAccent();
+applyAccent(initialAccent);
+
 function readSidebarPinned(): boolean {
   try {
     return localStorage.getItem("sidebarPinned") === "true";
@@ -78,6 +109,10 @@ interface UiState {
   /** Minimum card width in px, remembered across restarts. */
   cardSize: number;
   setCardSize: (px: number) => void;
+
+  /** Accent theme, persisted on this PC. */
+  accent: AccentTheme;
+  setAccent: (theme: AccentTheme) => void;
 
   /** Sort per page, remembered across restarts. */
   sorts: Record<SortScope, SortPref>;
@@ -129,6 +164,17 @@ export const useUi = create<UiState>((set, get) => ({
     set({ cardSize: px });
   },
 
+  accent: initialAccent,
+  setAccent: (accent) => {
+    applyAccent(accent);
+    try {
+      localStorage.setItem("accentTheme", accent);
+    } catch {
+      /* storage unavailable */
+    }
+    set({ accent });
+  },
+
   sorts: { folder: readSort("folder"), label: readSort("label") },
   setSort: (scope, pref) => {
     try {
@@ -160,3 +206,14 @@ export const useUi = create<UiState>((set, get) => ({
 }));
 
 export const toastError = (e: unknown) => useUi.getState().toast(String(e), "error");
+
+// Keep accent theme synchronized across windows (main window and tray panel).
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key === "accentTheme") {
+      const next = readAccent();
+      applyAccent(next);
+      useUi.setState({ accent: next });
+    }
+  });
+}

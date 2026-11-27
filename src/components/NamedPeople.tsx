@@ -9,6 +9,7 @@ import { personName } from "../lib/faces";
 import { formatTotalDuration, fromLibrary, relativeTime, thumbUrl } from "../lib/format";
 import { PersonAvatar } from "./PersonPicker";
 import { PersonCardsSkeleton } from "./Skeleton";
+import { SelectMenu } from "./ui";
 import { playItem } from "./VideoGrid";
 
 type Sort = "videos" | "recent" | "left" | "watched" | "name" | "named";
@@ -78,7 +79,7 @@ function PersonCard({ s }: { s: PersonSummary }) {
     // The whole card opens their page; the links inside keep it reachable by keyboard.
     <article
       onClick={() => navigate(`/people/${person.id}`)}
-      className="group/card flex cursor-pointer flex-col gap-3.5 rounded-[18px] border border-zinc-800 bg-zinc-900/60 p-[18px] transition hover:border-violet-500/60 hover:bg-zinc-900"
+      className="surface-card group/card flex cursor-pointer flex-col gap-3.5 rounded-[18px] border border-zinc-800/90 bg-zinc-900/60 p-[18px] transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-500/50 hover:bg-zinc-900/90 hover:shadow-lg hover:shadow-black/35"
     >
       <div className="flex items-center gap-5">
         <Link to={`/people/${person.id}`} className="shrink-0">
@@ -195,20 +196,7 @@ export function NamedPeople({ named, faceGrid }: { named: Person[]; faceGrid: (p
           <h2 className="text-[17px] font-semibold text-zinc-50">Your people</h2>
           <span className="text-[13px] text-zinc-400">{named.length}</span>
           <span className="flex-1" />
-          <label className="flex items-center gap-2 text-[13px] text-zinc-400">
-            Sort
-            <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value as Sort)}
-              className="rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-[13px] text-zinc-100 outline-none focus:border-violet-500"
-            >
-              {SORTS.map(([v, label]) => (
-                <option key={v} value={v}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SelectMenu label="Sort" value={sort} options={SORTS} onChange={setSort} />
           <div role="group" aria-label="View" className="flex gap-0.5 rounded-lg border border-zinc-800 bg-zinc-900/60 p-0.5">
             {(
               [

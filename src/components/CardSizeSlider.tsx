@@ -21,7 +21,7 @@ export function CardSizeSlider() {
         value={value}
         onChange={(e) => setCardSize(Number(e.target.value))}
         onDoubleClick={() => setCardSize(CARD_SIZE.default)}
-        className="w-20 accent-zinc-300"
+        className="w-20"
       />
       <svg className="size-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         <rect x="3" y="3" width="18" height="18" rx="2" />

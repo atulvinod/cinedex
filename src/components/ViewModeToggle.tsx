@@ -13,12 +13,15 @@ export function ViewModeToggle({ value, onChange }: { value?: ViewMode; onChange
   const current = value ?? viewMode;
   const set = onChange ?? setViewMode;
   return (
-    <div className="ml-1 flex rounded-md bg-zinc-900 p-0.5">
+    <div className="ml-1 flex gap-0.5 rounded-lg border border-zinc-800 bg-zinc-900/70 p-0.5">
       {(["grid", "list"] as const).map((m) => (
         <button
           key={m}
           onClick={() => set(m)}
-          className={clsx("rounded p-1.5", current === m ? "bg-zinc-700 text-zinc-100" : "text-subtle hover:text-zinc-200")}
+          className={clsx(
+            "rounded-md p-1.5 transition-colors",
+            current === m ? "bg-zinc-800 text-zinc-50 shadow-xs" : "text-subtle hover:text-zinc-200",
+          )}
           title={m === "grid" ? "Grid view" : "List view"}
         >
           {m === "grid" ? <LayoutGrid className="size-4" /> : <List className="size-4" />}

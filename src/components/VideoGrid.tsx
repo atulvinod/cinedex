@@ -493,11 +493,13 @@ interface CardProps {
 function Thumb({
   item,
   className,
+  zoom,
   children,
   ...mouse
 }: {
   item: CardItem;
   className?: string;
+  zoom?: boolean;
   children?: ReactNode;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
@@ -511,18 +513,27 @@ function Thumb({
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const failed = !!src && failedSrc === src;
   return (
-    <div className={clsx("relative overflow-hidden bg-gradient-to-br from-zinc-800 to-zinc-900", className)} {...mouse}>
+    <div
+      className={clsx(
+        "relative overflow-hidden bg-gradient-to-br from-zinc-800/90 to-zinc-900 ring-1 ring-inset ring-white/[0.06]",
+        className,
+      )}
+      {...mouse}
+    >
       {src && !failed ? (
         <img
           src={src}
           onError={() => (src === item.match?.frameUrl ? setMatchFailed(true) : setFailedSrc(src))}
-          className="size-full object-cover"
+          className={clsx(
+            "size-full object-cover",
+            zoom && "transition-transform duration-300 ease-out group-hover:scale-[1.035]",
+          )}
           draggable={false}
           loading="lazy"
         />
       ) : (
         <div className="flex size-full items-center justify-center text-subtle">
-          <Film className="size-8" strokeWidth={1.5} />
+          <Film className="size-8 opacity-75" strokeWidth={1.5} />
         </div>
       )}
       {children}
@@ -538,8 +549,10 @@ function SubtitleBadges({ item, overlay }: { item: CardItem; overlay?: boolean }
   const shown = item.subtitles.slice(0, MAX_SUB_CHIPS);
   const rest = item.subtitles.slice(MAX_SUB_CHIPS);
   const chip = clsx(
-    "inline-flex cursor-grab items-center gap-1 rounded px-1.5 py-px text-xs font-medium active:cursor-grabbing",
-    overlay ? "bg-black/70 font-semibold text-zinc-100 hover:bg-black/90" : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100",
+    "inline-flex cursor-grab items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors active:cursor-grabbing",
+    overlay
+      ? "bg-black/65 font-semibold text-zinc-100 ring-1 ring-white/10 backdrop-blur-md hover:bg-black/85"
+      : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100",
   );
   return (
     <>
@@ -573,7 +586,7 @@ function LabelSummary({ tags, onClick }: { tags: Tag[]; onClick: (e: React.Mouse
       onClick={onClick}
       onDoubleClick={(e) => e.stopPropagation()}
       title={tags.length ? `${tags.map((t) => t.name).join(", ")}\nClick to edit labels` : "Add labels"}
-      className="inline-flex max-w-full items-center gap-1 rounded bg-black/70 px-1.5 py-px text-xs font-semibold text-zinc-100 hover:bg-black/90"
+      className="inline-flex max-w-full items-center gap-1 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-semibold text-zinc-100 ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-black/85"
     >
       {first ? (
         <>
@@ -614,30 +627,38 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
     >
       <Thumb
         item={item}
+        zoom={!scrub.scrubbing}
         {...scrub.handlers}
         className={clsx(
-          "aspect-video rounded-[10px] outline outline-2 outline-offset-2 transition",
-          selected ? "outline-violet-500" : "outline-transparent group-hover:outline-violet-500/60",
+          "aspect-video rounded-xl shadow-md shadow-black/30 outline outline-2 outline-offset-2 transition-all duration-200",
+          selected
+            ? "outline-violet-500 shadow-lg shadow-violet-950/40"
+            : "outline-transparent group-hover:outline-violet-500/60 group-hover:shadow-lg group-hover:shadow-black/50",
         )}
       >
         <FrameScrubImages scrub={scrub} />
+        {/* Soft bottom vignette keeps duration and progress crisp over bright frames. */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
         {/* Selected: a filled check, not just the outline, so it doesn't rest on colour alone. */}
         {selected && (
-          <span className="absolute left-1.5 top-1.5 z-10 flex size-[22px] items-center justify-center rounded-md bg-violet-500 text-white shadow" aria-hidden="true">
+          <span className="absolute left-2 top-2 z-10 flex size-[22px] items-center justify-center rounded-md bg-violet-500 text-white shadow-md ring-1 ring-white/25" aria-hidden="true">
             <Check className="size-3.5" strokeWidth={3} />
           </span>
         )}
         {/* At rest the image only carries length, progress and the watched mark. */}
         {v?.isWatched && (
-          <span className="absolute right-1.5 top-1.5 flex size-[22px] items-center justify-center rounded-full bg-black/70" title="Watched">
+          <span
+            className="absolute right-2 top-2 flex size-[22px] items-center justify-center rounded-full bg-black/65 ring-1 ring-emerald-400/35 backdrop-blur-md"
+            title="Watched"
+          >
             <Check className="size-3.5 text-emerald-400" strokeWidth={3} />
           </span>
         )}
         {v?.durationS != null && (
           <span
             className={clsx(
-              "absolute right-1.5 rounded px-1.5 py-px text-xs font-semibold tabular-nums text-zinc-50",
-              item.match && !scrub.frame ? "bg-violet-600/90" : "bg-black/75",
+              "absolute right-2 rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-zinc-50 ring-1 ring-white/10 backdrop-blur-md",
+              item.match && !scrub.frame ? "bg-violet-600/90" : "bg-black/65",
               scrub.scrubbing ? "bottom-3.5" : "bottom-2",
             )}
             title={item.match && !scrub.frame ? `Matches at ${formatDuration(item.match.atS)}; play starts there` : undefined}
@@ -654,7 +675,7 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
         {offline && (
           <span
             className={clsx(
-              "absolute bottom-2 left-1.5 inline-flex items-center gap-1 rounded-full bg-black/80 px-2 py-0.5 text-xs font-semibold",
+              "absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 text-xs font-semibold ring-1 ring-white/10 backdrop-blur-md",
               why.missing ? "text-red-300" : "text-amber-400",
             )}
             title={why.missing ? "The drive is connected but the file isn't there. Clear these out from Tools → Drives." : undefined}
@@ -666,22 +687,22 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
         {/* Hover layer: play, plus subtitles (drag them to a player) and labels. */}
         {!offline && (
           <>
-            <div className="pointer-events-none absolute inset-0 bg-black/25 opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100" />
+            <div className="pointer-events-none absolute inset-0 bg-black/25 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100" />
             <button
               onClick={(e) => {
                 e.stopPropagation();
                 playItem(item, item.match ? { startS: item.match.atS } : {});
               }}
-              className="absolute inset-0 m-auto flex size-11 cursor-pointer items-center justify-center rounded-full bg-violet-600 text-white opacity-0 shadow-lg transition group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100 hover:scale-105"
+              className="absolute inset-0 m-auto flex size-11 scale-90 cursor-pointer items-center justify-center rounded-full bg-violet-600/90 text-white opacity-0 shadow-xl shadow-black/50 ring-1 ring-white/25 backdrop-blur-md transition-all duration-200 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:scale-100 group-has-[:focus-visible]:opacity-100 hover:!scale-110 hover:bg-violet-500"
               title={item.match ? `Play from ${formatDuration(item.match.atS)}` : progress && progress < 0.9 ? "Resume" : "Play"}
             >
               <Play className="ml-0.5 size-4 fill-current" />
             </button>
             <div
               className={clsx(
-                "absolute right-8 top-1.5 flex items-center gap-1 overflow-hidden opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100 [&>*]:shrink-0",
+                "absolute right-8 top-2 flex items-center gap-1 overflow-hidden opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100 [&>*]:shrink-0",
                 // Beside the selected check rather than on top of it.
-                selected ? "left-9" : "left-1.5",
+                selected ? "left-9" : "left-2",
               )}
             >
               <SubtitleBadges item={item} overlay />
@@ -691,14 +712,23 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
         )}
         {progress != null && progress > 0.01 && !scrub.scrubbing && !scrub.loading && (
           <div className="absolute inset-x-0 bottom-0 h-1 bg-black/60">
-            <div className="h-full bg-violet-500" style={{ width: `${progress * 100}%` }} />
+            <div
+              className="h-full bg-gradient-to-r from-violet-600 to-violet-400 shadow-[0_0_8px_var(--color-violet-500)]"
+              style={{ width: `${progress * 100}%` }}
+            />
           </div>
         )}
       </Thumb>
       {/* Fixed height (one title line, one line of facts), so every card in a grid is the
           same size: long lists can then be scrolled back to exactly where you were. */}
       <div className="mt-2 h-[38px] overflow-hidden px-0.5">
-        <div className={clsx("truncate text-sm leading-5", selected ? "text-violet-200" : "text-zinc-200")} title={item.name}>
+        <div
+          className={clsx(
+            "truncate text-sm font-medium leading-5 transition-colors",
+            selected ? "text-violet-200" : "text-zinc-200 group-hover:text-zinc-50",
+          )}
+          title={item.name}
+        >
           {item.name}
         </div>
         {/* Quality, size and drive always; the folder where views mix folders; resume time once started. */}
@@ -777,9 +807,11 @@ export function BulkBar() {
     <>
       <div
         onClick={(e) => e.stopPropagation()}
-        className="fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900/95 p-1.5 pl-4 shadow-2xl shadow-black/60 backdrop-blur"
+        className="animate-bar-in surface-overlay fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-zinc-700/80 bg-zinc-900/95 p-1.5 pl-3 backdrop-blur-xl"
       >
-        <span className="mr-2 text-sm font-medium text-zinc-200">{items.length} selected</span>
+        <span className="mr-1.5 inline-flex items-center gap-1.5 rounded-lg bg-violet-500/15 px-2.5 py-1 text-xs font-semibold text-violet-200">
+          {items.length} selected
+        </span>
         <Button variant="ghost" onClick={(e) => setPicker({ x: e.clientX - 120, y: e.clientY - 340 })}>
           <Tags className="size-4" /> Tags
         </Button>

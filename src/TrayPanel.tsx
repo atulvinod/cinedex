@@ -6,6 +6,7 @@ import { useEffect, type ReactNode } from "react";
 import { api } from "./api";
 import type { FacesStatus, VisualStatus } from "./api/types";
 import { AutostartSwitch } from "./components/AutostartSwitch";
+import { BrandMark } from "./components/ui";
 import { useFacesStatus } from "./lib/faces";
 import { idleIndexReason, timeLeft, useVisualFeature, useVisualStatus } from "./lib/visual";
 
@@ -46,7 +47,7 @@ function Job({
                 ? idleIndexReason(s)
                 : "Up to date";
   return (
-    <div className="rounded-lg bg-zinc-900 px-3 py-2.5">
+    <div className="surface-card rounded-xl border border-zinc-800/80 bg-zinc-900/75 px-3 py-2.5">
       <div className="flex items-center gap-2">
         <span className="text-violet-400">{icon}</span>
         <span className="text-[13px] font-medium text-zinc-100">{title}</span>
@@ -56,7 +57,7 @@ function Job({
             {s.state === "stopped" ? (
               <button
                 onClick={onStart}
-                className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
               >
                 <Play className="size-3" /> Start
               </button>
@@ -64,7 +65,7 @@ function Job({
               <>
                 <button
                   onClick={s.state === "running" ? onPause : onStart}
-                  className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                  className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
                 >
                   {s.state === "running" ? <Pause className="size-3" /> : <Play className="size-3" />}{" "}
                   {s.state === "running" ? "Pause" : "Resume"}
@@ -72,7 +73,7 @@ function Job({
                 <button
                   onClick={onStop}
                   title="Stop indexing"
-                  className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                  className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
                 >
                   <Square className="size-2.5" /> Stop
                 </button>
@@ -87,7 +88,7 @@ function Job({
       {ready && (
         <>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-800">
-            <div className="h-full bg-violet-500 transition-[width]" style={{ width: `${pct}%` }} />
+            <div className="h-full rounded-full bg-gradient-to-r from-violet-600 to-violet-400 transition-[width]" style={{ width: `${pct}%` }} />
           </div>
           <div className="mt-1 flex justify-between text-xs tabular-nums text-subtle">
             <span>
@@ -123,10 +124,15 @@ export function TrayPanel() {
   const busy = !!(visual?.working || faces?.working);
 
   return (
-    <div className="flex h-screen select-none flex-col gap-2 overflow-hidden border border-zinc-800 bg-zinc-950 p-3 text-zinc-100">
+    <div className="ambient-canvas flex h-screen select-none flex-col gap-2 overflow-hidden border border-zinc-800 bg-zinc-950 p-3 text-zinc-100">
       <div className="flex items-center justify-between px-1">
-        <span className="text-sm font-semibold">Cinedex</span>
-        <span className="text-xs text-subtle">{busy ? "Indexing in the background" : "Nothing running"}</span>
+        <span className="flex items-center gap-2 text-sm font-semibold tracking-tight">
+          <BrandMark size="sm" /> Cinedex
+        </span>
+        <span className="flex items-center gap-1.5 text-xs text-subtle">
+          <span className={busy ? "size-2 animate-pulse rounded-full bg-violet-400" : "size-1.5 rounded-full bg-zinc-600"} />
+          {busy ? "Indexing" : "Idle"}
+        </span>
       </div>
       {visualOn && (
         <Job

@@ -184,13 +184,17 @@ export function QuickJump({ onClose }: { onClose: () => void }) {
 
   let lastGroup = "";
   return createPortal(
-    <div data-overlay className="fixed inset-0 z-50 flex justify-center bg-black/50 pt-[12vh]" onMouseDown={onClose}>
+    <div
+      data-overlay
+      className="animate-backdrop-in fixed inset-0 z-50 flex justify-center bg-black/60 px-4 pt-[12vh] backdrop-blur-xs"
+      onMouseDown={onClose}
+    >
       <div
-        className="flex h-fit max-h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-zinc-700/80 bg-zinc-900 shadow-2xl"
+        className="animate-overlay-in surface-overlay flex h-fit max-h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-zinc-700/80 bg-zinc-900/95 backdrop-blur-xl"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2 border-b border-zinc-800 px-4">
-          <Search className="size-4 text-subtle" />
+        <div className="flex items-center gap-2.5 border-b border-zinc-800/90 px-4">
+          <Search className="size-4 text-violet-400" />
           <input
             autoFocus
             value={text}
@@ -199,8 +203,11 @@ export function QuickJump({ onClose }: { onClose: () => void }) {
             placeholder="Jump to a folder, label, video or page…"
             className="w-full bg-transparent py-3.5 text-sm text-zinc-100 outline-none placeholder:text-subtle"
           />
+          <kbd className="shrink-0 rounded-md border border-zinc-700/80 bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[11px] text-subtle">
+            Esc
+          </kbd>
         </div>
-        <div ref={listRef} className="overflow-y-auto py-1">
+        <div ref={listRef} className="overflow-y-auto p-1.5">
           {entries.length === 0 && (
             <div className="px-4 py-8 text-center text-sm text-subtle">
               {needle.length === 1 ? "Keep typing…" : "Nothing matches"}
@@ -211,30 +218,35 @@ export function QuickJump({ onClose }: { onClose: () => void }) {
             lastGroup = e.group;
             return (
               <div key={e.key}>
-                {header && <div className="px-4 pb-1 pt-2.5 text-xs font-semibold uppercase tracking-wider text-subtle">{header}</div>}
+                {header && <div className="px-3 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wider text-subtle">{header}</div>}
                 <button
                   data-index={i}
                   onMouseMove={() => setActive(i)}
                   onClick={(ev) => e.run(ev.shiftKey)}
                   className={clsx(
-                    "flex w-full items-center gap-3 px-4 py-2 text-left text-sm",
-                    i === active ? "bg-violet-600/25 text-zinc-50" : "text-zinc-300",
+                    "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors",
+                    i === active ? "bg-violet-600/20 text-zinc-50 ring-1 ring-inset ring-violet-500/30" : "text-zinc-300",
                   )}
                 >
                   {e.icon}
                   <span className="min-w-0 flex-1 truncate">{e.label}</span>
                   {e.detail && <span className="max-w-[45%] shrink-0 truncate text-xs text-subtle">{e.detail}</span>}
-                  {i === active && <CornerDownLeft className="size-3.5 shrink-0 text-subtle" />}
+                  {i === active && <CornerDownLeft className="size-3.5 shrink-0 text-violet-300" />}
                 </button>
               </div>
             );
           })}
         </div>
-        <div className="flex gap-4 border-t border-zinc-800 px-4 py-2 text-xs text-subtle">
-          <span>↑↓ move</span>
-          <span>Enter open / play</span>
-          <span>Shift+Enter show a video in its folder</span>
-          <span className="ml-auto">Esc close</span>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-zinc-800/90 bg-zinc-950/40 px-4 py-2 text-xs text-subtle">
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="rounded border border-zinc-700/80 bg-zinc-800/80 px-1 font-mono text-[11px] text-zinc-300">↑↓</kbd> move
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="rounded border border-zinc-700/80 bg-zinc-800/80 px-1 font-mono text-[11px] text-zinc-300">Enter</kbd> open / play
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="rounded border border-zinc-700/80 bg-zinc-800/80 px-1 font-mono text-[11px] text-zinc-300">Shift+Enter</kbd> show in folder
+          </span>
         </div>
       </div>
     </div>,

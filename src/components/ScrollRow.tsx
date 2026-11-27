@@ -3,9 +3,9 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 /**
- * A sideways-scrolling row without a scrollbar: round chevrons at either end page through it,
- * shown while the pointer is over the row and there's more that way. Trackpad and
- * Shift+wheel scrolling still work.
+ * A sideways-scrolling row without a scrollbar: edge fade masks + round frosted chevrons at either
+ * end page through it, shown while the pointer is over the row and there's more that way. Trackpad
+ * and Shift+wheel scrolling still work.
  */
 export function ScrollRow({ children, className }: { children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -48,9 +48,11 @@ export function ScrollRow({ children, className }: { children: ReactNode; classN
       tabIndex={shown ? 0 : -1}
       className={clsx(
         // Centred on the thumbnails (cards are 16rem wide, so thumbnails are 9rem tall).
-        "absolute top-[4.5rem] z-10 flex size-9 -translate-y-1/2 items-center justify-center rounded-full border border-zinc-700 bg-zinc-900/95 text-zinc-200 shadow-lg shadow-black/50 transition-opacity hover:bg-zinc-800 hover:text-white",
+        "surface-overlay absolute top-[4.5rem] z-20 flex size-9 -translate-y-1/2 items-center justify-center rounded-full border border-zinc-700/80 bg-zinc-900/85 text-zinc-200 backdrop-blur-md transition-all duration-200 hover:scale-105 hover:border-zinc-500 hover:bg-zinc-800 hover:text-white",
         dir < 0 ? "-left-3" : "-right-3",
-        shown ? "opacity-0 group-hover/row:opacity-100 group-focus-visible/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 focus-visible:opacity-100" : "pointer-events-none opacity-0",
+        shown
+          ? "opacity-0 group-hover/row:opacity-100 group-focus-visible/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 focus-visible:opacity-100"
+          : "pointer-events-none opacity-0",
       )}
     >
       {dir < 0 ? <ChevronLeft className="size-5" /> : <ChevronRight className="size-5" />}
@@ -62,6 +64,21 @@ export function ScrollRow({ children, className }: { children: ReactNode; classN
       <div ref={ref} onScroll={update} className={clsx("no-scrollbar overflow-x-auto", className)}>
         {children}
       </div>
+      {/* Subtle left/right gradient masks so cards fade smoothly instead of hard-clipping. */}
+      <div
+        aria-hidden="true"
+        className={clsx(
+          "pointer-events-none absolute inset-y-0 -left-1 z-10 w-10 bg-gradient-to-r from-zinc-950 via-zinc-950/65 to-transparent transition-opacity duration-200",
+          edges.left ? "opacity-100" : "opacity-0",
+        )}
+      />
+      <div
+        aria-hidden="true"
+        className={clsx(
+          "pointer-events-none absolute inset-y-0 -right-1 z-10 w-10 bg-gradient-to-l from-zinc-950 via-zinc-950/65 to-transparent transition-opacity duration-200",
+          edges.right ? "opacity-100" : "opacity-0",
+        )}
+      />
       {chevron(-1, edges.left)}
       {chevron(1, edges.right)}
     </div>

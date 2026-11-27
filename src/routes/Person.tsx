@@ -9,7 +9,7 @@ import { CardSizeSlider } from "../components/CardSizeSlider";
 import { MergePeopleDialog } from "../components/MergePeopleDialog";
 import { PersonAvatar } from "../components/PersonPicker";
 import { Skeleton, VideoGridSkeleton } from "../components/Skeleton";
-import { Button, ContextMenu, EmptyState, Modal } from "../components/ui";
+import { Button, ContextMenu, EmptyState, Modal, SelectMenu } from "../components/ui";
 import { playItem, VideoGrid } from "../components/VideoGrid";
 import { faceUrl, fromAppearance, personName } from "../lib/faces";
 import { formatTotalDuration, fromLibrary, progressOf, relativeTime } from "../lib/format";
@@ -119,7 +119,7 @@ function Stat({ value, label }: { value: ReactNode; label: string }) {
 
 function SideCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-[18px]">
+    <section className="surface-card rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-[18px]">
       <h2 className="mb-3 text-sm font-semibold text-zinc-50">{title}</h2>
       {children}
     </section>
@@ -246,8 +246,8 @@ export function PersonPage() {
     <div>
       <section
         aria-label="Person"
-        className="relative mb-7 mt-5 overflow-hidden rounded-[20px] border border-zinc-800"
-        style={{ background: "radial-gradient(120% 140% at 0% 0%, #2e1065 0%, #18181b 45%, #111113 100%)" }}
+        className="surface-card relative mb-7 mt-5 overflow-hidden rounded-[20px] border border-zinc-800/90"
+        style={{ background: "radial-gradient(120% 140% at 0% 0%, var(--color-violet-950) 0%, #18181b 45%, #111113 100%)" }}
       >
         <button
           onClick={() => navigate("/people")}
@@ -453,20 +453,7 @@ export function PersonPage() {
                   ))}
                 </div>
                 <span className="flex-1" />
-                <label className="flex items-center gap-2 text-[13px] text-zinc-400">
-                  Sort
-                  <select
-                    value={sort}
-                    onChange={(e) => setSort(e.target.value as Sort)}
-                    className="rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-[13px] text-zinc-100 outline-none focus:border-violet-500"
-                  >
-                    {SORTS.map(([v, label]) => (
-                      <option key={v} value={v}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <SelectMenu label="Sort" value={sort} options={SORTS} onChange={setSort} />
                 <CardSizeSlider />
               </div>
               {!sorted.length && <div className="py-12 text-center text-sm text-subtle">No videos here.</div>}

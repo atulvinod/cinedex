@@ -267,9 +267,9 @@ function FolderBulkBar({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900/95 p-1.5 pl-4 shadow-2xl shadow-black/60 backdrop-blur"
+      className="animate-bar-in surface-overlay fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-zinc-700/80 bg-zinc-900/95 p-1.5 pl-3 backdrop-blur-xl"
     >
-      <span className="mr-2 text-sm font-medium text-zinc-200">
+      <span className="mr-1.5 inline-flex items-center rounded-lg bg-violet-500/15 px-2.5 py-1 text-xs font-semibold text-violet-200">
         {count} folder{count === 1 ? "" : "s"} selected
       </span>
       {count < total && (

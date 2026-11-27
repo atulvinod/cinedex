@@ -65,9 +65,9 @@ function Section({ title, count, children }: { title: string; count?: number; ch
 
 function Fact({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="min-w-0">
-      <dt className="text-xs text-subtle">{label}</dt>
-      <dd className="mt-0.5 truncate text-sm text-zinc-100">{value || "—"}</dd>
+    <div className="min-w-0 rounded-lg border border-zinc-800/75 bg-zinc-950/45 px-2.5 py-2">
+      <dt className="text-[11px] font-medium text-subtle">{label}</dt>
+      <dd className="mt-0.5 truncate text-[13px] font-medium text-zinc-100">{value || "—"}</dd>
     </div>
   );
 }
@@ -233,7 +233,7 @@ export function DetailPanel() {
   return (
     <div
       className={clsx(
-        "fixed bottom-3 right-3 top-[68px] z-30 flex w-[360px] overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl shadow-black/60 transition-transform duration-200 ease-out",
+        "surface-overlay fixed bottom-3 right-3 top-[68px] z-30 flex w-[364px] overflow-hidden rounded-2xl border border-zinc-700/80 bg-zinc-900/95 backdrop-blur-xl transition-transform duration-200 ease-out",
         open ? "translate-x-0" : "translate-x-[calc(100%+1rem)]",
       )}
     >
@@ -291,237 +291,282 @@ function PanelContent({ item }: { item: CardItem }) {
   const { data: frames } = usePreviewFrames(v, useSettled(id) && !offline);
   const peeked = peek != null ? frames?.[peek] : undefined;
 
+  const ambientSrc = peeked?.url ?? src;
+
   return (
     <aside
       aria-label="Video details"
       onClick={(e) => e.stopPropagation()}
-      className="flex w-full flex-col gap-4 overflow-y-auto px-5 py-4"
+      className="relative flex h-full w-full flex-col overflow-hidden"
     >
-      <div className="flex items-center justify-between">
+      {/* Subtle ambient color bleed derived from the video thumbnail. */}
+      {ambientSrc && !offline && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-56 overflow-hidden">
+          <img
+            src={ambientSrc}
+            alt=""
+            className="size-full scale-125 object-cover opacity-25 blur-3xl saturate-150 transition-opacity duration-300"
+            draggable={false}
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-zinc-900/35 via-zinc-900/70 to-zinc-900" />
+        </div>
+      )}
+
+      {/* Sticky header */}
+      <div className="relative z-10 flex shrink-0 items-center justify-between border-b border-zinc-800/70 bg-zinc-900/60 px-5 py-3 backdrop-blur-md">
         <span className="text-xs font-semibold uppercase tracking-wider text-subtle">Details</span>
         <button onClick={clearSelection} className={iconBtn} title="Close (Esc)">
           <X className="size-4" />
         </button>
       </div>
 
-      <div className="relative aspect-video shrink-0 overflow-hidden rounded-[10px] bg-gradient-to-br from-zinc-800 to-zinc-900">
-        {peeked ? (
-          <img src={peeked.url} className="size-full object-cover" draggable={false} />
-        ) : src ? (
-          <img src={src} className={clsx("size-full object-cover", offline && "opacity-40 grayscale")} draggable={false} />
-        ) : (
-          <div className="flex size-full items-center justify-center text-subtle">
-            <Film className="size-10" strokeWidth={1.5} />
-          </div>
-        )}
-        {peeked && v?.durationS != null && (
-          <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-px text-xs font-semibold tabular-nums text-zinc-50">
-            {formatDuration(peeked.atS)} / {formatDuration(v.durationS)}
-          </span>
-        )}
-        {progress != null && progress > 0.01 && !peeked && (
-          <div className="absolute inset-x-0 bottom-0 h-[3px] bg-black/60">
-            <div className="h-full bg-violet-500" style={{ width: `${progress * 100}%` }} />
-          </div>
-        )}
-      </div>
-      {!!frames?.length && (
-        <div className="-mt-2 grid grid-cols-5 gap-1" onMouseLeave={() => setPeek(null)}>
-          {frames.map((f, i) => (
-            <button
-              key={f.url}
-              onMouseEnter={() => setPeek(i)}
-              onClick={() => playItem(current, { startS: f.atS })}
-              className="aspect-video overflow-hidden rounded outline-2 outline-offset-1 outline-transparent hover:outline-violet-400"
-              title={`Play from ${formatDuration(f.atS)}`}
-            >
-              <img src={f.url} className="size-full object-cover" draggable={false} />
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div>
-        <h2 className="select-text break-words text-lg font-semibold leading-snug text-zinc-50">{name}</h2>
-        {path && (
-          <div className="mt-1 select-text break-all text-xs text-subtle" title={path}>
-            {parentFolder(path)}
-          </div>
-        )}
-      </div>
-
-      <div className="flex items-center gap-2">
-        <button
-          disabled={offline}
-          onClick={() => playItem(current)}
-          className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-violet-600 px-3 text-sm font-semibold text-white hover:bg-violet-500 disabled:opacity-40"
-        >
-          <Play className="size-4 fill-current" />
-          {offline ? why.label : resumable ? `Resume from ${formatDuration(v!.lastPositionS!)}` : "Play"}
-        </button>
-        {resumable && !offline && (
-          <button onClick={() => playItem(current, { fromStart: true })} className="flex size-10 items-center justify-center rounded-lg bg-zinc-800 text-zinc-200 hover:bg-zinc-700" title="Play from the start">
-            <RotateCcw className="size-4" />
-          </button>
-        )}
-        <button
-          onClick={() => markWatched([current], !v?.isWatched)}
-          className={clsx("flex size-10 items-center justify-center rounded-lg hover:bg-zinc-700", v?.isWatched ? "bg-emerald-500/15 text-emerald-300" : "bg-zinc-800 text-zinc-200")}
-          title={v?.isWatched ? "Watched; click to mark unwatched" : "Mark as watched"}
-        >
-          <Check className="size-4" />
-        </button>
-        <button
-          onClick={() => (onList ? removeFromWatchlist({ videoIds: [id!] }) : addToWatchlist({ videos: [current] }))}
-          className={clsx("flex size-10 items-center justify-center rounded-lg hover:bg-zinc-700", onList ? "bg-violet-500/15 text-violet-300" : "bg-zinc-800 text-zinc-200")}
-          title={onList ? "On the watchlist; click to remove" : "Add to watchlist"}
-        >
-          {onList ? <ListChecks className="size-4" /> : <ListPlus className="size-4" />}
-        </button>
-      </div>
-
-      <dl className="grid grid-cols-3 gap-x-3 gap-y-3">
-        <Fact label="Length" value={v?.durationS != null ? formatDuration(v.durationS) : null} />
-        <Fact label="Quality" value={quality} />
-        <Fact label="Size" value={formatSize(v?.size ?? item.size)} />
-        <Fact label="Added" value={details?.firstSeen ? new Date(details.firstSeen).toLocaleDateString() : null} />
-        <Fact label="Last played" value={v?.lastWatchedAt ? relativeTime(v.lastWatchedAt) : "Never"} />
-        <Fact label="Played" value={details ? `${details.plays} time${details.plays === 1 ? "" : "s"}` : null} />
-      </dl>
-
-      <Section title="Labels">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {v?.tags.map((t) => <TagChip key={t.id} tag={t} />)}
-          <button
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              setPicker({ x: r.left - 120, y: r.bottom + 4 });
-            }}
-            className="rounded-full border border-dashed border-zinc-700 px-2.5 py-0.5 text-xs text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
-          >
-            {v?.tags.length ? "Edit" : "+ Add"}
-          </button>
-        </div>
-      </Section>
-
-      <Section title="Subtitle">
-        {details?.subtitleLink ? (
-          <div className="flex items-center gap-2 rounded-lg border border-zinc-800 px-2.5 py-2">
-            <Captions className={clsx("size-4 shrink-0", details.subtitleLink.exists ? "text-sky-400" : "text-amber-400")} />
-            <div className="min-w-0 flex-1" title={details.subtitleLink.path}>
-              <div className="truncate text-[13px] text-zinc-200">{fileName(details.subtitleLink.path)}</div>
-              <div className={clsx("truncate text-xs", details.subtitleLink.exists ? "text-subtle" : "text-amber-300")}>
-                {details.subtitleLink.exists ? "Loads every time this video plays" : "File not found: moved, deleted or its drive isn't connected"}
-              </div>
+      {/* Scrollable body */}
+      <div className="relative z-10 flex flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+        <div className="relative aspect-video shrink-0 overflow-hidden rounded-xl bg-gradient-to-br from-zinc-800/90 to-zinc-900 shadow-lg shadow-black/40 ring-1 ring-inset ring-white/10">
+          {peeked ? (
+            <img src={peeked.url} className="size-full object-cover" draggable={false} />
+          ) : src ? (
+            <img src={src} className={clsx("size-full object-cover", offline && "opacity-40 grayscale")} draggable={false} />
+          ) : (
+            <div className="flex size-full items-center justify-center text-subtle">
+              <Film className="size-10 opacity-75" strokeWidth={1.5} />
             </div>
-            <button onClick={() => pickAndLinkSubtitle(qc, current)} className={iconBtn} title="Link a different subtitle">
-              <Pencil className="size-3.5" />
-            </button>
-            <button onClick={() => id != null && unlinkSubtitle(qc, id)} className={iconBtn} title="Unlink">
-              <X className="size-3.5" />
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {/* Subtitles in the video's folder, its own first: one click links one. */}
-            {folderSubs.length > 0 && (
-              <ul className="divide-y divide-zinc-800/70 rounded-lg border border-zinc-800">
-                {(allSubs ? folderSubs : folderSubs.slice(0, SUGGESTED_SUBS)).map((s) => (
-                  <li key={s.path}>
-                    <button
-                      onClick={() => linkSubtitle(qc, current, s.path)}
-                      className="group/sub flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-zinc-800/60"
-                      title={`${s.path}
-Link it: load it every time this video plays`}
-                    >
-                      <Captions className={clsx("size-3.5 shrink-0", s.matches ? "text-sky-400" : "text-subtle")} />
-                      <span className="min-w-0 flex-1 truncate text-[13px] text-zinc-200">{s.name}</span>
-                      {s.matches && (
-                        <span className="shrink-0 rounded bg-sky-500/15 px-1.5 text-xs font-medium text-sky-300">
-                          {s.lang ? s.lang.toUpperCase() : "Same name"}
-                        </span>
-                      )}
-                      <span className="shrink-0 text-xs text-violet-300 opacity-0 group-hover/sub:opacity-100 group-focus-visible/sub:opacity-100 group-has-[:focus-visible]/sub:opacity-100">Link</span>
-                    </button>
-                  </li>
-                ))}
-                {folderSubs.length > SUGGESTED_SUBS && (
-                  <li>
-                    <button
-                      onClick={() => setAllSubs((a) => !a)}
-                      className="w-full px-2.5 py-1.5 text-left text-xs text-subtle hover:text-zinc-300"
-                    >
-                      {allSubs ? "Show fewer" : `Show all ${folderSubs.length} in this folder`}
-                    </button>
-                  </li>
+          )}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+          {peeked && v?.durationS != null && (
+            <span className="absolute bottom-2 right-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-zinc-50 ring-1 ring-white/10 backdrop-blur-md">
+              {formatDuration(peeked.atS)} / {formatDuration(v.durationS)}
+            </span>
+          )}
+          {progress != null && progress > 0.01 && !peeked && (
+            <div className="absolute inset-x-0 bottom-0 h-1 bg-black/60">
+              <div
+                className="h-full bg-gradient-to-r from-violet-600 to-violet-400 shadow-[0_0_8px_var(--color-violet-500)]"
+                style={{ width: `${progress * 100}%` }}
+              />
+            </div>
+          )}
+        </div>
+        {!!frames?.length && (
+          <div className="-mt-2 grid grid-cols-5 gap-1.5" onMouseLeave={() => setPeek(null)}>
+            {frames.map((f, i) => (
+              <button
+                key={f.url}
+                onMouseEnter={() => setPeek(i)}
+                onClick={() => playItem(current, { startS: f.atS })}
+                className={clsx(
+                  "aspect-video overflow-hidden rounded-md ring-1 ring-inset transition-all duration-150",
+                  peek === i
+                    ? "scale-[1.04] ring-2 ring-violet-400 shadow-md"
+                    : peek != null
+                      ? "opacity-60 ring-white/10 hover:opacity-100"
+                      : "ring-white/10 hover:ring-violet-400/80",
                 )}
-              </ul>
-            )}
-            <button
-              onClick={() => pickAndLinkSubtitle(qc, current)}
-              className="rounded-full border border-dashed border-zinc-700 px-2.5 py-0.5 text-xs text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
-              title="Choose a subtitle file to load every time this video plays"
-            >
-              + Link a subtitle…
-            </button>
+                title={`Play from ${formatDuration(f.atS)}`}
+              >
+                <img src={f.url} className="size-full object-cover" draggable={false} />
+              </button>
+            ))}
           </div>
         )}
-      </Section>
 
-      {details && details.copies.length + details.versions.length > 0 && v && (
-        <Section title="Other versions" count={details.copies.length + details.versions.length}>
-          <ul className="divide-y divide-zinc-800/70 rounded-lg border border-zinc-800 px-2.5">
-            {details.copies.map((p) => (
-              <VersionRow key={p} video={v} path={p} note={`Identical copy · on ${p.slice(0, 2).toUpperCase()}`} />
-            ))}
-            {details.versions.map((o) => (
-              <VersionRow
-                key={o.id}
-                video={o}
-                path={o.path!}
-                note={[resolutionLabel(o.width, o.height), formatSize(o.size), `on ${o.path!.slice(0, 2).toUpperCase()}`].filter(Boolean).join(" · ")}
-              />
-            ))}
-          </ul>
+        <div>
+          <h2 className="select-text break-words text-lg font-bold leading-snug tracking-tight text-zinc-50">{name}</h2>
+          {path && (
+            <div className="mt-1 select-text break-all text-xs text-subtle" title={path}>
+              {parentFolder(path)}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            disabled={offline}
+            onClick={() => playItem(current)}
+            className="flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-violet-600 px-3 text-sm font-semibold text-white shadow-sm shadow-violet-950/50 ring-1 ring-inset ring-white/15 transition-all hover:bg-violet-500 active:scale-[0.98] disabled:opacity-40"
+          >
+            <Play className="size-4 fill-current" />
+            {offline ? why.label : resumable ? `Resume from ${formatDuration(v!.lastPositionS!)}` : "Play"}
+          </button>
+          {resumable && !offline && (
+            <button
+              onClick={() => playItem(current, { fromStart: true })}
+              className="flex size-10 items-center justify-center rounded-xl border border-zinc-700/70 bg-zinc-800/90 text-zinc-200 transition-colors hover:bg-zinc-700"
+              title="Play from the start"
+            >
+              <RotateCcw className="size-4" />
+            </button>
+          )}
+          <button
+            onClick={() => markWatched([current], !v?.isWatched)}
+            className={clsx(
+              "flex size-10 items-center justify-center rounded-xl border transition-colors",
+              v?.isWatched
+                ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                : "border-zinc-700/70 bg-zinc-800/90 text-zinc-200 hover:bg-zinc-700",
+            )}
+            title={v?.isWatched ? "Watched; click to mark unwatched" : "Mark as watched"}
+          >
+            <Check className="size-4" />
+          </button>
+          <button
+            onClick={() => (onList ? removeFromWatchlist({ videoIds: [id!] }) : addToWatchlist({ videos: [current] }))}
+            className={clsx(
+              "flex size-10 items-center justify-center rounded-xl border transition-colors",
+              onList
+                ? "border-violet-500/35 bg-violet-500/15 text-violet-300 hover:bg-violet-500/25"
+                : "border-zinc-700/70 bg-zinc-800/90 text-zinc-200 hover:bg-zinc-700",
+            )}
+            title={onList ? "On the watchlist; click to remove" : "Add to watchlist"}
+          >
+            {onList ? <ListChecks className="size-4" /> : <ListPlus className="size-4" />}
+          </button>
+        </div>
+
+        <dl className="grid grid-cols-3 gap-2">
+          <Fact label="Length" value={v?.durationS != null ? formatDuration(v.durationS) : null} />
+          <Fact label="Quality" value={quality} />
+          <Fact label="Size" value={formatSize(v?.size ?? item.size)} />
+          <Fact label="Added" value={details?.firstSeen ? new Date(details.firstSeen).toLocaleDateString() : null} />
+          <Fact label="Last played" value={v?.lastWatchedAt ? relativeTime(v.lastWatchedAt) : "Never"} />
+          <Fact label="Played" value={details ? `${details.plays} time${details.plays === 1 ? "" : "s"}` : null} />
+        </dl>
+
+        <Section title="Labels">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {v?.tags.map((t) => <TagChip key={t.id} tag={t} />)}
+            <button
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setPicker({ x: r.left - 120, y: r.bottom + 4 });
+              }}
+              className="rounded-full border border-dashed border-zinc-700 px-2.5 py-0.5 text-xs text-zinc-400 transition-colors hover:border-zinc-500 hover:text-zinc-200"
+            >
+              {v?.tags.length ? "Edit" : "+ Add"}
+            </button>
+          </div>
         </Section>
-      )}
 
-      <PeopleInVideo id={id} item={current} />
-
-      {id != null && visualOn && <LooksLike id={id} />}
-
-      {!!details?.history.length && (
-        <Section title="History" count={details.history.length}>
-          <ul className="space-y-1 text-[13px]">
-            {details.history.map((s) => (
-              <li key={s.startedAt} className="flex justify-between gap-3">
-                <span className="text-zinc-300">{sessionDate(s.startedAt)}</span>
-                <span className="text-subtle">watched {watched(s.seconds)}</span>
-              </li>
-            ))}
-          </ul>
+        <Section title="Subtitle">
+          {details?.subtitleLink ? (
+            <div className="flex items-center gap-2 rounded-xl border border-zinc-800/90 bg-zinc-950/40 px-2.5 py-2">
+              <Captions className={clsx("size-4 shrink-0", details.subtitleLink.exists ? "text-sky-400" : "text-amber-400")} />
+              <div className="min-w-0 flex-1" title={details.subtitleLink.path}>
+                <div className="truncate text-[13px] text-zinc-200">{fileName(details.subtitleLink.path)}</div>
+                <div className={clsx("truncate text-xs", details.subtitleLink.exists ? "text-subtle" : "text-amber-300")}>
+                  {details.subtitleLink.exists ? "Loads every time this video plays" : "File not found: moved, deleted or its drive isn't connected"}
+                </div>
+              </div>
+              <button onClick={() => pickAndLinkSubtitle(qc, current)} className={iconBtn} title="Link a different subtitle">
+                <Pencil className="size-3.5" />
+              </button>
+              <button onClick={() => id != null && unlinkSubtitle(qc, id)} className={iconBtn} title="Unlink">
+                <X className="size-3.5" />
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {/* Subtitles in the video's folder, its own first: one click links one. */}
+              {folderSubs.length > 0 && (
+                <ul className="divide-y divide-zinc-800/70 rounded-xl border border-zinc-800/90 bg-zinc-950/35">
+                  {(allSubs ? folderSubs : folderSubs.slice(0, SUGGESTED_SUBS)).map((s) => (
+                    <li key={s.path}>
+                      <button
+                        onClick={() => linkSubtitle(qc, current, s.path)}
+                        className="group/sub flex w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-zinc-800/60"
+                        title={`${s.path}
+Link it: load it every time this video plays`}
+                      >
+                        <Captions className={clsx("size-3.5 shrink-0", s.matches ? "text-sky-400" : "text-subtle")} />
+                        <span className="min-w-0 flex-1 truncate text-[13px] text-zinc-200">{s.name}</span>
+                        {s.matches && (
+                          <span className="shrink-0 rounded bg-sky-500/15 px-1.5 text-xs font-medium text-sky-300">
+                            {s.lang ? s.lang.toUpperCase() : "Same name"}
+                          </span>
+                        )}
+                        <span className="shrink-0 text-xs text-violet-300 opacity-0 group-hover/sub:opacity-100 group-focus-visible/sub:opacity-100 group-has-[:focus-visible]/sub:opacity-100">Link</span>
+                      </button>
+                    </li>
+                  ))}
+                  {folderSubs.length > SUGGESTED_SUBS && (
+                    <li>
+                      <button
+                        onClick={() => setAllSubs((a) => !a)}
+                        className="w-full px-2.5 py-1.5 text-left text-xs text-subtle hover:text-zinc-300"
+                      >
+                        {allSubs ? "Show fewer" : `Show all ${folderSubs.length} in this folder`}
+                      </button>
+                    </li>
+                  )}
+                </ul>
+              )}
+              <button
+                onClick={() => pickAndLinkSubtitle(qc, current)}
+                className="rounded-full border border-dashed border-zinc-700 px-2.5 py-0.5 text-xs text-zinc-400 transition-colors hover:border-zinc-500 hover:text-zinc-200"
+                title="Choose a subtitle file to load every time this video plays"
+              >
+                + Link a subtitle…
+              </button>
+            </div>
+          )}
         </Section>
-      )}
 
-      <div className="mt-auto flex gap-1.5 border-t border-zinc-800/80 pt-3">
+        {details && details.copies.length + details.versions.length > 0 && v && (
+          <Section title="Other versions" count={details.copies.length + details.versions.length}>
+            <ul className="divide-y divide-zinc-800/70 rounded-xl border border-zinc-800/90 bg-zinc-950/35 px-2.5">
+              {details.copies.map((p) => (
+                <VersionRow key={p} video={v} path={p} note={`Identical copy · on ${p.slice(0, 2).toUpperCase()}`} />
+              ))}
+              {details.versions.map((o) => (
+                <VersionRow
+                  key={o.id}
+                  video={o}
+                  path={o.path!}
+                  note={[resolutionLabel(o.width, o.height), formatSize(o.size), `on ${o.path!.slice(0, 2).toUpperCase()}`].filter(Boolean).join(" · ")}
+                />
+              ))}
+            </ul>
+          </Section>
+        )}
+
+        <PeopleInVideo id={id} item={current} />
+
+        {id != null && visualOn && <LooksLike id={id} />}
+
+        {!!details?.history.length && (
+          <Section title="History" count={details.history.length}>
+            <ul className="space-y-1 text-[13px]">
+              {details.history.map((s) => (
+                <li key={s.startedAt} className="flex justify-between gap-3">
+                  <span className="text-zinc-300">{sessionDate(s.startedAt)}</span>
+                  <span className="text-subtle">watched {watched(s.seconds)}</span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+      </div>
+
+      {/* Sticky footer actions */}
+      <div className="relative z-10 flex shrink-0 gap-1.5 border-t border-zinc-800/80 bg-zinc-900/85 px-5 py-3 backdrop-blur-md">
         <button
           disabled={!path || offline}
           onClick={() => setRenaming(true)}
-          className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-zinc-800 py-1.5 text-[13px] text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/70 py-1.5 text-[13px] text-zinc-300 transition-colors hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-40"
         >
           <Pencil className="size-3.5" /> Rename
         </button>
         <button
           disabled={!path || offline}
           onClick={() => path && api.revealInExplorer(path).catch(toastError)}
-          className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-zinc-800 py-1.5 text-[13px] text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/70 py-1.5 text-[13px] text-zinc-300 transition-colors hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-40"
         >
           <FolderOpen className="size-3.5" /> Show
         </button>
         <button
           disabled={!path || offline}
           onClick={() => setDeleting(true)}
-          className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-red-950 py-1.5 text-[13px] text-red-300 hover:bg-red-500/10 disabled:opacity-40"
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-red-950/90 bg-red-950/20 py-1.5 text-[13px] text-red-300 transition-colors hover:border-red-500/40 hover:bg-red-500/15 disabled:opacity-40"
         >
           <Trash2 className="size-3.5" /> Delete
         </button>

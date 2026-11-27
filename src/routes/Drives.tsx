@@ -145,15 +145,33 @@ function DriveCard({ usage, drive, connected }: { usage: DriveUsage; drive?: Dri
   const targets = connected.filter((d) => d.path.slice(0, 2).toUpperCase() !== usage.letter);
 
   return (
-    <section className={clsx("rounded-xl border p-4", usage.connected ? "border-zinc-800/80 bg-zinc-900/40" : "border-amber-500/30 bg-amber-500/5")}>
+    <section
+      className={clsx(
+        "surface-card rounded-2xl border p-5",
+        usage.connected ? "border-zinc-800/85 bg-zinc-900/50" : "border-amber-500/35 bg-amber-500/[0.06]",
+      )}
+    >
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className={clsx("flex size-10 items-center justify-center rounded-lg", usage.connected ? "bg-zinc-800 text-zinc-300" : "bg-amber-500/15 text-amber-300")}>
+          <div
+            className={clsx(
+              "flex size-10 items-center justify-center rounded-xl ring-1 ring-inset",
+              usage.connected
+                ? "bg-zinc-800/90 text-zinc-200 ring-white/10"
+                : "bg-amber-500/15 text-amber-300 ring-amber-400/25",
+            )}
+          >
             {usage.connected ? <HardDrive className="size-5" /> : <Unplug className="size-5" />}
           </div>
           <div>
-            <div className="font-medium text-zinc-100">{drive ? `${drive.label} (${usage.letter})` : usage.letter}</div>
-            <div className={clsx("text-xs", usage.connected ? "text-emerald-400" : "text-amber-300")}>
+            <div className="font-semibold text-zinc-100">{drive ? `${drive.label} (${usage.letter})` : usage.letter}</div>
+            <div className={clsx("mt-0.5 flex items-center gap-1.5 text-xs font-medium", usage.connected ? "text-emerald-400" : "text-amber-300")}>
+              <span
+                className={clsx(
+                  "size-2 rounded-full",
+                  usage.connected ? "bg-emerald-400 shadow-[0_0_8px_#34d399]" : "bg-amber-400",
+                )}
+              />
               {usage.connected ? "Connected" : "Not connected"}
             </div>
           </div>
