@@ -20,6 +20,8 @@ pub struct TagWithCount {
     pub name: String,
     pub color: String,
     pub count: i64,
+    /// Up to three fingerprints of tagged videos that have thumbnails, for collection previews.
+    pub thumbs: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -81,16 +83,43 @@ pub async fn set_watched(state: State<'_, AppState>, video_ids: Vec<i64>, watche
 #[tauri::command]
 pub async fn list_tags(state: State<'_, AppState>) -> Result<Vec<TagWithCount>> {
     let db = state.shared.db();
+    let thumbs_dir = &state.shared.thumbs_dir;
     let mut stmt = db.prepare(
         "SELECT t.id, t.name, t.color, COUNT(vt.video_id) FROM tags t
          LEFT JOIN video_tags vt ON vt.tag_id = t.id
          GROUP BY t.id ORDER BY t.name COLLATE NOCASE",
     )?;
-    let tags = stmt
+    let mut tags: Vec<TagWithCount> = stmt
         .query_map([], |r| {
-            Ok(TagWithCount { id: r.get(0)?, name: r.get(1)?, color: r.get(2)?, count: r.get(3)? })
+            Ok(TagWithCount {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                color: r.get(2)?,
+                count: r.get(3)?,
+                thumbs: Vec::new(),
+            })
         })?
         .collect::<rusqlite::Result<_>>()?;
+
+    if !tags.is_empty() {
+        let mut by_tag: std::collections::HashMap<i64, Vec<String>> = std::collections::HashMap::new();
+        let mut tstmt = db.prepare(
+            "SELECT vt.tag_id, v.fingerprint FROM video_tags vt
+             JOIN videos v ON v.id = vt.video_id
+             ORDER BY v.size DESC",
+        )?;
+        let rows = tstmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        for row in rows {
+            let (tag_id, fp) = row?;
+            let list = by_tag.entry(tag_id).or_default();
+            if list.len() < 3 && !list.contains(&fp) && crate::library::thumb_path(thumbs_dir, &fp).exists() {
+                list.push(fp);
+            }
+        }
+        for t in &mut tags {
+            t.thumbs = by_tag.remove(&t.id).unwrap_or_default();
+        }
+    }
     Ok(tags)
 }
 

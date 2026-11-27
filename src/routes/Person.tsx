@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowLeft, Camera, Check, Eye, EyeOff, ListPlus, Merge, MoreHorizontal, PanelRightClose, PanelRightOpen, Pencil, Play, RotateCcw, Shuffle, UserMinus, Users } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ArrowLeft, Camera, Check, Eye, EyeOff, ListPlus, Merge, MoreHorizontal, PanelRightOpen, Pencil, Play, RotateCcw, Shuffle, UserMinus, Users, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import type { Appearance, CardItem, Tag } from "../api/types";
@@ -137,15 +137,6 @@ const SORTS: [Sort, string][] = [
   ["name", "Name"],
 ];
 
-/** Whether the side column (Watched, Often with, Labels) shows; remembered on this PC. */
-function readSidePanel(): boolean {
-  try {
-    return localStorage.getItem("personSidePanel") !== "hidden";
-  } catch {
-    return true;
-  }
-}
-
 /** Started but not finished: worth picking up again. */
 const inProgress = (a: Appearance) => {
   const p = progressOf(a.video);
@@ -157,6 +148,7 @@ export function PersonPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const clearSelection = useUi((s) => s.clearSelection);
+  const selectionSize = useUi((s) => s.selection.size);
   const addToWatchlist = useAddToWatchlist();
   const { data: person, isLoading } = useQuery({ queryKey: ["people", "one", id], queryFn: () => api.getPerson(id) });
   const { data: appearances = [], isLoading: loadingVideos } = useQuery({
@@ -177,15 +169,21 @@ export function PersonPage() {
       }, toastError);
   const [show, setShow] = useState<Show>("all");
   const [sort, setSort] = useState<Sort>("screen");
-  const [sidePanel, setSidePanelState] = useState(readSidePanel);
-  const setSidePanel = (shown: boolean) => {
-    setSidePanelState(shown);
-    try {
-      localStorage.setItem("personSidePanel", shown ? "shown" : "hidden");
-    } catch {
-      /* storage unavailable */
-    }
-  };
+  const [detailsOpen, setDetailsOpen] = useState(false);
+
+  // Close the floating details drawer when switching people, selecting a video, or pressing Esc.
+  useEffect(() => setDetailsOpen(false), [id]);
+  useEffect(() => {
+    if (selectionSize > 0) setDetailsOpen(false);
+  }, [selectionSize]);
+  useEffect(() => {
+    if (!detailsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDetailsOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [detailsOpen]);
 
   const appearanceOf = new Map(appearances.map((a) => [`a${a.id}`, a.id]));
   const notThem = async (item: CardItem) => {
@@ -394,121 +392,125 @@ export function PersonPage() {
       </section>
 
       {loadingVideos && (
-        <div aria-busy="true" aria-label="Loading videos" className="flex items-start gap-6">
-          <div className="min-w-0 flex-1">
-            <div className="mb-3.5 flex items-center gap-3">
-              <Skeleton className="h-6 w-20" />
-              <Skeleton className="h-8 w-56 rounded-[10px]" />
-            </div>
-            <VideoGridSkeleton layout="grid" count={8} />
+        <div aria-busy="true" aria-label="Loading videos">
+          <div className="mb-3.5 flex items-center gap-3">
+            <Skeleton className="h-6 w-20" />
+            <Skeleton className="h-8 w-56 rounded-[10px]" />
           </div>
-          {sidePanel && (
-            <aside className="flex w-[320px] shrink-0 flex-col gap-3.5">
-              <Skeleton className="h-6 w-20" />
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="rounded-xl border border-zinc-800/90 bg-zinc-900/50 p-4">
-                  <Skeleton className="mb-3 h-3 w-28" />
-                  <Skeleton className="h-16 w-full rounded-lg" />
-                </div>
-              ))}
-            </aside>
-          )}
+          <VideoGridSkeleton layout="grid" count={8} />
         </div>
       )}
 
       {!loadingVideos && (
-        <div className="flex items-start gap-6">
-          <div className="min-w-0 flex-1">
-            {resume.length > 0 && (
-              <section className="mb-8">
-                <div className="mb-3 flex items-baseline gap-2.5">
-                  <h2 className="text-[17px] font-semibold text-zinc-50">Continue watching</h2>
-                  <span className="text-[13px] text-zinc-400">{resume.length} in progress</span>
-                </div>
-                {/* These pick up where you left off, not where they appear. */}
-                <VideoGrid layout="grid" showLocation items={resume.map((a) => ({ ...fromLibrary(a.video), key: `r${a.id}` }))} />
-              </section>
-            )}
-
-            <section>
-              <div className="mb-3.5 flex flex-wrap items-center gap-3">
-                <h2 className="text-[17px] font-semibold text-zinc-50">Videos</h2>
-                <div role="tablist" className="flex gap-1 rounded-[10px] border border-zinc-800 bg-zinc-900/60 p-[3px]">
-                  {(
-                    [
-                      ["all", "All", appearances.length],
-                      ["unwatched", "Not watched", unwatched.length],
-                      ["watched", "Watched", watched.length],
-                    ] as const
-                  ).map(([v, label, n]) => (
-                    <button
-                      key={v}
-                      role="tab"
-                      aria-selected={show === v}
-                      onClick={() => setShow(v)}
-                      className={clsx("rounded-[7px] px-3 py-1 text-[13px]", show === v ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:text-zinc-200")}
-                    >
-                      {label} <span className="text-subtle">{n}</span>
-                    </button>
-                  ))}
-                </div>
-                <span className="flex-1" />
-                <SelectMenu label="Sort" value={sort} options={SORTS} onChange={setSort} />
-                <CardSizeSlider />
+        <div>
+          {resume.length > 0 && (
+            <section className="mb-8">
+              <div className="mb-3 flex items-baseline gap-2.5">
+                <h2 className="text-[17px] font-semibold text-zinc-50">Continue watching</h2>
+                <span className="text-[13px] text-zinc-400">{resume.length} in progress</span>
               </div>
-              {!sorted.length && <div className="py-12 text-center text-sm text-subtle">No videos here.</div>}
-              <VideoGrid layout="grid" showLocation items={sorted.map(fromAppearance)} extraMenu={extraMenu} />
-              <p className="mt-4 text-xs text-subtle">
-                Play starts where they appear. If a video isn't them, right-click it and choose <span className="text-zinc-300">Not this person</span>.
-              </p>
+              {/* These pick up where you left off, not where they appear. */}
+              <VideoGrid layout="grid" showLocation items={resume.map((a) => ({ ...fromLibrary(a.video), key: `r${a.id}` }))} />
             </section>
-          </div>
+          )}
 
-          {/* The panel slides out to a slim rail; its width animates, so the videos widen smoothly. */}
-          <div
-            className={clsx(
-              "relative shrink-0 self-stretch overflow-hidden transition-[width] duration-300 ease-out",
-              sidePanel ? "w-[300px]" : "w-10",
-            )}
-          >
-            <button
-              onClick={() => setSidePanel(true)}
-              tabIndex={sidePanel ? -1 : 0}
-              aria-label="Show details: watched, often with, labels"
-              title="Show details"
-              className={clsx(
-                "absolute left-0 top-0 flex w-10 flex-col items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/60 py-3 text-zinc-400 transition-opacity duration-300 hover:border-zinc-600 hover:text-zinc-100",
-                sidePanel ? "pointer-events-none opacity-0" : "opacity-100",
-              )}
-            >
-              <PanelRightOpen className="size-4" />
-              <span className="text-xs [writing-mode:vertical-rl]">Details</span>
-            </button>
-            <aside
-              aria-hidden={!sidePanel}
-              className={clsx(
-                "flex w-[300px] flex-col gap-5 transition-[transform,opacity] duration-300 ease-out",
-                sidePanel ? "translate-x-0 opacity-100" : "pointer-events-none translate-x-10 opacity-0",
-              )}
-            >
-              <div className="-mb-2 flex items-center justify-between pl-1">
-                <span className="text-xs font-semibold uppercase tracking-wider text-subtle">Details</span>
-                <button
-                  onClick={() => setSidePanel(false)}
-                  tabIndex={sidePanel ? 0 : -1}
-                  aria-label="Hide details"
-                  title="Hide details"
-                  className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-                >
-                  <PanelRightClose className="size-4" />
-                </button>
+          <section>
+            <div className="mb-3.5 flex flex-wrap items-center gap-3">
+              <h2 className="text-[17px] font-semibold text-zinc-50">Videos</h2>
+              <div role="tablist" className="flex gap-1 rounded-[10px] border border-zinc-800 bg-zinc-900/60 p-[3px]">
+                {(
+                  [
+                    ["all", "All", appearances.length],
+                    ["unwatched", "Not watched", unwatched.length],
+                    ["watched", "Watched", watched.length],
+                  ] as const
+                ).map(([v, label, n]) => (
+                  <button
+                    key={v}
+                    role="tab"
+                    aria-selected={show === v}
+                    onClick={() => setShow(v)}
+                    className={clsx(
+                      "rounded-[7px] px-3 py-1 text-[13px] transition-colors",
+                      show === v ? "bg-zinc-800 text-zinc-50 shadow-xs" : "text-zinc-400 hover:text-zinc-200",
+                    )}
+                  >
+                    {label} <span className="text-subtle">{n}</span>
+                  </button>
+                ))}
               </div>
+              <span className="flex-1" />
+              <SelectMenu label="Sort" value={sort} options={SORTS} onChange={setSort} />
+              <CardSizeSlider />
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  clearSelection();
+                  setDetailsOpen(true);
+                }}
+                aria-expanded={detailsOpen}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/80 px-3 py-1.5 text-[13px] font-medium text-zinc-200 transition-colors hover:border-violet-500/50 hover:bg-zinc-800/80 hover:text-zinc-50"
+                title="Open details: watched progress, often with, and labels"
+              >
+                <PanelRightOpen className="size-4 text-violet-400" />
+                Details
+              </button>
+            </div>
+            {!sorted.length && <div className="py-12 text-center text-sm text-subtle">No videos here.</div>}
+            <VideoGrid layout="grid" showLocation items={sorted.map(fromAppearance)} extraMenu={extraMenu} />
+            <p className="mt-4 text-xs text-subtle">
+              Play starts where they appear. If a video isn't them, right-click it and choose <span className="text-zinc-300">Not this person</span>.
+            </p>
+          </section>
+
+          {/* Floating slide-in Details drawer from the right, matching the left sidebar. */}
+          <div
+            onClick={() => setDetailsOpen(false)}
+            className={clsx(
+              "fixed inset-0 z-40 bg-black/35 transition-opacity duration-200",
+              detailsOpen ? "opacity-100" : "pointer-events-none opacity-0",
+            )}
+          />
+          <aside
+            aria-label="Person details"
+            aria-hidden={!detailsOpen}
+            {...(detailsOpen ? { "data-overlay": "" } : { inert: "" })}
+            onClick={(e) => e.stopPropagation()}
+            className="surface-overlay fixed bottom-3 top-[68px] z-50 flex w-[336px] flex-col overflow-hidden rounded-2xl border border-zinc-700/80 bg-zinc-900/95 backdrop-blur-xl transition-[right] duration-200 ease-out"
+            style={{ right: detailsOpen ? 12 : -368 }}
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-zinc-800/80 px-5 py-3.5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                {person && <PersonAvatar face={person.cover} name={person.name} className="size-7 shrink-0 text-xs" />}
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-subtle">Details</div>
+                  <div className="truncate text-sm font-medium text-zinc-100">{name}</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailsOpen(false)}
+                aria-label="Close details"
+                title="Close (Esc)"
+                className="rounded-lg p-1.5 text-subtle transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
               <SideCard title="Watched">
-                <div className="-mt-2 mb-2.5 text-xs text-zinc-400">
-                  {watched.length} of {appearances.length} videos{lastWatched ? ` · last ${relativeTime(lastWatched)}` : ""}
+                <div className="-mt-1.5 mb-2.5 flex items-baseline justify-between gap-2 text-xs text-zinc-400">
+                  <span>
+                    {watched.length} of {appearances.length} videos
+                  </span>
+                  {lastWatched && <span className="text-subtle">last {relativeTime(lastWatched)}</span>}
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
-                  <div className="h-full bg-violet-500" style={{ width: `${appearances.length ? (watched.length / appearances.length) * 100 : 0}%` }} />
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-violet-600 to-violet-400 transition-[width] duration-300"
+                    style={{ width: `${appearances.length ? (watched.length / appearances.length) * 100 : 0}%` }}
+                  />
                 </div>
               </SideCard>
 
@@ -519,12 +521,18 @@ export function PersonPage() {
                       <Link
                         key={p.id}
                         to={`/people/${p.id}`}
-                        className="flex items-center gap-2.5 rounded-full border border-zinc-800 bg-zinc-950/60 py-1.5 pl-1.5 pr-3.5 hover:border-zinc-600"
+                        className="group/comp flex items-center gap-2.5 rounded-full border border-zinc-800/90 bg-zinc-950/60 py-1.5 pl-1.5 pr-3.5 transition-colors hover:border-violet-500/50 hover:bg-zinc-800/70"
                       >
-                        <PersonAvatar face={p.cover} name={p.name} className="size-10 shrink-0 text-xs" />
+                        <PersonAvatar
+                          face={p.cover}
+                          name={p.name}
+                          className="size-10 shrink-0 text-xs ring-1 ring-white/10 transition group-hover/comp:ring-violet-400/60"
+                        />
                         <span className="flex min-w-0 flex-col">
-                          <span className={clsx("truncate text-[13px]", p.name ? "text-zinc-100" : "text-zinc-400")}>{personName(p)}</span>
-                          <span className="text-xs text-zinc-400">
+                          <span className={clsx("truncate text-[13px] font-medium", p.name ? "text-zinc-100" : "text-zinc-400")}>
+                            {personName(p)}
+                          </span>
+                          <span className="text-xs text-subtle">
                             {together} video{together === 1 ? "" : "s"} together
                           </span>
                         </span>
@@ -541,7 +549,7 @@ export function PersonPage() {
                       <Link
                         key={tag.id}
                         to={`/labels/${tag.id}`}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700 px-2.5 py-0.5 text-xs text-zinc-200 hover:border-zinc-500"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700/80 bg-zinc-950/50 px-2.5 py-0.5 text-xs text-zinc-200 transition-colors hover:border-zinc-500 hover:bg-zinc-800/80"
                       >
                         <span className="size-2 rounded-full" style={{ backgroundColor: tag.color }} />
                         {tag.name} <span className="text-subtle">{n}</span>
@@ -550,8 +558,8 @@ export function PersonPage() {
                   </div>
                 </SideCard>
               )}
-            </aside>
-          </div>
+            </div>
+          </aside>
         </div>
       )}
 

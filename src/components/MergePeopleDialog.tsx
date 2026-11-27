@@ -75,12 +75,12 @@ export function MergePeopleDialog({ person, onClose, onMerged }: { person: Perso
   };
 
   return createPortal(
-    <div data-overlay className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onMouseDown={onClose}>
+    <div data-overlay className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-6 backdrop-blur-xs" onMouseDown={onClose}>
       <div
         role="dialog"
         aria-label={`Merge people into ${name}`}
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex h-[min(760px,100%)] w-[min(1080px,100%)] flex-col overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-900 shadow-2xl shadow-black/60"
+        className="animate-overlay-in surface-overlay flex h-[min(760px,100%)] w-[min(1080px,100%)] flex-col overflow-hidden rounded-2xl border border-zinc-700/80 bg-zinc-900/95 backdrop-blur-xl"
       >
         <div className="flex items-center gap-3.5 border-b border-zinc-800 px-5 py-4">
           <PersonAvatar face={person.cover} name={person.name} className="size-12 shrink-0 text-sm ring-2 ring-violet-500/70 ring-offset-2 ring-offset-zinc-900" />

@@ -4,21 +4,57 @@ import { QuickJump } from "./QuickJump";
 import { browseUrl, parentFolder } from "./Sidebar";
 import { Modal } from "./ui";
 
-const SHORTCUTS: [keys: string, what: string][] = [
-  ["Ctrl+K", "Quick jump to a folder, label, video or page"],
-  ["Ctrl+F  or  /", "Search"],
-  ["Just type", "Filter the folder you're in (Esc clears, Enter opens the first match)"],
-  ["Arrow keys", "Move between videos and folders"],
-  ["Enter", "Play the highlighted video / open the highlighted folder"],
-  ["Backspace", "Up one folder"],
-  ["Alt+←  /  Alt+→", "Back / forward"],
-  ["Ctrl+A", "Select all videos"],
-  ["F2", "Rename the selected video"],
-  ["Delete", "Delete the selected videos"],
-  ["Esc", "Clear the selection"],
-  ["Ctrl+B", "Open / close the sidebar (unpins it if pinned)"],
-  ["?", "This list"],
+const SHORTCUT_GROUPS: { title: string; items: [keys: string[], what: string][] }[] = [
+  {
+    title: "Navigation",
+    items: [
+      [["Ctrl", "K"], "Quick jump to a folder, label, video or page"],
+      [["Ctrl", "F", "/", "/"], "Focus the search bar"],
+      [["Just type"], "Filter the current folder (Esc clears, Enter opens first match)"],
+      [["↑", "↓", "←", "→"], "Move between videos and folders"],
+      [["Enter"], "Play highlighted video / open highlighted folder"],
+      [["Backspace"], "Up one folder"],
+      [["Alt", "←", "/", "Alt", "→"], "Back / forward"],
+    ],
+  },
+  {
+    title: "Selection & editing",
+    items: [
+      [["Ctrl", "A"], "Select all videos"],
+      [["F2"], "Rename the selected video"],
+      [["Delete"], "Delete selected videos"],
+      [["Esc"], "Clear selection or close panels"],
+    ],
+  },
+  {
+    title: "General",
+    items: [
+      [["Ctrl", "B"], "Open / close sidebar (unpins if pinned)"],
+      [["?"], "Show keyboard shortcuts"],
+    ],
+  },
 ];
+
+function KeyCaps({ keys }: { keys: string[] }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      {keys.map((k, i) =>
+        k === "/" && i > 0 && i < keys.length - 1 ? (
+          <span key={i} className="px-0.5 text-xs text-subtle">
+            or
+          </span>
+        ) : (
+          <kbd
+            key={i}
+            className="rounded-md border border-zinc-700/90 bg-zinc-800/90 px-1.5 py-0.5 font-mono text-[11px] font-medium text-zinc-200 shadow-xs"
+          >
+            {k}
+          </kbd>
+        ),
+      )}
+    </span>
+  );
+}
 
 const typing = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
@@ -114,19 +150,22 @@ export function Shortcuts() {
     <>
       {jump && <QuickJump onClose={() => setJump(false)} />}
       {help && (
-        <Modal title="Keyboard shortcuts" onClose={() => setHelp(false)}>
-          <table className="w-full text-sm">
-            <tbody>
-              {SHORTCUTS.map(([keys, what]) => (
-                <tr key={keys} className="border-b border-zinc-800/70 last:border-0">
-                  <td className="whitespace-pre py-1.5 pr-4 align-top">
-                    <kbd className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-xs text-zinc-200">{keys}</kbd>
-                  </td>
-                  <td className="py-1.5 text-zinc-400">{what}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <Modal title="Keyboard shortcuts" width="max-w-lg" onClose={() => setHelp(false)}>
+          <div className="space-y-4">
+            {SHORTCUT_GROUPS.map((group) => (
+              <div key={group.title}>
+                <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-subtle">{group.title}</div>
+                <div className="divide-y divide-zinc-800/70 rounded-xl border border-zinc-800/80 bg-zinc-950/40 px-3">
+                  {group.items.map(([keys, what]) => (
+                    <div key={what} className="flex items-center justify-between gap-4 py-2 text-sm">
+                      <span className="text-zinc-300">{what}</span>
+                      <KeyCaps keys={keys} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         </Modal>
       )}
     </>

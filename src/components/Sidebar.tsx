@@ -410,7 +410,7 @@ export function Sidebar() {
         {...(hidden && { inert: "" })}
       >
         <div className="flex h-full w-full flex-col">
-          <div className={clsx("flex items-center gap-2.5 pl-4 pr-2", floating ? "h-12" : "h-14")}>
+          <div data-tauri-drag-region={pinned || undefined} className={clsx("flex items-center gap-2.5 pl-4 pr-2", floating ? "h-12" : "h-14")}>
             <BrandMark />
             <span className="flex-1 font-semibold tracking-tight text-zinc-50">Cinedex</span>
             <button

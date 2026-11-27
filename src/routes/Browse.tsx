@@ -18,7 +18,7 @@ import { ViewModeToggle } from "../components/ViewModeToggle";
 import { Button, ContextMenu, EmptyState, Modal } from "../components/ui";
 import { playItem, useCardWidth, VideoGrid } from "../components/VideoGrid";
 import { dragOutHandler } from "../lib/drag";
-import { fromFile, thumbUrl } from "../lib/format";
+import { formatSize, formatTotalDuration, fromFile, thumbUrl } from "../lib/format";
 import { sortFolders, sortVideos } from "../lib/sort";
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
 import { toastError, useUi } from "../store";
@@ -429,10 +429,22 @@ export function Browse() {
     setSelectedFolders((cur) => (cur.includes(folder.path) ? cur.filter((p) => p !== folder.path) : [...cur, folder.path]));
   };
 
+  const totalVideoSize = items.reduce((s, i) => s + (i.size || 0), 0);
+  const totalVideoSecs = items.reduce((s, i) => s + (i.video?.durationS ?? 0), 0);
+  const watchedCount = items.filter((i) => i.video?.isWatched).length;
+  const videoSummary = [
+    shown(items.length, allItems.length),
+    totalVideoSize > 0 ? formatSize(totalVideoSize) : null,
+    totalVideoSecs > 0 ? formatTotalDuration(totalVideoSecs) : null,
+    watchedCount > 0 ? `${watchedCount} watched` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <div onClick={clearFolders}>
       {/* Sticky toolbar, flush with the top; spans <main>'s side padding so content scrolls cleanly underneath. */}
-      <div className="sticky top-0 z-20 -mx-6 mb-5 flex items-center justify-between gap-4 border-b border-zinc-800/70 bg-zinc-950/90 px-6 py-2.5 backdrop-blur">
+      <div className="sticky top-0 z-20 -mx-6 mb-5 flex items-center justify-between gap-4 border-b border-zinc-800/70 bg-zinc-950/90 px-6 py-2.5 backdrop-blur-md">
         <div className="flex min-w-0 items-center gap-2">
           <button
             disabled={!data?.parent}
@@ -526,9 +538,10 @@ export function Browse() {
 
       {data && items.length > 0 && (
         <section className="mb-7">
-          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-subtle">
-            Videos <span className="text-subtle">· {shown(items.length, allItems.length)}</span>
-          </h2>
+          <div className="mb-3 flex flex-wrap items-baseline gap-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-subtle">Videos</h2>
+            <span className="text-xs tabular-nums text-subtle">· {videoSummary}</span>
+          </div>
           <VideoGrid items={items} />
         </section>
       )}

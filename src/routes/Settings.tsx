@@ -1,7 +1,21 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { ArchiveRestore, Check, CheckCircle2, DatabaseBackup, FolderOpen, Loader2, XCircle } from "lucide-react";
+import {
+  ArchiveRestore,
+  Check,
+  CheckCircle2,
+  DatabaseBackup,
+  FolderOpen,
+  HardDrive,
+  Loader2,
+  Monitor,
+  Palette,
+  Play,
+  Sparkles,
+  Wrench,
+  XCircle,
+} from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { api } from "../api";
@@ -19,6 +33,15 @@ const TOOL_HELP: Record<string, string> = {
   ffprobe: "Reads duration and resolution. Ships with ffmpeg.",
 };
 
+const NAV_ITEMS = [
+  { id: "appearance", label: "Appearance", icon: Palette },
+  { id: "playback", label: "Playback", icon: Play },
+  { id: "tools", label: "External tools", icon: Wrench },
+  { id: "features", label: "Indexing & features", icon: Sparkles },
+  { id: "windows", label: "Windows integration", icon: Monitor },
+  { id: "backup", label: "Backup & storage", icon: DatabaseBackup },
+] as const;
+
 function Section({ id, title, description, children }: { id?: string; title: string; description?: string; children: ReactNode }) {
   return (
     <section id={id} className="surface-card mb-6 scroll-mt-5 rounded-2xl border border-zinc-800/85 bg-zinc-900/50 p-5">
@@ -30,6 +53,7 @@ function Section({ id, title, description, children }: { id?: string; title: str
 }
 
 const BACKUP_FILTERS = [{ name: "Cinedex backup", extensions: ["db"] }];
+const EXE_FILTERS = [{ name: "Executable", extensions: ["exe"] }];
 
 function describe(s: BackupSummary): string {
   const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
@@ -104,7 +128,7 @@ function BackupSection() {
           <ArchiveRestore className="size-4" /> Restore from backup…
         </Button>
       </div>
-      <div className="mt-4 flex items-center justify-between gap-4 rounded-lg bg-zinc-900/60 px-3 py-2.5">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800/80 bg-zinc-950/45 px-3.5 py-2.5">
         <span className="text-sm text-zinc-400">
           Automatic weekly backups:{" "}
           {status?.lastAuto ? (
@@ -156,7 +180,7 @@ function ShellMenuSwitch() {
       <span className={clsx("relative h-5 w-9 shrink-0 rounded-full transition-colors", on ? "bg-violet-600" : "bg-zinc-700")}>
         <span className={clsx("absolute top-0.5 size-4 rounded-full bg-white shadow transition-[left]", on ? "left-[18px]" : "left-0.5")} />
       </span>
-      <span className="text-sm text-zinc-300">Add to watchlist from Explorer's right-click menu</span>
+      <span className="text-sm text-zinc-200">Add to watchlist from Explorer's right-click menu</span>
     </button>
   );
 }
@@ -171,12 +195,15 @@ export function SettingsPage() {
   const { data: scan } = useQuery({ queryKey: ["scan-status"], queryFn: api.scanStatus, staleTime: Infinity });
   const { data: cacheSize = 0 } = useQuery({ queryKey: ["cache-size"], queryFn: api.thumbnailCacheSize });
   const [paths, setPaths] = useState<Record<string, string>>({});
+  const [activeNav, setActiveNav] = useState<string>("appearance");
   const loc = useLocation();
 
-  // "Backup" in the sidebar links to #backup.
+  // "Backup" in the sidebar links to #backup; Visual search links to #features.
   useEffect(() => {
     if (!loc.hash) return;
-    const t = setTimeout(() => document.getElementById(loc.hash.slice(1))?.scrollIntoView({ behavior: "smooth" }), 100);
+    const id = loc.hash.slice(1);
+    setActiveNav(id);
+    const t = setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" }), 100);
     return () => clearTimeout(t);
   }, [loc.key, loc.hash]);
 
@@ -184,7 +211,7 @@ export function SettingsPage() {
     if (settings) setPaths(Object.fromEntries(tools.map((t) => [t.name, settings[`${t.name}_path`] ?? ""])));
   }, [settings, tools]);
 
-  const save = async (values: Record<string, string>) => {
+  const saveSetting = async (values: Record<string, string>) => {
     try {
       await api.setSettings(values);
       qc.invalidateQueries({ queryKey: ["settings"] });
@@ -194,204 +221,258 @@ export function SettingsPage() {
     }
   };
 
+  const browseTool = async (name: string) => {
+    try {
+      const picked = await open({ multiple: false, directory: false, filters: EXE_FILTERS });
+      if (typeof picked !== "string") return;
+      setPaths((p) => ({ ...p, [name]: picked }));
+      await saveSetting({ [`${name}_path`]: picked });
+    } catch (e) {
+      toastError(e);
+    }
+  };
+
+  const jumpTo = (id: string) => {
+    setActiveNav(id);
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   const player = settings?.preferred_player || "auto";
   const visualOn = settings?.visual_search !== "off";
   const threshold = Number(settings?.watched_threshold || 0.9);
 
   return (
-    <div className="max-w-3xl">
-      <PageHeader title="Settings" />
+    <div className="max-w-5xl">
+      <PageHeader title="Settings" subtitle="Customize appearance, external players, indexing and library backups" />
 
-      <Section title="Appearance" description="Pick an accent colour for buttons, progress bars, highlights and charts.">
-        <div className="flex flex-wrap gap-2">
-          {ACCENT_THEMES.map((t) => {
-            const active = accent === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setAccent(t.id)}
-                className={clsx(
-                  "flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition-all",
-                  active
-                    ? "border-violet-500/70 bg-violet-500/15 text-zinc-50 ring-1 ring-inset ring-violet-400/25"
-                    : "border-zinc-800 bg-zinc-950/50 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800/70 hover:text-zinc-100",
-                )}
-              >
-                <span
-                  className="flex size-4 items-center justify-center rounded-full ring-1 ring-white/25"
-                  style={{ backgroundColor: t.swatch }}
+      <div className="flex items-start gap-7">
+        {/* Sticky category rail on desktop */}
+        <aside className="sticky top-5 hidden w-52 shrink-0 lg:block">
+          <nav aria-label="Settings sections" className="surface-card space-y-0.5 rounded-2xl border border-zinc-800/80 bg-zinc-900/45 p-2">
+            {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+              const active = activeNav === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => jumpTo(id)}
+                  className={clsx(
+                    "relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] transition-colors",
+                    active
+                      ? "bg-zinc-800/90 font-medium text-zinc-50 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+                      : "text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200",
+                  )}
                 >
-                  {active && <Check className="size-2.5 text-white" strokeWidth={3} />}
-                </span>
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
-      </Section>
+                  {active && <span className="absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-violet-400" />}
+                  <Icon className={clsx("size-4 shrink-0", active ? "text-violet-400" : "text-subtle")} />
+                  <span className="truncate">{label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
 
-      <Section title="External tools" description="Found automatically on PATH or in their usual install folders. Override a path if needed.">
-        <div className="space-y-3">
-          {tools.map((t) => (
-            <div key={t.name} className="grid grid-cols-[7rem_1fr] items-start gap-3">
-              <div className="flex items-center gap-1.5 pt-1.5 text-sm font-medium text-zinc-200">
-                {t.path ? <CheckCircle2 className="size-4 text-emerald-400" /> : <XCircle className="size-4 text-red-400" />}
-                {t.name}
-              </div>
-              <div>
-                <input
-                  value={paths[t.name] ?? ""}
-                  onChange={(e) => setPaths({ ...paths, [t.name]: e.target.value })}
-                  onBlur={() => (paths[t.name] ?? "") !== (settings?.[`${t.name}_path`] ?? "") && save({ [`${t.name}_path`]: paths[t.name] ?? "" })}
-                  placeholder={t.path ?? `Path to ${t.name}.exe`}
-                  className="w-full rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs outline-none placeholder:text-subtle focus:border-violet-500"
-                />
-                <div className={clsx("mt-1 text-xs", t.path ? "text-subtle" : "text-amber-400/80")}>
-                  {t.path ? `Using ${t.path}` : `Not found. ${TOOL_HELP[t.name]}`}
-                </div>
+        <div className="min-w-0 flex-1">
+          <Section id="appearance" title="Appearance" description="Pick an accent colour for buttons, progress bars, highlights and charts.">
+            <div className="flex flex-wrap gap-2">
+              {ACCENT_THEMES.map((t) => {
+                const active = accent === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setAccent(t.id)}
+                    className={clsx(
+                      "flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition-all",
+                      active
+                        ? "border-violet-500/70 bg-violet-500/15 text-zinc-50 ring-1 ring-inset ring-violet-400/25"
+                        : "border-zinc-800 bg-zinc-950/50 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800/70 hover:text-zinc-100",
+                    )}
+                  >
+                    <span
+                      className="flex size-4 items-center justify-center rounded-full ring-1 ring-white/25"
+                      style={{ backgroundColor: t.swatch }}
+                    >
+                      {active && <Check className="size-2.5 text-white" strokeWidth={3} />}
+                    </span>
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+          </Section>
+
+          <Section id="playback" title="Playback" description="Videos open in an external player. Progress is tracked while it's open.">
+            <div className="mb-5 flex flex-wrap items-center gap-2">
+              <span className="w-36 shrink-0 text-sm text-zinc-300">Preferred player</span>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  ["auto", "Auto (PotPlayer, then VLC)"],
+                  ["potplayer", "PotPlayer"],
+                  ["vlc", "VLC"],
+                  ["mpv", "mpv"],
+                ].map(([v, label]) => (
+                  <button
+                    key={v}
+                    onClick={() => saveSetting({ preferred_player: v })}
+                    className={clsx(
+                      "rounded-lg border px-3 py-1.5 text-sm transition-colors",
+                      player === v
+                        ? "border-violet-500/70 bg-violet-600/20 font-medium text-violet-100"
+                        : "border-zinc-800 bg-zinc-950/40 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
             </div>
-          ))}
-        </div>
-      </Section>
+            <div className="flex items-center gap-3">
+              <span className="w-36 shrink-0 text-sm text-zinc-300">Mark watched after</span>
+              <input
+                type="range"
+                min={50}
+                max={100}
+                step={5}
+                value={Math.round(threshold * 100)}
+                onChange={(e) => saveSetting({ watched_threshold: String(Number(e.target.value) / 100) })}
+                className="w-48"
+              />
+              <span className="rounded-md bg-zinc-800/80 px-2 py-0.5 text-xs font-semibold tabular-nums text-zinc-200">
+                {Math.round(threshold * 100)}%
+              </span>
+            </div>
+          </Section>
 
-      <Section title="Playback" description="Videos open in an external player. Progress is tracked while it's open.">
-        <div className="mb-5 flex items-center gap-2">
-          <span className="w-40 text-sm text-zinc-300">Preferred player</span>
-          {[
-            ["auto", "Auto (PotPlayer, then VLC)"],
-            ["potplayer", "PotPlayer"],
-            ["vlc", "VLC"],
-            ["mpv", "mpv"],
-          ].map(([v, label]) => (
+          <Section id="tools" title="External tools" description="Found automatically on PATH or in their usual install folders. Override a path if needed.">
+            <div className="space-y-3.5">
+              {tools.map((t) => (
+                <div key={t.name} className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[8rem_1fr] sm:gap-3">
+                  <div className="flex items-center gap-2 pt-1.5">
+                    {t.path ? <CheckCircle2 className="size-4 shrink-0 text-emerald-400" /> : <XCircle className="size-4 shrink-0 text-amber-400" />}
+                    <span className="text-sm font-medium text-zinc-100">{t.name}</span>
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        value={paths[t.name] ?? ""}
+                        onChange={(e) => setPaths({ ...paths, [t.name]: e.target.value })}
+                        onBlur={() => (paths[t.name] ?? "") !== (settings?.[`${t.name}_path`] ?? "") && saveSetting({ [`${t.name}_path`]: paths[t.name] ?? "" })}
+                        placeholder={t.path ?? `Path to ${t.name}.exe`}
+                        className="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-950/80 px-2.5 py-1.5 font-mono text-xs text-zinc-200 outline-none placeholder:text-subtle focus:border-violet-500"
+                      />
+                      <Button variant="default" className="px-2.5 py-1.5 text-xs" onClick={() => browseTool(t.name)} title={`Browse for ${t.name}.exe`}>
+                        <FolderOpen className="size-3.5" /> Browse…
+                      </Button>
+                    </div>
+                    <div className={clsx("mt-1 text-xs", t.path ? "text-subtle" : "text-amber-300/90")}>
+                      {t.path ? `Detected: ${t.path}` : `Not found. ${TOOL_HELP[t.name]}`}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Section>
+
+          <Section id="features" title="Features & indexing" description="Turn off features you don't use, or trigger a manual rescan of pinned folders.">
             <button
-              key={v}
-              onClick={() => save({ preferred_player: v })}
-              className={clsx(
-                "rounded-md border px-3 py-1 text-sm",
-                player === v ? "border-violet-500 bg-violet-600/20 text-violet-100" : "border-zinc-700 text-zinc-400 hover:text-zinc-200",
-              )}
+              role="switch"
+              aria-checked={visualOn}
+              onClick={async () => {
+                try {
+                  const on = !visualOn;
+                  await api.setSettings({ visual_search: on ? "on" : "off" });
+                  // Off also pauses its indexing; on picks up where it left off.
+                  await api.visualSetEnabled(on);
+                  qc.invalidateQueries({ queryKey: ["settings"] });
+                } catch (e) {
+                  toastError(e);
+                }
+              }}
+              className="flex items-start gap-3 text-left"
             >
-              {label}
+              <span className={clsx("relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors", visualOn ? "bg-violet-600" : "bg-zinc-700")}>
+                <span className={clsx("absolute top-0.5 size-4 rounded-full bg-white shadow transition-[left]", visualOn ? "left-[18px]" : "left-0.5")} />
+              </span>
+              <span>
+                <span className="block text-sm font-medium text-zinc-200">Visual search</span>
+                <span className="block text-xs leading-relaxed text-subtle">
+                  Search videos by what's on screen, and "Looks like this" in the details panel. Off hides it and pauses its indexing; what's
+                  already indexed is kept, so turning it back on is instant.
+                </span>
+              </span>
             </button>
-          ))}
+
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-zinc-800/80 pt-4">
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium text-zinc-200">Library scan</div>
+                <div className="mt-0.5 text-xs text-subtle">
+                  {scan?.active
+                    ? `Scanning ${scan.root ?? ""} — ${scan.videosFound} videos so far`
+                    : scan?.root
+                      ? `Last scan found ${scan.videosFound} videos (${scan.newVideos} new)`
+                      : "Pinned folders are scanned automatically at startup."}
+                </div>
+              </div>
+              <Button
+                onClick={async () => {
+                  try {
+                    const n = await api.scanFavorites();
+                    toast(n ? `Scanning ${n} favorite folder${n === 1 ? "" : "s"}…` : "No favorite folders to scan. Star a folder first.");
+                  } catch (e) {
+                    toastError(e);
+                  }
+                }}
+              >
+                Scan favorites now
+              </Button>
+            </div>
+          </Section>
+
+          <Section id="windows" title="Windows integration" description="Explorer right-click watchlist actions and background tray indexing.">
+            <div className="space-y-5">
+              <div>
+                <ShellMenuSwitch />
+                <p className="mt-2 pl-11 text-xs leading-relaxed text-subtle">
+                  Adds <span className="text-zinc-300">Add to Cinedex watchlist</span> to Explorer's right-click menu for folders and video files
+                  (on Windows 11 under <span className="text-zinc-300">Show more options</span> or Shift + right-click).
+                </p>
+              </div>
+              <div className="border-t border-zinc-800/80 pt-4">
+                <AutostartSwitch label="Start with Windows to carry on indexing" />
+                <p className="mt-2 pl-11 text-xs leading-relaxed text-subtle">
+                  Opens quietly in the tray at sign-in, rescans favorite folders, indexes anything new, and exits once finished.
+                </p>
+              </div>
+            </div>
+          </Section>
+
+          <BackupSection />
+
+          <Section title="Thumbnail cache" description="Generated thumbnails and preview frames stored on this PC.">
+            <div className="flex items-center justify-between gap-4">
+              <span className="inline-flex items-center gap-2 text-sm text-zinc-300">
+                <HardDrive className="size-4 text-subtle" />
+                <span className="font-medium tabular-nums text-zinc-100">{formatSize(cacheSize)}</span> used
+              </span>
+              <Button
+                onClick={async () => {
+                  try {
+                    await api.clearThumbnailCache();
+                    qc.invalidateQueries();
+                    toast("Thumbnail cache cleared. Thumbnails regenerate as you browse.");
+                  } catch (e) {
+                    toastError(e);
+                  }
+                }}
+              >
+                Clear cache
+              </Button>
+            </div>
+          </Section>
         </div>
-        <div className="flex items-center gap-3">
-          <span className="w-40 text-sm text-zinc-300">Mark watched after</span>
-          <input
-            type="range"
-            min={50}
-            max={100}
-            step={5}
-            value={Math.round(threshold * 100)}
-            onChange={(e) => save({ watched_threshold: String(Number(e.target.value) / 100) })}
-            className="w-48"
-          />
-          <span className="text-sm tabular-nums text-zinc-400">{Math.round(threshold * 100)}%</span>
-        </div>
-      </Section>
-
-      <Section
-        title="Library scan"
-        description="Favorite folders and all their subfolders are indexed in the background at startup and when you add them, so search and labels cover videos you haven't opened yet."
-      >
-        <div className="flex items-center justify-between gap-4">
-          <span className="text-sm text-zinc-400">
-            {scan?.active
-              ? `Scanning ${scan.root ?? ""} — ${scan.videosFound} videos so far`
-              : scan?.root
-                ? `Last scan found ${scan.videosFound} videos (${scan.newVideos} new)`
-                : "No scan has run yet this session."}
-          </span>
-          <Button
-            onClick={async () => {
-              try {
-                const n = await api.scanFavorites();
-                toast(n ? `Scanning ${n} favorite folder${n === 1 ? "" : "s"}…` : "No favorite folders to scan. Star a folder first.");
-              } catch (e) {
-                toastError(e);
-              }
-            }}
-          >
-            Scan favorites now
-          </Button>
-        </div>
-      </Section>
-
-      <Section id="features" title="Features" description="Turn off what you don't use; it disappears from the app.">
-        <button
-          role="switch"
-          aria-checked={visualOn}
-          onClick={async () => {
-            try {
-              const on = !visualOn;
-              await api.setSettings({ visual_search: on ? "on" : "off" });
-              // Off also pauses its indexing; on picks up where it left off.
-              await api.visualSetEnabled(on);
-              qc.invalidateQueries({ queryKey: ["settings"] });
-            } catch (e) {
-              toastError(e);
-            }
-          }}
-          className="flex items-start gap-3 text-left"
-        >
-          <span className={clsx("relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors", visualOn ? "bg-violet-600" : "bg-zinc-700")}>
-            <span className={clsx("absolute top-0.5 size-4 rounded-full bg-white shadow transition-[left]", visualOn ? "left-[18px]" : "left-0.5")} />
-          </span>
-          <span>
-            <span className="block text-sm text-zinc-200">Visual search</span>
-            <span className="block text-xs leading-relaxed text-subtle">
-              Search videos by what's on screen, and "Looks like this" in the details panel. Off hides it and pauses its indexing; what's
-              already indexed is kept, so turning it back on is instant.
-            </span>
-          </span>
-        </button>
-      </Section>
-
-      <Section title="Windows Explorer" description="Right-click a folder or a video in Explorer to put it on your watchlist.">
-        <ShellMenuSwitch />
-        <p className="mt-2 text-xs leading-relaxed text-subtle">
-          Adds <span className="text-zinc-300">Add to Cinedex watchlist</span> to Explorer's right-click menu for folders and video files,
-          and <span className="text-zinc-300">Add this folder to Cinedex watchlist</span> when you right-click the empty space in an open folder.
-          On Windows 11 it's under <span className="text-zinc-300">Show more options</span> (or Shift + right-click). Select several items to
-          add them together. If Cinedex isn't open it starts quietly in the tray, adds them and closes again.
-        </p>
-      </Section>
-
-      <Section
-        title="Background indexing"
-        description="People (and visual search, if it's on) index your videos in the background. Closing the window while they're working keeps Cinedex in the tray until they're done."
-      >
-        <AutostartSwitch label="Start with Windows to carry on indexing" />
-        <p className="mt-2 text-xs leading-relaxed text-subtle">
-          At sign-in Cinedex opens in the tray only (no window), waits a minute for your drives, rescans your favorite folders, indexes
-          whatever is new and then closes by itself. If there's nothing to do it's gone within a minute and a half. Click the tray icon to see
-          progress.
-        </p>
-      </Section>
-
-      <BackupSection />
-
-      <Section title="Thumbnail cache">
-        <div className="flex items-center justify-between">
-          <span className="text-sm text-zinc-400">{formatSize(cacheSize)} used</span>
-          <Button
-            onClick={async () => {
-              try {
-                await api.clearThumbnailCache();
-                qc.invalidateQueries();
-                toast("Thumbnail cache cleared. Thumbnails regenerate as you browse.");
-              } catch (e) {
-                toastError(e);
-              }
-            }}
-          >
-            Clear cache
-          </Button>
-        </div>
-      </Section>
+      </div>
     </div>
   );
 }

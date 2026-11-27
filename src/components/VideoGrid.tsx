@@ -336,8 +336,8 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId, r
   return (
     <>
       {mode === "list" ? (
-        <div className="overflow-hidden rounded-lg border border-zinc-800/80">
-          <div className="grid grid-cols-[1fr_5rem_4.5rem_5rem_minmax(6rem,14rem)_2rem] gap-3 border-b border-zinc-800 bg-zinc-900/60 px-3 py-2 text-xs font-medium text-subtle">
+        <div className="surface-card overflow-hidden rounded-xl border border-zinc-800/85 bg-zinc-900/35">
+          <div className="grid grid-cols-[1fr_5rem_4.5rem_5rem_minmax(6rem,14rem)_2rem] gap-3 border-b border-zinc-800/90 bg-zinc-900/70 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-subtle">
             <span>Name</span>
             <span className="text-right">Duration</span>
             <span>Quality</span>
@@ -746,6 +746,8 @@ function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTag
   const v = item.video;
   const tags = visibleTags(item, hideTagId);
   const progress = progressOf(v);
+  const res = resolutionLabel(v?.width ?? null, v?.height ?? null);
+  const offline = v?.online === false;
   return (
     <div
       data-key={item.key}
@@ -756,21 +758,38 @@ function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTag
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
       className={clsx(
-        "group grid cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-400 grid-cols-[1fr_5rem_4.5rem_5rem_minmax(6rem,14rem)_2rem] items-center gap-3 border-b border-zinc-800/60 px-3 py-1.5 text-sm last:border-0",
-        selected ? "bg-violet-600/20" : "hover:bg-zinc-900",
-        v?.online === false && "opacity-50",
+        "group relative grid cursor-pointer outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-400 grid-cols-[1fr_5rem_4.5rem_5rem_minmax(6rem,14rem)_2rem] items-center gap-3 border-b border-zinc-800/60 px-3 py-1.5 text-sm last:border-0",
+        selected ? "bg-violet-600/15" : "hover:bg-zinc-900/80",
+        offline && "opacity-50",
       )}
     >
+      {selected && <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-violet-400" />}
       <div className="flex min-w-0 items-center gap-3">
-        <Thumb item={item} className="aspect-video w-20 shrink-0 rounded">
+        <Thumb item={item} className="aspect-video w-20 shrink-0 rounded-md">
+          {!offline && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                playItem(item, item.match ? { startS: item.match.atS } : {});
+              }}
+              aria-label={`Play ${item.name}`}
+              title="Play"
+              className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+            >
+              <span className="flex size-7 items-center justify-center rounded-full bg-violet-600/95 text-white shadow ring-1 ring-white/20">
+                <Play className="ml-0.5 size-3.5 fill-current" />
+              </span>
+            </button>
+          )}
           {progress != null && progress > 0.01 && (
             <div className="absolute inset-x-0 bottom-0 h-0.5 bg-black/60">
-              <div className="h-full bg-violet-500" style={{ width: `${progress * 100}%` }} />
+              <div className="h-full bg-gradient-to-r from-violet-600 to-violet-400" style={{ width: `${progress * 100}%` }} />
             </div>
           )}
         </Thumb>
         <div className="min-w-0">
-          <div className="truncate text-zinc-200" title={item.name}>
+          <div className={clsx("truncate font-medium transition-colors", selected ? "text-violet-200" : "text-zinc-200 group-hover:text-zinc-50")} title={item.name}>
             {item.name}
           </div>
           <div className="mt-0.5 flex items-center gap-1">
@@ -780,11 +799,24 @@ function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTag
         </div>
       </div>
       <span className="text-right tabular-nums text-zinc-400">{formatDuration(v?.durationS)}</span>
-      <span className="text-zinc-400">{resolutionLabel(v?.width ?? null, v?.height ?? null)}</span>
+      <span>
+        {res && (
+          <span
+            className={clsx(
+              "inline-block rounded-md px-1.5 py-0.5 text-[11px] font-semibold",
+              res === "4K"
+                ? "bg-violet-500/15 text-violet-300 ring-1 ring-inset ring-violet-500/25"
+                : "bg-zinc-800/90 text-zinc-300",
+            )}
+          >
+            {res}
+          </span>
+        )}
+      </span>
       <span className="text-right tabular-nums text-subtle">{formatSize(item.size)}</span>
       <div className="flex min-w-0 flex-wrap items-center gap-1">
         {tags.map((t) => <TagChip key={t.id} tag={t} small />)}
-        <button onClick={onTagsClick} className="text-subtle opacity-0 hover:text-zinc-200 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100" title="Edit tags">
+        <button onClick={onTagsClick} className="text-subtle opacity-0 transition-opacity hover:text-zinc-200 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100" title="Edit tags">
           <Tags className="size-3.5" />
         </button>
       </div>

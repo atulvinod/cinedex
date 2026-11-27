@@ -1,4 +1,5 @@
-import { ArrowLeft, ArrowRight, Command, Home as HomeIcon, ListChecks, Menu, Search, Users, X } from "lucide-react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ArrowLeft, ArrowRight, Command, Copy, Home as HomeIcon, ListChecks, Menu, Minus, Search, Square, Users, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useBackendEvents } from "./api/events";
@@ -328,6 +329,55 @@ function useScrollRestoration(ref: RefObject<HTMLElement>) {
   }, [ref, loc.key, navType]);
 }
 
+/** Custom Windows-style minimize / maximize / close buttons for the frameless titlebar. */
+function WindowControls() {
+  const [maximized, setMaximized] = useState(false);
+  const [available, setAvailable] = useState(true);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    try {
+      const win = getCurrentWindow();
+      const sync = () => win.isMaximized().then(setMaximized).catch(() => {});
+      sync();
+      win.onResized(sync).then((fn) => (unlisten = fn)).catch(() => {});
+    } catch {
+      setAvailable(false);
+    }
+    return () => unlisten?.();
+  }, []);
+
+  if (!available) return null;
+  const win = () => getCurrentWindow();
+  const btn = "flex h-8 w-10 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800/90 hover:text-zinc-100";
+
+  return (
+    <div className="ml-1 flex shrink-0 items-center gap-0.5 border-l border-zinc-800/90 pl-2">
+      <button type="button" onClick={() => win().minimize()} className={btn} title="Minimize" aria-label="Minimize">
+        <Minus className="size-4" />
+      </button>
+      <button
+        type="button"
+        onClick={() => win().toggleMaximize()}
+        className={btn}
+        title={maximized ? "Restore" : "Maximize"}
+        aria-label={maximized ? "Restore" : "Maximize"}
+      >
+        {maximized ? <Copy className="size-3.5 -scale-x-100" /> : <Square className="size-3.5" />}
+      </button>
+      <button
+        type="button"
+        onClick={() => win().close()}
+        className="flex h-8 w-10 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-red-600 hover:text-white"
+        title="Close"
+        aria-label="Close"
+      >
+        <X className="size-4" />
+      </button>
+    </div>
+  );
+}
+
 /** Top spacing for pages without a sticky toolbar. */
 function Page({ children }: { children: ReactNode }) {
   return <div className="pt-5">{children}</div>;
@@ -346,12 +396,16 @@ export function App() {
     <div className="flex h-full">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-800/80 bg-zinc-950/85 px-6 backdrop-blur-md">
+        <header
+          data-tauri-drag-region
+          className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-800/80 bg-zinc-950/85 pl-6 pr-3 backdrop-blur-md"
+        >
           <MenuButton />
           <HistoryButtons />
           <QuickLinks />
           <SearchBox />
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div data-tauri-drag-region className="flex-1 self-stretch" />
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               onClick={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))}
               className="flex items-center gap-1.5 rounded-lg border border-transparent px-2.5 py-1.5 text-sm text-zinc-400 transition-colors hover:border-zinc-800 hover:bg-zinc-900 hover:text-zinc-100"
@@ -368,6 +422,7 @@ export function App() {
                 DEV
               </span>
             )}
+            <WindowControls />
           </div>
         </header>
         {/* No top padding here: sticky toolbars pin to the padding edge, so pages add their own. */}

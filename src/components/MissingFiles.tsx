@@ -86,9 +86,9 @@ export function MissingFiles() {
     });
 
   return (
-    <section className="mb-6 rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-4">
+    <section className="surface-card mb-6 rounded-2xl border border-zinc-800/85 bg-zinc-900/50 p-5">
       <div className="flex items-start gap-3">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-zinc-800 text-zinc-300">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-zinc-800/90 text-zinc-200 ring-1 ring-inset ring-white/10">
           <FileX2 className="size-5" />
         </div>
         <div className="min-w-0 flex-1">

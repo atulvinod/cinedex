@@ -6,6 +6,8 @@ export interface Tag {
 
 export interface TagWithCount extends Tag {
   count: number;
+  /** Up to three fingerprints of tagged videos that have thumbnails. */
+  thumbs: string[];
 }
 
 export interface LibraryVideo {
