@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import { LayoutGrid, Play, Rows2 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { Person, PersonSummary } from "../api/types";
@@ -22,6 +22,29 @@ const SORTS: [Sort, string][] = [
   ["named", "Recently named"],
 ];
 type View = "cards" | "faces";
+
+const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"] as const;
+
+function letterOf(name: string): string {
+  const ch = name
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .charAt(0)
+    .toUpperCase();
+  return ch >= "A" && ch <= "Z" ? ch : "#";
+}
+
+function groupByLetter<T>(items: T[], getName: (item: T) => string): [string, T[]][] {
+  const map = new Map<string, T[]>();
+  for (const item of items) {
+    const key = letterOf(getName(item));
+    const bucket = map.get(key);
+    if (bucket) bucket.push(item);
+    else map.set(key, [item]);
+  }
+  return LETTERS.filter((l) => map.has(l)).map((l) => [l, map.get(l)!]);
+}
 
 /** A remembered choice on this PC (sort, view). */
 function usePref<T extends string>(key: string, fallback: T, allowed: readonly T[]) {
@@ -63,6 +86,184 @@ function sortSummaries(list: PersonSummary[], sort: Sort) {
         return b.person.videos - a.person.videos || b.person.faces - a.person.faces;
     }
   });
+}
+
+/**
+ * Floating A–Z quick-jump scrubber along the right edge of the viewport (beside the scrollbar).
+ * Supports both clicking a letter and dragging up/down to scrub smoothly across sections.
+ */
+function AlphabetRail({
+  available,
+  containerRef,
+}: {
+  available: string[];
+  containerRef: React.RefObject<HTMLDivElement>;
+}) {
+  const availableSet = useMemo(() => new Set(available), [available]);
+  const [active, setActive] = useState<string>(available[0] ?? "A");
+  const [scrubbing, setScrubbing] = useState<string | null>(null);
+  const railRef = useRef<HTMLDivElement>(null);
+  const draggingRef = useRef(false);
+
+  // Keep active letter synced with the section nearest the top of <main>.
+  useEffect(() => {
+    const main = containerRef.current?.closest("main");
+    if (!main || !available.length) return;
+    const update = () => {
+      if (draggingRef.current) return;
+      const sections = containerRef.current?.querySelectorAll<HTMLElement>("[data-alpha-section]");
+      if (!sections?.length) return;
+      const mainTop = main.getBoundingClientRect().top + 88;
+      let current = available[0];
+      for (const el of sections) {
+        if (el.getBoundingClientRect().top <= mainTop) {
+          current = el.dataset.alphaSection || current;
+        } else {
+          break;
+        }
+      }
+      setActive(current);
+    };
+    update();
+    main.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      main.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [available, containerRef]);
+
+  const jumpTo = useCallback(
+    (letter: string, behavior: ScrollBehavior) => {
+      const target = containerRef.current?.querySelector<HTMLElement>(`[data-alpha-section="${letter}"]`);
+      if (!target) return;
+      setActive(letter);
+      target.scrollIntoView({ behavior, block: "start" });
+    },
+    [containerRef],
+  );
+
+  // Map a pointer Y coordinate on the rail to the nearest available letter.
+  const letterAtPoint = useCallback(
+    (clientY: number): string | null => {
+      const rail = railRef.current;
+      if (!rail || !available.length) return null;
+      const shown = availableSet.has("#") ? LETTERS : LETTERS.slice(0, 26);
+      const r = rail.getBoundingClientRect();
+      const ratio = Math.min(1, Math.max(0, (clientY - r.top) / Math.max(r.height, 1)));
+      const idx = Math.min(shown.length - 1, Math.floor(ratio * shown.length));
+      const direct = shown[idx];
+      if (availableSet.has(direct)) return direct;
+      // Snap to the closest available letter so scrubbing never stalls on empty letters.
+      let best = available[0];
+      let bestDist = Infinity;
+      for (const l of available) {
+        const d = Math.abs(shown.indexOf(l as (typeof LETTERS)[number]) - idx);
+        if (d < bestDist) {
+          bestDist = d;
+          best = l;
+        }
+      }
+      return best;
+    },
+    [available, availableSet],
+  );
+
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (!draggingRef.current) return;
+      const l = letterAtPoint(e.clientY);
+      if (l) {
+        setScrubbing(l);
+        jumpTo(l, "auto");
+      }
+    };
+    const onUp = () => {
+      if (!draggingRef.current) return;
+      draggingRef.current = false;
+      setScrubbing(null);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+  }, [letterAtPoint, jumpTo]);
+
+  if (available.length < 2) return null;
+  const shown = availableSet.has("#") ? LETTERS : LETTERS.slice(0, 26);
+
+  return (
+    <nav
+      aria-label="Jump to letter"
+      className="fixed right-3 top-1/2 z-20 -translate-y-1/2 select-none"
+    >
+      {/* Large floating letter bubble while scrubbing */}
+      {scrubbing && (
+        <div
+          aria-hidden="true"
+          className="surface-overlay pointer-events-none absolute right-10 top-1/2 flex size-12 -translate-y-1/2 items-center justify-center rounded-2xl bg-violet-600 text-xl font-bold text-white ring-1 ring-white/25"
+        >
+          {scrubbing}
+        </div>
+      )}
+      <div
+        ref={railRef}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          draggingRef.current = true;
+          const l = letterAtPoint(e.clientY);
+          if (l) {
+            setScrubbing(l);
+            jumpTo(l, "smooth");
+          }
+        }}
+        className="surface-overlay flex touch-none flex-col items-center rounded-full border border-zinc-800/90 bg-zinc-900/85 px-1 py-1.5 backdrop-blur-md"
+      >
+        {shown.map((letter) => {
+          const has = availableSet.has(letter);
+          const isCurrent = (scrubbing ?? active) === letter;
+          return (
+            <button
+              key={letter}
+              type="button"
+              disabled={!has}
+              onClick={() => has && jumpTo(letter, "smooth")}
+              title={has ? `Jump to ${letter}` : undefined}
+              className={clsx(
+                "flex h-[18px] min-h-0 w-5 min-w-0 items-center justify-center rounded-full text-[10px] font-semibold leading-none transition-all",
+                isCurrent && has
+                  ? "bg-violet-600 text-white shadow-xs"
+                  : has
+                    ? "text-zinc-300 hover:bg-violet-500/20 hover:text-violet-200"
+                    : "pointer-events-none text-zinc-600/60",
+              )}
+            >
+              {letter}
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+function AlphaHeader({ letter, count }: { letter: string; count: number }) {
+  return (
+    <div className="mb-3.5 flex items-center gap-3">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-violet-500/30 bg-violet-500/15 text-sm font-bold text-violet-200">
+        {letter}
+      </span>
+      <span className="text-xs font-medium tabular-nums text-subtle">
+        {count} {count === 1 ? "person" : "people"}
+      </span>
+      <div className="h-px flex-1 bg-zinc-800/80" />
+    </div>
+  );
 }
 
 /** Thumbnails of their videos on each card. */
@@ -163,7 +364,27 @@ export function NamedPeople({ named, faceGrid }: { named: Person[]; faceGrid: (p
     placeholderData: (prev) => prev,
   });
   const { data: recent = [] } = useQuery({ queryKey: ["people", "recently-watched"], queryFn: api.recentlyWatchedPeople });
-  const sorted = sortSummaries(summaries, sort);
+  const sorted = useMemo(() => sortSummaries(summaries, sort), [summaries, sort]);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const isAlpha = sort === "name";
+  const sortedFaces = useMemo(() => {
+    if (sorted.length) return sorted.map((s) => s.person);
+    return isAlpha ? [...named].sort((a, b) => personName(a).localeCompare(personName(b))) : named;
+  }, [sorted, named, isAlpha]);
+
+  const cardGroups = useMemo(
+    () => (isAlpha ? groupByLetter(sorted, (s) => personName(s.person)) : []),
+    [isAlpha, sorted],
+  );
+  const faceGroups = useMemo(
+    () => (isAlpha ? groupByLetter(sortedFaces, personName) : []),
+    [isAlpha, sortedFaces],
+  );
+  const activeLetters = useMemo(
+    () => (view === "faces" ? faceGroups : cardGroups).map(([letter]) => letter),
+    [view, faceGroups, cardGroups],
+  );
 
   return (
     <>
@@ -191,7 +412,7 @@ export function NamedPeople({ named, faceGrid }: { named: Person[]; faceGrid: (p
         </section>
       )}
 
-      <section>
+      <section className={clsx(isAlpha && activeLetters.length >= 2 && "pr-8")}>
         <div className="mb-3.5 flex flex-wrap items-center gap-3">
           <h2 className="text-[17px] font-semibold text-zinc-50">Your people</h2>
           <span className="text-[13px] text-zinc-400">{named.length}</span>
@@ -218,18 +439,42 @@ export function NamedPeople({ named, faceGrid }: { named: Person[]; faceGrid: (p
           </div>
         </div>
 
-        {view === "faces" ? (
-          faceGrid(sorted.length ? sorted.map((s) => s.person) : named)
-        ) : isLoading && !summaries.length ? (
-          <PersonCardsSkeleton />
-        ) : (
-          <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(380px, 1fr))" }}>
-            {sorted.map((s) => (
-              <PersonCard key={s.person.id} s={s} />
-            ))}
-          </div>
-        )}
+        <div ref={listRef}>
+          {view === "faces" ? (
+            isAlpha ? (
+              faceGroups.map(([letter, group]) => (
+                <div key={letter} data-alpha-section={letter} className="mb-7 scroll-mt-20">
+                  <AlphaHeader letter={letter} count={group.length} />
+                  {faceGrid(group)}
+                </div>
+              ))
+            ) : (
+              faceGrid(sortedFaces)
+            )
+          ) : isLoading && !summaries.length ? (
+            <PersonCardsSkeleton />
+          ) : isAlpha ? (
+            cardGroups.map(([letter, group]) => (
+              <div key={letter} data-alpha-section={letter} className="mb-8 scroll-mt-20">
+                <AlphaHeader letter={letter} count={group.length} />
+                <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(380px, 1fr))" }}>
+                  {group.map((s) => (
+                    <PersonCard key={s.person.id} s={s} />
+                  ))}
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(380px, 1fr))" }}>
+              {sorted.map((s) => (
+                <PersonCard key={s.person.id} s={s} />
+              ))}
+            </div>
+          )}
+        </div>
       </section>
+
+      {isAlpha && <AlphabetRail available={activeLetters} containerRef={listRef} />}
     </>
   );
 }
