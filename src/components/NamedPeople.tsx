@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import { LayoutGrid, Play, Rows2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { Person, PersonSummary } from "../api/types";
@@ -106,13 +106,20 @@ function AlphabetRail({
   const draggingRef = useRef(false);
 
   // Keep active letter synced with the section nearest the top of <main>.
+  const activeRef = useRef(active);
+  activeRef.current = active;
   useEffect(() => {
     const main = containerRef.current?.closest("main");
     if (!main || !available.length) return;
-    const update = () => {
+    let sections = Array.from(containerRef.current?.querySelectorAll<HTMLElement>("[data-alpha-section]") ?? []);
+    let rafId: number | null = null;
+    const measure = () => {
+      rafId = null;
       if (draggingRef.current) return;
-      const sections = containerRef.current?.querySelectorAll<HTMLElement>("[data-alpha-section]");
-      if (!sections?.length) return;
+      if (!sections.length) {
+        sections = Array.from(containerRef.current?.querySelectorAll<HTMLElement>("[data-alpha-section]") ?? []);
+        if (!sections.length) return;
+      }
       const mainTop = main.getBoundingClientRect().top + 88;
       let current = available[0];
       for (const el of sections) {
@@ -122,14 +129,26 @@ function AlphabetRail({
           break;
         }
       }
-      setActive(current);
+      if (current !== activeRef.current) {
+        activeRef.current = current;
+        setActive(current);
+      }
     };
-    update();
-    main.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
+    const schedule = () => {
+      if (rafId != null) return;
+      rafId = requestAnimationFrame(measure);
+    };
+    const onResize = () => {
+      sections = Array.from(containerRef.current?.querySelectorAll<HTMLElement>("[data-alpha-section]") ?? []);
+      schedule();
+    };
+    measure();
+    main.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", onResize);
     return () => {
-      main.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
+      if (rafId != null) cancelAnimationFrame(rafId);
+      main.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", onResize);
     };
   }, [available, containerRef]);
 
@@ -222,7 +241,7 @@ function AlphabetRail({
             jumpTo(l, "smooth");
           }
         }}
-        className="surface-overlay flex touch-none flex-col items-center rounded-full border border-zinc-800/90 bg-zinc-900/85 px-1 py-1.5 backdrop-blur-md"
+        className="surface-overlay flex touch-none flex-col items-center rounded-full border border-zinc-800/90 bg-zinc-900/95 px-1 py-1.5"
       >
         {shown.map((letter) => {
           const has = availableSet.has(letter);
@@ -269,7 +288,7 @@ function AlphaHeader({ letter, count }: { letter: string; count: number }) {
 /** Thumbnails of their videos on each card. */
 const CARD_THUMBS = 3;
 
-function PersonCard({ s }: { s: PersonSummary }) {
+const PersonCard = memo(function PersonCard({ s }: { s: PersonSummary }) {
   const { person, watched } = s;
   const all = person.videos;
   const done = all > 0 && watched >= all;
@@ -280,14 +299,14 @@ function PersonCard({ s }: { s: PersonSummary }) {
     // The whole card opens their page; the links inside keep it reachable by keyboard.
     <article
       onClick={() => navigate(`/people/${person.id}`)}
-      className="surface-card group/card flex cursor-pointer flex-col gap-3.5 rounded-[18px] border border-zinc-800/90 bg-zinc-900/60 p-[18px] transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-500/50 hover:bg-zinc-900/90 hover:shadow-lg hover:shadow-black/35"
+      className="cv-person-card surface-card group/card flex cursor-pointer flex-col gap-3.5 rounded-[18px] border border-zinc-800/90 bg-zinc-900/60 p-[18px] transition-[transform,border-color,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-violet-500/50 hover:bg-zinc-900/90 hover:shadow-lg hover:shadow-black/35"
     >
       <div className="flex items-center gap-5">
         <Link to={`/people/${person.id}`} className="shrink-0">
           <PersonAvatar
             face={person.cover}
             name={person.name}
-            className="size-[128px] text-2xl outline outline-2 outline-offset-2 outline-transparent transition group-hover/card:outline-violet-500/70"
+            className="size-[128px] text-2xl outline outline-2 outline-offset-2 outline-transparent transition-[outline-color] group-hover/card:outline-violet-500/70"
           />
         </Link>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -310,7 +329,7 @@ function PersonCard({ s }: { s: PersonSummary }) {
       <div className="grid grid-cols-3 gap-1.5">
         {Array.from({ length: CARD_THUMBS }, (_, i) => s.thumbs[i]).map((fp, i) =>
           fp ? (
-            <img key={fp} src={thumbUrl(fp)} className="aspect-video w-full rounded-md object-cover" draggable={false} loading="lazy" />
+            <img key={fp} src={thumbUrl(fp)} className="aspect-video w-full rounded-md object-cover" draggable={false} loading="lazy" decoding="async" />
           ) : (
             <div key={`empty${i}`} className="aspect-video rounded-md bg-zinc-800/60" />
           ),
@@ -351,10 +370,16 @@ function PersonCard({ s }: { s: PersonSummary }) {
       </div>
     </article>
   );
-}
+});
 
 /** The People tab: who you watched lately, then everyone you've named as cards or faces. */
-export function NamedPeople({ named, faceGrid }: { named: Person[]; faceGrid: (people: Person[]) => React.ReactNode }) {
+export const NamedPeople = memo(function NamedPeople({
+  named,
+  faceGrid,
+}: {
+  named: Person[];
+  faceGrid: (people: Person[]) => React.ReactNode;
+}) {
   const [sort, setSort] = usePref<Sort>("peopleSort", "videos", SORTS.map(([s]) => s));
   const [view, setView] = usePref<View>("peopleView", "cards", ["cards", "faces"]);
   const { data: summaries = [], isLoading } = useQuery({
@@ -477,4 +502,4 @@ export function NamedPeople({ named, faceGrid }: { named: Person[]; faceGrid: (p
       {isAlpha && <AlphabetRail available={activeLetters} containerRef={listRef} />}
     </>
   );
-}
+});

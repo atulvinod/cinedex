@@ -95,7 +95,32 @@ textarea {
     color-mix(in oklab, var(--color-violet-600) 9%, transparent),
     transparent 75%
   );
-  background-attachment: local;
+}
+
+/* Skip offscreen layout and paint work on long lists and card rows while preserving native scrolling. */
+.cv-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
+}
+
+.cv-watchlist-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
+}
+
+.cv-watchlist-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+
+.cv-person-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
+}
+
+.cv-person-face {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 200px;
 }
 
 /* Crisp 1px top highlight to give elevated cards and glass overlays physical depth. */

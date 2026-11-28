@@ -1,7 +1,7 @@
 import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { ArrowRight, Clock, Film, Flame, History, Play, RotateCcw, Shuffle, SlidersHorizontal, Trash2, X } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { LibraryVideo } from "../api/types";
@@ -50,7 +50,7 @@ const hours = (s: number) => (s < 60 ? (s > 0 ? "<1m" : "0m") : formatTotalDurat
 /** One sideways-scrolling row of videos with a heading and an optional "See all". */
 function Row({ title, hint, seeAll, children }: { title: string; hint?: string; seeAll?: ReactNode; children: ReactNode }) {
   return (
-    <section className="mb-8">
+    <section className="cv-row mb-8">
       <div className="mb-3 flex items-baseline gap-2.5">
         <h2 className="text-[17px] font-semibold text-zinc-50">{title}</h2>
         {hint && <span className="text-[13px] text-subtle">{hint}</span>}
@@ -161,13 +161,15 @@ function ResumeSpotlight({ video }: { video: LibraryVideo }) {
       className="surface-card group relative mb-4 cursor-pointer overflow-hidden rounded-2xl border border-zinc-800/90 bg-zinc-900/70 transition-colors hover:border-violet-500/40"
     >
       {src && (
-        <img
-          src={src}
-          alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 size-full scale-110 object-cover opacity-25 blur-3xl saturate-150 transition-opacity duration-500 group-hover:opacity-35"
-          draggable={false}
-        />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          <img
+            src={src}
+            alt=""
+            className="h-1/4 w-1/4 origin-top-left scale-[4.4] object-cover opacity-25 blur-md saturate-150 transition-opacity duration-500 group-hover:opacity-35"
+            draggable={false}
+            decoding="async"
+          />
+        </div>
       )}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-zinc-950/95 via-zinc-950/80 to-zinc-950/45" />
       <div className="relative flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
@@ -232,6 +234,7 @@ function ResumeSpotlight({ video }: { video: LibraryVideo }) {
               src={src}
               className="size-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.035]"
               draggable={false}
+              decoding="async"
             />
           ) : (
             <div className="flex size-full items-center justify-center text-subtle">
@@ -240,12 +243,12 @@ function ResumeSpotlight({ video }: { video: LibraryVideo }) {
           )}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
           {video.online && (
-            <span className="absolute inset-0 m-auto flex size-12 scale-95 items-center justify-center rounded-full bg-violet-600/90 text-white opacity-0 shadow-xl ring-1 ring-white/25 backdrop-blur-md transition-all duration-200 group-hover:scale-100 group-hover:opacity-100">
+            <span className="absolute inset-0 m-auto flex size-12 scale-95 items-center justify-center rounded-full bg-violet-600/95 text-white opacity-0 shadow-lg ring-1 ring-white/25 transition-[transform,opacity] duration-200 group-hover:scale-100 group-hover:opacity-100">
               <Play className="ml-0.5 size-5 fill-current" />
             </span>
           )}
           {video.durationS != null && (
-            <span className="absolute bottom-2 right-2 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-zinc-50 ring-1 ring-white/10 backdrop-blur-md">
+            <span className="absolute bottom-2 right-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-zinc-50 ring-1 ring-white/10">
               {formatDuration(video.durationS)}
             </span>
           )}
@@ -279,7 +282,7 @@ function UnknownFacesRow() {
                 onClick={() => playItem(fromLibrary(video), { startS: people[0]?.atS })}
                 disabled={!video.online}
                 title={`${video.filename}\nPlay from where they appear`}
-                className="group/thumb relative aspect-video overflow-hidden rounded-xl bg-gradient-to-br from-zinc-800/90 to-zinc-900 shadow-md shadow-black/30 ring-1 ring-inset ring-white/[0.06] outline outline-2 outline-offset-2 outline-transparent transition-all duration-200 hover:outline-violet-500/60 disabled:opacity-40"
+                className="group/thumb relative aspect-video overflow-hidden rounded-xl bg-gradient-to-br from-zinc-800/90 to-zinc-900 shadow-md shadow-black/30 ring-1 ring-inset ring-white/[0.06] outline outline-2 outline-offset-2 outline-transparent transition-[outline-color,box-shadow] duration-200 hover:outline-violet-500/60 disabled:opacity-40"
               >
                 {src && (
                   <img
@@ -287,9 +290,10 @@ function UnknownFacesRow() {
                     className="size-full object-cover transition-transform duration-300 ease-out group-hover/thumb:scale-[1.035]"
                     draggable={false}
                     loading="lazy"
+                    decoding="async"
                   />
                 )}
-                <span className="absolute inset-0 m-auto flex size-11 scale-90 items-center justify-center rounded-full bg-violet-600/90 text-white opacity-0 shadow-xl ring-1 ring-white/25 backdrop-blur-md transition-all duration-200 group-hover/thumb:scale-100 group-hover/thumb:opacity-100 group-focus-visible/thumb:scale-100 group-focus-visible/thumb:opacity-100 group-has-[:focus-visible]/thumb:scale-100 group-has-[:focus-visible]/thumb:opacity-100">
+                <span className="absolute inset-0 m-auto flex size-11 scale-90 items-center justify-center rounded-full bg-violet-600/95 text-white opacity-0 shadow-lg ring-1 ring-white/25 transition-[transform,opacity] duration-200 group-hover/thumb:scale-100 group-hover/thumb:opacity-100 group-focus-visible/thumb:scale-100 group-focus-visible/thumb:opacity-100 group-has-[:focus-visible]/thumb:scale-100 group-has-[:focus-visible]/thumb:opacity-100">
                   <Play className="ml-0.5 size-4 fill-current" />
                 </span>
               </button>
@@ -304,6 +308,7 @@ function UnknownFacesRow() {
                       className="size-9 rounded-full object-cover ring-2 ring-zinc-900 hover:ring-violet-500"
                       draggable={false}
                       loading="lazy"
+                      decoding="async"
                     />
                   </Link>
                 ))}
@@ -360,7 +365,7 @@ function PeopleRow() {
 function WatchlistRow() {
   const navigate = useNavigate();
   const { data: items = [] } = useWatchlist();
-  const shown = items.slice(0, ROW_SIZE);
+  const shown = useMemo(() => items.slice(0, ROW_SIZE), [items]);
   const folderPaths = shown.flatMap((i) => (i.folder?.exists ? [i.folder.path] : []));
   const { data: previews = [] } = useQuery({
     queryKey: ["folder-previews", "watchlist", folderPaths.join("|")],
@@ -373,9 +378,9 @@ function WatchlistRow() {
   const toWatch = items.length - done;
   const hint = toWatch > 0 ? `${toWatch} to watch${done ? ` · ${done} done` : ""}` : `${done} done`;
 
-  const previewByPath = new Map(previews.map((p) => [p.path.toLowerCase(), p]));
-  const videos = shown.flatMap((i) => (i.video ? [fromLibrary(i.video)] : []));
-  const videoById = new Map(videos.map((card, index) => [card.videoId!, { card, index }]));
+  const previewByPath = useMemo(() => new Map(previews.map((p) => [p.path.toLowerCase(), p])), [previews]);
+  const videos = useMemo(() => shown.flatMap((i) => (i.video ? [fromLibrary(i.video)] : [])), [shown]);
+  const videoById = useMemo(() => new Map(videos.map((card, index) => [card.videoId!, { card, index }])), [videos]);
 
   return (
     <Row
@@ -501,9 +506,18 @@ export function Home() {
     },
   ];
 
+  const rediscover = seed != null && shuffled ? shuffled : data?.rediscover ?? [];
+  const continueItems = useMemo(() => (data?.continueWatching.slice(1) ?? []).map(fromLibrary), [data?.continueWatching]);
+  const recentlyAddedItems = useMemo(() => (data?.recentlyAdded ?? []).map(fromLibrary), [data?.recentlyAdded]);
+  const rediscoverItems = useMemo(() => rediscover.map(fromLibrary), [rediscover]);
+  const recentRowItems = useMemo(() => (data?.recent.slice(0, ROW_SIZE) ?? []).map(fromLibrary), [data?.recent]);
+  const recentDayGroups = useMemo(
+    () => (allHistory && data ? groupByDay(data.recent).map(([label, videos]) => [label, videos.map(fromLibrary)] as const) : []),
+    [allHistory, data],
+  );
+
   if (isLoading || !data) return <HomeSkeleton />;
   const hasHistory = data.recent.length > 0;
-  const rediscover = seed != null && shuffled ? shuffled : data.rediscover;
   const hasLibrary = hasHistory || data.recentlyAdded.length > 0 || watchlist.length > 0;
 
   // Each section by id, so they can be shown in the order chosen in Customize.
@@ -512,8 +526,8 @@ export function Home() {
     continue: data.continueWatching.length > 0 && (
       <Row title="Continue watching" hint={`${data.continueWatching.length} in progress`}>
         <ResumeSpotlight video={data.continueWatching[0]} />
-        {data.continueWatching.length > 1 && (
-          <VideoGrid layout="row" items={data.continueWatching.slice(1).map(fromLibrary)} extraMenu={(i) => removeMenu(i.videoId)} />
+        {continueItems.length > 0 && (
+          <VideoGrid layout="row" items={continueItems} extraMenu={(i) => removeMenu(i.videoId)} />
         )}
       </Row>
     ),
@@ -528,7 +542,7 @@ export function Home() {
           </Link>
         }
       >
-        <VideoGrid layout="row" items={data.recentlyAdded.map(fromLibrary)} />
+        <VideoGrid layout="row" items={recentlyAddedItems} />
       </Row>
     ),
     people: <PeopleRow />,
@@ -551,7 +565,7 @@ export function Home() {
         </Row>
       );
     }),
-    rediscover: rediscover.length > 0 && (
+    rediscover: rediscoverItems.length > 0 && (
       <Row
         title="Rediscover"
         hint="over a year old, never watched"
@@ -561,7 +575,7 @@ export function Home() {
           </button>
         }
       >
-        <VideoGrid layout="row" items={rediscover.map(fromLibrary)} />
+        <VideoGrid layout="row" items={rediscoverItems} />
       </Row>
     ),
     recent: hasHistory && (
@@ -574,16 +588,16 @@ export function Home() {
         }
       >
         {allHistory ? (
-          groupByDay(data.recent).map(([label, videos]) => (
+          recentDayGroups.map(([label, videos]) => (
             <div key={label} className="mb-6">
               <h3 className="mb-3 text-sm font-semibold text-zinc-300">
                 {label} <span className="font-normal text-subtle">· {videos.length}</span>
               </h3>
-              <VideoGrid items={videos.map(fromLibrary)} extraMenu={(i) => removeMenu(i.videoId)} />
+              <VideoGrid items={videos} extraMenu={(i) => removeMenu(i.videoId)} />
             </div>
           ))
         ) : (
-          <VideoGrid layout="row" items={data.recent.slice(0, ROW_SIZE).map(fromLibrary)} extraMenu={(i) => removeMenu(i.videoId)} />
+          <VideoGrid layout="row" items={recentRowItems} extraMenu={(i) => removeMenu(i.videoId)} />
         )}
       </Row>
     ),

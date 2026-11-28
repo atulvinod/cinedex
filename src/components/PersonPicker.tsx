@@ -29,6 +29,7 @@ export function PersonAvatar({
         className={clsx("rounded-full bg-zinc-800 object-cover", className)}
         draggable={false}
         loading="lazy"
+        decoding="async"
       />
     );
   }

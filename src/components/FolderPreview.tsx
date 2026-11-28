@@ -23,7 +23,7 @@ export function FolderGraphic({ preview, compact, className }: { preview?: Folde
   const src = preview?.thumb ? thumbUrl(preview.thumb) : null;
   const empty = !!preview && preview.videoCount === 0 && preview.folderCount === 0;
   const badge = clsx(
-    "flex items-center gap-1 rounded-md bg-black/65 font-semibold tabular-nums text-amber-100 ring-1 ring-white/10 backdrop-blur-md",
+    "flex items-center gap-1 rounded-md bg-black/80 font-semibold tabular-nums text-amber-100 ring-1 ring-white/10",
     compact ? "px-1 text-[10px]" : "px-1.5 py-0.5 text-[11px]",
   );
   return (
@@ -32,7 +32,7 @@ export function FolderGraphic({ preview, compact, className }: { preview?: Folde
       {/* Folder tab */}
       <div
         className={clsx(
-          "absolute left-0 top-0 w-[38%] border border-b-0 border-amber-400/45 bg-gradient-to-b from-amber-500/80 to-amber-600/65 transition-all duration-200 group-hover:border-amber-300/70 group-hover:from-amber-400/90 group-hover:to-amber-500/75",
+          "absolute left-0 top-0 w-[38%] border border-b-0 border-amber-400/45 bg-gradient-to-b from-amber-500/80 to-amber-600/65 transition-colors duration-200 group-hover:border-amber-300/70 group-hover:from-amber-400/90 group-hover:to-amber-500/75",
           compact ? "h-2.5 rounded-t-md" : "h-4 rounded-t-lg",
         )}
       />
@@ -42,7 +42,7 @@ export function FolderGraphic({ preview, compact, className }: { preview?: Folde
       )}
       <div
         className={clsx(
-          "relative aspect-video overflow-hidden rounded-tl-none border border-amber-500/40 bg-gradient-to-br from-zinc-800/90 to-zinc-900 shadow-md shadow-black/35 ring-1 ring-inset ring-white/[0.06] transition-all duration-200 group-hover:border-amber-400/75 group-hover:shadow-lg group-hover:shadow-black/50",
+          "relative aspect-video overflow-hidden rounded-tl-none border border-amber-500/40 bg-gradient-to-br from-zinc-800/90 to-zinc-900 shadow-md shadow-black/35 ring-1 ring-inset ring-white/[0.06] transition-[border-color,box-shadow] duration-200 group-hover:border-amber-400/75 group-hover:shadow-lg group-hover:shadow-black/50",
           compact ? "rounded-md" : "rounded-xl",
         )}
       >
@@ -56,6 +56,7 @@ export function FolderGraphic({ preview, compact, className }: { preview?: Folde
             )}
             draggable={false}
             loading="lazy"
+            decoding="async"
           />
         ) : (
           <div className="flex size-full items-center justify-center bg-gradient-to-br from-amber-500/[0.06] via-zinc-900 to-zinc-950 text-subtle">

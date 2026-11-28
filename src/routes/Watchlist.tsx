@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { ArrowDownToLine, ArrowUpToLine, Check, CheckCircle2, Film, FolderOpen, FolderSearch, GripVertical, ListChecks, Play, RotateCcw, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { FolderPreview, WatchItem } from "../api/types";
@@ -50,6 +50,8 @@ function Thumbnail({ item, className, zoom }: { item: WatchItem; className?: str
             zoom && !scrub.scrubbing && "transition-transform duration-300 ease-out group-hover:scale-[1.035]",
           )}
           draggable={false}
+          loading="lazy"
+          decoding="async"
         />
       ) : (
         <div className="flex size-full items-center justify-center text-subtle">
@@ -59,14 +61,14 @@ function Thumbnail({ item, className, zoom }: { item: WatchItem; className?: str
       <FrameScrubImages scrub={scrub} />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
       {zoom && v?.online && !item.done && (
-        <span className="pointer-events-none absolute inset-0 m-auto flex size-10 scale-90 items-center justify-center rounded-full bg-violet-600/90 text-white opacity-0 shadow-xl shadow-black/50 ring-1 ring-white/25 backdrop-blur-md transition-all duration-200 group-hover:scale-100 group-hover:opacity-100">
+        <span className="pointer-events-none absolute inset-0 m-auto flex size-10 scale-90 items-center justify-center rounded-full bg-violet-600/95 text-white opacity-0 shadow-lg shadow-black/50 ring-1 ring-white/25 transition-[transform,opacity] duration-200 group-hover:scale-100 group-hover:opacity-100">
           <Play className="ml-0.5 size-4 fill-current" />
         </span>
       )}
       {v?.durationS != null && (
         <span
           className={clsx(
-            "absolute right-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-zinc-50 ring-1 ring-white/10 backdrop-blur-md",
+            "absolute right-1.5 rounded-md bg-black/80 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-zinc-50 ring-1 ring-white/10",
             scrub.scrubbing ? "bottom-3" : "bottom-1.5",
           )}
         >
@@ -121,7 +123,7 @@ export function WatchlistPage() {
     queryFn: () => api.folderPreviews(folderPaths),
     enabled: folderPaths.length > 0,
   });
-  const previewByPath = new Map(previews.map((p) => [p.path.toLowerCase(), p]));
+  const previewByPath = useMemo(() => new Map(previews.map((p) => [p.path.toLowerCase(), p])), [previews]);
   const previewOf = (item: WatchItem) => (item.folder ? previewByPath.get(item.folder.path.toLowerCase()) : undefined);
   const remove = useRemoveFromWatchlist();
   const [confirmClear, setConfirmClear] = useState(false);
@@ -270,7 +272,7 @@ export function WatchlistPage() {
   return (
     <div>
       {/* Sticky toolbar, flush with the top; spans <main>'s side padding like the folder view. */}
-      <div className="sticky top-0 z-20 -mx-6 mb-5 flex items-center justify-between gap-4 border-b border-zinc-800/70 bg-zinc-950/90 px-6 py-2.5 backdrop-blur">
+      <div className="sticky top-0 z-20 -mx-6 mb-5 flex items-center justify-between gap-4 border-b border-zinc-800/70 bg-zinc-950/95 px-6 py-2.5">
         <div className="min-w-0">
           <h1 className="truncate text-lg font-semibold leading-tight text-zinc-50">Watchlist</h1>
           <div className="truncate text-[13px] text-zinc-400">
@@ -347,7 +349,7 @@ export function WatchlistPage() {
             <li
               key={item.id}
               {...itemProps(item, index)}
-              className={clsx("group relative cursor-pointer", dragId === item.id && "opacity-40")}
+              className={clsx("cv-watchlist-card group relative cursor-pointer", dragId === item.id && "opacity-40")}
             >
               {marker(index)}
               <div className="relative">
@@ -358,12 +360,12 @@ export function WatchlistPage() {
                     item={item}
                     zoom
                     className={clsx(
-                      "w-full rounded-xl shadow-md shadow-black/30 outline outline-2 outline-offset-2 outline-transparent transition-all duration-200 group-hover:outline-violet-500/60 group-hover:shadow-lg group-hover:shadow-black/50",
+                      "w-full rounded-xl shadow-md shadow-black/30 outline outline-2 outline-offset-2 outline-transparent transition-[outline-color,box-shadow] duration-200 group-hover:outline-violet-500/60 group-hover:shadow-lg group-hover:shadow-black/50",
                       (item.done || missing) && "opacity-50",
                     )}
                   />
                 )}
-                {doneCheckbox(item, clsx("absolute left-2 bg-black/65 ring-1 ring-white/15 backdrop-blur-md", item.folder ? "top-5" : "top-2"))}
+                {doneCheckbox(item, clsx("absolute left-2 bg-black/80 ring-1 ring-white/15", item.folder ? "top-5" : "top-2"))}
                 <div
                   className={clsx(
                     "absolute right-2 flex gap-1 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100",
@@ -376,7 +378,7 @@ export function WatchlistPage() {
                       e.stopPropagation();
                       openContaining(item);
                     }}
-                    className="rounded-md bg-black/65 p-1 text-zinc-200 ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-black/85 hover:text-white disabled:pointer-events-none disabled:opacity-40"
+                    className="rounded-md bg-black/80 p-1 text-zinc-200 ring-1 ring-white/10 transition-colors hover:bg-black/95 hover:text-white disabled:pointer-events-none disabled:opacity-40"
                     title="Open containing folder"
                   >
                     <FolderSearch className="size-4" />
@@ -386,7 +388,7 @@ export function WatchlistPage() {
                       e.stopPropagation();
                       remove({ ids: [item.id] });
                     }}
-                    className="rounded-md bg-black/65 p-1 text-zinc-200 ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-black/85 hover:text-red-300"
+                    className="rounded-md bg-black/80 p-1 text-zinc-200 ring-1 ring-white/10 transition-colors hover:bg-black/95 hover:text-red-300"
                     title="Remove from watchlist"
                   >
                     <X className="size-4" />
@@ -407,7 +409,7 @@ export function WatchlistPage() {
               key={item.id}
               {...itemProps(item, index)}
               className={clsx(
-                "surface-card group relative flex cursor-pointer items-center gap-3 rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-2 pr-3 transition-all duration-150 hover:border-zinc-700/90 hover:bg-zinc-900/90",
+                "cv-watchlist-row surface-card group relative flex cursor-pointer items-center gap-3 rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-2 pr-3 transition-colors duration-150 hover:border-zinc-700/90 hover:bg-zinc-900/90",
                 dragId === item.id && "opacity-40",
               )}
             >

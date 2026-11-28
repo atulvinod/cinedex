@@ -454,7 +454,7 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
                 )}
               >
                 {active && <span className="absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-violet-400" />}
-                <img src={faceUrl(p.cover)} className="size-10 shrink-0 rounded-full object-cover ring-1 ring-white/10" draggable={false} loading="lazy" />
+                <img src={faceUrl(p.cover)} className="size-10 shrink-0 rounded-full object-cover ring-1 ring-white/10" draggable={false} loading="lazy" decoding="async" />
                 <span className={clsx("flex-1 truncate text-[13px]", active ? "font-medium text-zinc-50" : outcome ? "text-zinc-400" : "text-zinc-200")}>
                   {outcome === "named" ? "Named" : outcome === "skipped" ? "Skipped" : `In ${p.videos} video${p.videos === 1 ? "" : "s"}`}
                 </span>

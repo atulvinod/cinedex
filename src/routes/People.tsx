@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import { Cpu, Download, EyeOff, Pause, Play, Square, Users, Zap } from "lucide-react";
-import { useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import type { FacesStatus, Person } from "../api/types";
@@ -112,18 +112,18 @@ function FacesPanel({ s }: { s: FacesStatus }) {
 /** Size of a face in the people grids, in px. */
 const FACE = 136;
 
-function PersonFace({ person, size = FACE }: { person: Person; size?: number }) {
+const PersonFace = memo(function PersonFace({ person, size = FACE }: { person: Person; size?: number }) {
   return (
     <Link
       to={`/people/${person.id}`}
-      className="group/face flex flex-col items-center gap-1.5 rounded-xl px-1 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+      className="cv-person-face group/face flex flex-col items-center gap-1.5 rounded-xl px-1 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
       title={personName(person)}
     >
       <PersonAvatar
         face={person.cover}
         name={person.name}
         style={{ width: size, height: size }}
-        className="text-2xl outline outline-2 outline-offset-2 outline-transparent transition group-hover/face:outline-violet-500/70"
+        className="text-2xl outline outline-2 outline-offset-2 outline-transparent transition-[outline-color] group-hover/face:outline-violet-500/70"
       />
       <span className={clsx("max-w-full truncate text-sm", person.name ? "text-zinc-100" : "text-zinc-400")}>{personName(person)}</span>
       <span className="-mt-1 text-xs text-zinc-400">
@@ -131,7 +131,7 @@ function PersonFace({ person, size = FACE }: { person: Person; size?: number }) 
       </span>
     </Link>
   );
-}
+});
 
 /** Unnamed people in at least this many videos are worth asking about. */
 const ASK_FROM_VIDEOS = 3;
@@ -160,13 +160,16 @@ export function PeoplePage() {
   const navigate = useNavigate();
   const toast = useUi((s) => s.toast);
 
-  const visible = people.filter((p) => !p.hidden);
-  const named = visible.filter((p) => p.name);
-  const who = visible.filter((p) => !p.name && p.videos >= ASK_FROM_VIDEOS);
-  const others = visible.filter((p) => !p.name && p.videos < ASK_FROM_VIDEOS && (p.videos > 1 || p.faces >= MIN_FACES_ONCE));
-  const hidden = people.filter((p) => p.hidden);
+  const visible = useMemo(() => people.filter((p) => !p.hidden), [people]);
+  const named = useMemo(() => visible.filter((p) => p.name), [visible]);
+  const who = useMemo(() => visible.filter((p) => !p.name && p.videos >= ASK_FROM_VIDEOS), [visible]);
+  const others = useMemo(
+    () => visible.filter((p) => !p.name && p.videos < ASK_FROM_VIDEOS && (p.videos > 1 || p.faces >= MIN_FACES_ONCE)),
+    [visible],
+  );
+  const hidden = useMemo(() => people.filter((p) => p.hidden), [people]);
   // Typing searches everyone but hidden people, whichever tab is open.
-  const found = search ? visible.filter((p) => matchesFilter(personName(p), search)) : [];
+  const found = useMemo(() => (search ? visible.filter((p) => matchesFilter(personName(p), search)) : []), [search, visible]);
   const ready = status?.model === "ready" || people.length > 0;
   const tabs: [Tab, string, number | null][] = [
     ["people", "People", named.length],
@@ -175,18 +178,21 @@ export function PeoplePage() {
     ["hidden", "Hidden", hidden.length],
   ];
 
-  const grid = (list: Person[]) => (
-    <div className="grid gap-2" style={FACE_GRID}>
-      {list.map((p) => (
-        <PersonFace key={p.id} person={p} />
-      ))}
-    </div>
+  const grid = useCallback(
+    (list: Person[]) => (
+      <div className="grid gap-2" style={FACE_GRID}>
+        {list.map((p) => (
+          <PersonFace key={p.id} person={p} />
+        ))}
+      </div>
+    ),
+    [],
   );
 
   return (
     <div>
       {/* Sticky toolbar, flush with the top; spans <main>'s side padding like the folder view. */}
-      <div className="sticky top-0 z-20 -mx-6 mb-6 flex flex-wrap items-center gap-4 border-b border-zinc-800/70 bg-zinc-950/90 px-6 py-2.5 backdrop-blur">
+      <div className="sticky top-0 z-20 -mx-6 mb-6 flex flex-wrap items-center gap-4 border-b border-zinc-800/70 bg-zinc-950/95 px-6 py-2.5">
         <div className="shrink-0">
           <h1 className="text-lg font-semibold leading-tight text-zinc-50">People</h1>
           <div className="text-[13px] text-zinc-400">

@@ -401,7 +401,10 @@ export function Sidebar() {
           "overflow-hidden",
           floating
             ? // Slides by `left`, not a transform: a transform would trap its menus and dialogs inside it.
-              "surface-overlay fixed bottom-3 top-3 z-50 w-[272px] rounded-2xl border border-zinc-700/80 bg-zinc-900/95 backdrop-blur-xl transition-[left] duration-200 ease-out"
+              clsx(
+                "surface-overlay fixed bottom-3 top-3 z-50 w-[272px] rounded-2xl border border-zinc-700/80 bg-zinc-900/95 transition-[left] duration-200 ease-out",
+                open && "backdrop-blur-xl",
+              )
             : "w-64 shrink-0 border-r border-zinc-800/80 bg-zinc-900/45",
         )}
         style={floating ? { left: open ? 12 : -300 } : undefined}

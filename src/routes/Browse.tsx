@@ -444,7 +444,7 @@ export function Browse() {
   return (
     <div onClick={clearFolders}>
       {/* Sticky toolbar, flush with the top; spans <main>'s side padding so content scrolls cleanly underneath. */}
-      <div className="sticky top-0 z-20 -mx-6 mb-5 flex items-center justify-between gap-4 border-b border-zinc-800/70 bg-zinc-950/90 px-6 py-2.5 backdrop-blur-md">
+      <div className="sticky top-0 z-20 -mx-6 mb-5 flex items-center justify-between gap-4 border-b border-zinc-800/70 bg-zinc-950/95 px-6 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <button
             disabled={!data?.parent}

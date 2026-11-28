@@ -398,7 +398,7 @@ export function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header
           data-tauri-drag-region
-          className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-800/80 bg-zinc-950/85 pl-6 pr-3 backdrop-blur-md"
+          className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-800/80 bg-zinc-950 pl-6 pr-3"
         >
           <MenuButton />
           <HistoryButtons />
@@ -427,7 +427,8 @@ export function App() {
         </header>
         {/* No top padding here: sticky toolbars pin to the padding edge, so pages add their own. */}
         <div className="flex min-h-0 flex-1">
-          <main ref={mainRef} className="ambient-canvas min-w-0 flex-1 overflow-y-auto px-6 pb-24 [overflow-anchor:none]" onClick={clearSelection}>
+          <main ref={mainRef} className="relative isolate min-w-0 flex-1 overflow-y-auto bg-zinc-950 px-6 pb-24 [overflow-anchor:none]" onClick={clearSelection}>
+            <div aria-hidden="true" className="ambient-canvas pointer-events-none absolute inset-x-0 top-0 -z-10 h-[340px]" />
             <Routes>
               <Route path="/" element={<Page><Home /></Page>} />
               <Route path="/browse" element={<Browse />} />

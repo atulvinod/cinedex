@@ -1,36 +1,61 @@
 import clsx from "clsx";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LibraryVideo } from "../api/types";
-import { useHoverIntent, usePreviewFrames } from "../lib/frames";
+import { usePreviewFrames } from "../lib/frames";
+
+const HOVER_INTENT_MS = 350;
 
 /**
  * Hover preview for a thumbnail: after a short rest, moving across it steps through frames of
  * the video. Spread `handlers` on the thumbnail, then render `FrameScrubImages` and
  * `FrameScrubBars` inside it.
+ *
+ * The hover-intent delay lives in a ref so passing the cursor over cards while scrolling causes
+ * zero React state updates or re-renders.
  */
 export function useFrameScrub(video: LibraryVideo | null | undefined, enabled = true) {
-  const [hovering, setHovering] = useState(false);
+  const [armed, setArmed] = useState(false);
   const [idx, setIdx] = useState(0);
-  const { data: frames, isFetching } = usePreviewFrames(video, useHoverIntent(hovering) && enabled && video?.online !== false);
-  const scrubbing = hovering && !!frames?.length;
+  const timerRef = useRef<number | undefined>(undefined);
+  const armedRef = useRef(false);
+
+  useEffect(() => {
+    return () => window.clearTimeout(timerRef.current);
+  }, []);
+
+  const canScrub = enabled && video?.online !== false;
+  const { data: frames, isFetching } = usePreviewFrames(video, armed && canScrub);
+  const scrubbing = armed && !!frames?.length;
   return {
     frames: frames ?? [],
     idx,
     scrubbing,
     /** The first preview of a video takes a few seconds to make. */
-    loading: hovering && isFetching && !scrubbing,
+    loading: armed && isFetching && !scrubbing,
     /** The frame under the pointer, while scrubbing. */
     frame: scrubbing ? frames![idx] : undefined,
     handlers: {
-      onMouseEnter: () => setHovering(true),
+      onMouseEnter: () => {
+        if (!canScrub || !video?.durationS) return;
+        window.clearTimeout(timerRef.current);
+        timerRef.current = window.setTimeout(() => {
+          armedRef.current = true;
+          setArmed(true);
+        }, HOVER_INTENT_MS);
+      },
       onMouseLeave: () => {
-        setHovering(false);
-        setIdx(0);
+        window.clearTimeout(timerRef.current);
+        if (armedRef.current) {
+          armedRef.current = false;
+          setArmed(false);
+          setIdx(0);
+        }
       },
       onMouseMove: (e: React.MouseEvent<HTMLElement>) => {
-        if (!frames?.length) return;
+        if (!armedRef.current || !frames?.length) return;
         const r = e.currentTarget.getBoundingClientRect();
-        setIdx(Math.min(frames.length - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * frames.length))));
+        const next = Math.min(frames.length - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * frames.length)));
+        setIdx(next);
       },
     },
   };
@@ -49,6 +74,7 @@ export function FrameScrubImages({ scrub }: { scrub: Scrub }) {
           src={f.url}
           className={clsx("absolute inset-0 size-full object-cover", i === scrub.idx ? "opacity-100" : "opacity-0")}
           draggable={false}
+          decoding="async"
         />
       ))}
     </>

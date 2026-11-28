@@ -317,10 +317,13 @@ pub fn run() {
         })
         // Thumbnails are served as `thumb://localhost/<fingerprint>.jpg`
         // (`http://thumb.localhost/...` on Windows), only from the thumbnail cache.
-        .register_uri_scheme_protocol("thumb", |ctx, request| {
-            let name = request.uri().path().trim_start_matches('/');
-            let state = ctx.app_handle().state::<AppState>();
-            serve_thumbnail(&state.shared.thumbs_dir, name)
+        // Asynchronous so disk reads never stall the WebView2 UI/scroll thread.
+        .register_asynchronous_uri_scheme_protocol("thumb", |ctx, request, responder| {
+            let name = request.uri().path().trim_start_matches('/').to_string();
+            let thumbs_dir = ctx.app_handle().state::<AppState>().shared.thumbs_dir.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(serve_thumbnail(&thumbs_dir, &name));
+            });
         })
         .invoke_handler(tauri::generate_handler![
             commands::fs::list_drives,

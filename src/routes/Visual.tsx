@@ -265,7 +265,7 @@ function VisualSearch() {
   return (
     <div>
       {/* Sticky toolbar, flush with the top; spans <main>'s side padding like the folder view. */}
-      <div className="sticky top-0 z-20 -mx-6 mb-5 flex items-center gap-4 border-b border-zinc-800/70 bg-zinc-950/90 px-6 py-2.5 backdrop-blur-md">
+      <div className="sticky top-0 z-20 -mx-6 mb-5 flex items-center gap-4 border-b border-zinc-800/70 bg-zinc-950/95 px-6 py-2.5">
         <div className="shrink-0">
           <h1 className="text-lg font-semibold leading-tight text-zinc-50">Visual search</h1>
           <div className="text-[13px] text-zinc-400">

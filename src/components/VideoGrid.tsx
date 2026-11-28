@@ -140,7 +140,11 @@ function VirtualCardGrid({
 }
 
 export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId, renderRowItems }: Props) {
-  const { viewMode, selection, anchorKey, setSelection, clearSelection } = useUi();
+  const viewMode = useUi((s) => s.viewMode);
+  const selection = useUi((s) => s.selection);
+  const anchorKey = useUi((s) => s.anchorKey);
+  const setSelection = useUi((s) => s.setSelection);
+  const clearSelection = useUi((s) => s.clearSelection);
   const mode = layout ?? viewMode;
   const cardWidth = useCardWidth();
   useEnsureMedia(items);
@@ -576,6 +580,7 @@ function Thumb({
           )}
           draggable={false}
           loading="lazy"
+          decoding="async"
         />
       ) : (
         <div className="flex size-full items-center justify-center text-subtle">
@@ -597,7 +602,7 @@ function SubtitleBadges({ item, overlay }: { item: CardItem; overlay?: boolean }
   const chip = clsx(
     "inline-flex cursor-grab items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors active:cursor-grabbing",
     overlay
-      ? "bg-black/65 font-semibold text-zinc-100 ring-1 ring-white/10 backdrop-blur-md hover:bg-black/85"
+      ? "bg-black/80 font-semibold text-zinc-100 ring-1 ring-white/10 hover:bg-black/90"
       : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100",
   );
   return (
@@ -632,7 +637,7 @@ function LabelSummary({ tags, onClick }: { tags: Tag[]; onClick: (e: React.Mouse
       onClick={onClick}
       onDoubleClick={(e) => e.stopPropagation()}
       title={tags.length ? `${tags.map((t) => t.name).join(", ")}\nClick to edit labels` : "Add labels"}
-      className="inline-flex max-w-full items-center gap-1 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-semibold text-zinc-100 ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-black/85"
+      className="inline-flex max-w-full items-center gap-1 rounded-md bg-black/80 px-1.5 py-0.5 text-[11px] font-semibold text-zinc-100 ring-1 ring-white/10 transition-colors hover:bg-black/90"
     >
       {first ? (
         <>
@@ -649,13 +654,28 @@ function LabelSummary({ tags, onClick }: { tags: Tag[]; onClick: (e: React.Mouse
   );
 }
 
+function OfflineBadge({ path }: { path: string | null }) {
+  const why = useOfflineReason(path);
+  return (
+    <span
+      className={clsx(
+        "absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/85 px-2 py-0.5 text-xs font-semibold ring-1 ring-white/10",
+        why.missing ? "text-red-300" : "text-amber-400",
+      )}
+      title={why.missing ? "The drive is connected but the file isn't there. Clear these out from Tools → Drives." : undefined}
+    >
+      {why.missing ? <FileX2 className="size-3.5" /> : <HardDrive className="size-3.5" />}
+      {why.label}
+    </span>
+  );
+}
+
 function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTagsClick, showLocation, hideTagId }: CardProps) {
   const v = item.video;
   const tags = visibleTags(item, hideTagId);
   const progress = progressOf(v);
   const res = resolutionLabel(v?.width ?? null, v?.height ?? null);
   const offline = v?.online === false;
-  const why = useOfflineReason(item.path);
   const facts = [res, item.size > 0 ? formatSize(item.size) : null].filter(Boolean).join(" · ");
   const resumeAt = !v?.isWatched && progress != null && progress > 0.01 && progress < 0.9 ? v!.lastPositionS : null;
   // Hover preview: after a short rest, moving across the image steps through frames of the video.
@@ -676,7 +696,7 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
         zoom={!scrub.scrubbing}
         {...scrub.handlers}
         className={clsx(
-          "aspect-video rounded-xl shadow-md shadow-black/30 outline outline-2 outline-offset-2 transition-all duration-200",
+          "aspect-video rounded-xl shadow-md shadow-black/30 outline outline-2 outline-offset-2 transition-[outline-color,box-shadow] duration-200",
           selected
             ? "outline-violet-500 shadow-lg shadow-violet-950/40"
             : "outline-transparent group-hover:outline-violet-500/60 group-hover:shadow-lg group-hover:shadow-black/50",
@@ -694,7 +714,7 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
         {/* At rest the image only carries length, progress and the watched mark. */}
         {v?.isWatched && (
           <span
-            className="absolute right-2 top-2 flex size-[22px] items-center justify-center rounded-full bg-black/65 ring-1 ring-emerald-400/35 backdrop-blur-md"
+            className="absolute right-2 top-2 flex size-[22px] items-center justify-center rounded-full bg-black/80 ring-1 ring-emerald-400/35"
             title="Watched"
           >
             <Check className="size-3.5 text-emerald-400" strokeWidth={3} />
@@ -703,8 +723,8 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
         {v?.durationS != null && (
           <span
             className={clsx(
-              "absolute right-2 rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-zinc-50 ring-1 ring-white/10 backdrop-blur-md",
-              item.match && !scrub.frame ? "bg-violet-600/90" : "bg-black/65",
+              "absolute right-2 rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-zinc-50 ring-1 ring-white/10",
+              item.match && !scrub.frame ? "bg-violet-600/95" : "bg-black/80",
               scrub.scrubbing ? "bottom-3.5" : "bottom-2",
             )}
             title={item.match && !scrub.frame ? `Matches at ${formatDuration(item.match.atS)}; play starts there` : undefined}
@@ -718,18 +738,7 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
         )}
         <FrameScrubBars scrub={scrub} />
         {/* Offline stays readable: a labelled badge instead of a faded, grey card. */}
-        {offline && (
-          <span
-            className={clsx(
-              "absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 text-xs font-semibold ring-1 ring-white/10 backdrop-blur-md",
-              why.missing ? "text-red-300" : "text-amber-400",
-            )}
-            title={why.missing ? "The drive is connected but the file isn't there. Clear these out from Tools → Drives." : undefined}
-          >
-            {why.missing ? <FileX2 className="size-3.5" /> : <HardDrive className="size-3.5" />}
-            {why.label}
-          </span>
-        )}
+        {offline && <OfflineBadge path={item.path} />}
         {/* Hover layer: play, plus subtitles (drag them to a player) and labels. */}
         {!offline && (
           <>
@@ -739,7 +748,7 @@ function VideoCard({ item, selected, onClick, onDoubleClick, onContextMenu, onTa
                 e.stopPropagation();
                 playItem(item, item.match ? { startS: item.match.atS } : {});
               }}
-              className="absolute inset-0 m-auto flex size-11 scale-90 cursor-pointer items-center justify-center rounded-full bg-violet-600/90 text-white opacity-0 shadow-xl shadow-black/50 ring-1 ring-white/25 backdrop-blur-md transition-all duration-200 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:scale-100 group-has-[:focus-visible]:opacity-100 hover:!scale-110 hover:bg-violet-500"
+              className="absolute inset-0 m-auto flex size-11 scale-90 cursor-pointer items-center justify-center rounded-full bg-violet-600/95 text-white opacity-0 shadow-lg shadow-black/50 ring-1 ring-white/25 transition-[transform,opacity,background-color] duration-200 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:scale-100 group-has-[:focus-visible]:opacity-100 hover:!scale-110 hover:bg-violet-500"
               title={item.match ? `Play from ${formatDuration(item.match.atS)}` : progress && progress < 0.9 ? "Resume" : "Play"}
             >
               <Play className="ml-0.5 size-4 fill-current" />
@@ -873,7 +882,8 @@ function VideoRow({ item, selected, onClick, onDoubleClick, onContextMenu, onTag
 
 /** Floating actions for the current multi-selection. */
 export function BulkBar() {
-  const { selection, clearSelection } = useUi();
+  const selection = useUi((s) => s.selection);
+  const clearSelection = useUi((s) => s.clearSelection);
   const qc = useQueryClient();
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null);
   const [peoplePicker, setPeoplePicker] = useState<{ x: number; y: number } | null>(null);
