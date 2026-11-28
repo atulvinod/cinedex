@@ -90,6 +90,8 @@ export const api = {
   splitAppearance: (appearanceId: number) => invoke<number>("split_appearance", { appearanceId }),
   createPerson: (name: string) => invoke<Person>("create_person", { name }),
   addPeopleToVideos: (videoIds: number[], personIds: number[]) => invoke<void>("add_people_to_videos", { videoIds, personIds }),
+  addPeopleToFolders: (folders: string[], personIds: number[], recursive: boolean) =>
+    invoke<number>("add_people_to_folders", { folders, personIds, recursive }),
   removePeopleFromVideos: (videoIds: number[], personIds: number[]) => invoke<void>("remove_people_from_videos", { videoIds, personIds }),
   visualStatus: () => invoke<VisualStatus>("visual_status"),
   visualDownloadModel: () => invoke<void>("visual_download_model"),

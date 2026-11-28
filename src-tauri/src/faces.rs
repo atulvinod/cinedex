@@ -1293,11 +1293,15 @@ impl Faces {
         }
         let fps: Vec<String> = {
             let db = shared.db();
-            let marks = vec!["?"; video_ids.len()].join(",");
-            let params: Vec<&dyn ToSql> = video_ids.iter().map(|id| id as &dyn ToSql).collect();
-            let mut stmt = db.prepare(&format!("SELECT fingerprint FROM videos WHERE id IN ({marks})"))?;
-            let rows = stmt.query_map(params.as_slice(), |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-            rows
+            let mut out = Vec::with_capacity(video_ids.len());
+            for chunk in video_ids.chunks(500) {
+                let marks = vec!["?"; chunk.len()].join(",");
+                let params: Vec<&dyn ToSql> = chunk.iter().map(|id| id as &dyn ToSql).collect();
+                let mut stmt = db.prepare(&format!("SELECT fingerprint FROM videos WHERE id IN ({marks})"))?;
+                let rows = stmt.query_map(params.as_slice(), |r| r.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?;
+                out.extend(rows);
+            }
+            out
         };
         let mut db = lock(&self.db);
         let tx = db.transaction()?;
@@ -1330,11 +1334,15 @@ impl Faces {
         }
         let fps: Vec<String> = {
             let db = shared.db();
-            let marks = vec!["?"; video_ids.len()].join(",");
-            let params: Vec<&dyn ToSql> = video_ids.iter().map(|id| id as &dyn ToSql).collect();
-            let mut stmt = db.prepare(&format!("SELECT fingerprint FROM videos WHERE id IN ({marks})"))?;
-            let rows = stmt.query_map(params.as_slice(), |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-            rows
+            let mut out = Vec::with_capacity(video_ids.len());
+            for chunk in video_ids.chunks(500) {
+                let marks = vec!["?"; chunk.len()].join(",");
+                let params: Vec<&dyn ToSql> = chunk.iter().map(|id| id as &dyn ToSql).collect();
+                let mut stmt = db.prepare(&format!("SELECT fingerprint FROM videos WHERE id IN ({marks})"))?;
+                let rows = stmt.query_map(params.as_slice(), |r| r.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?;
+                out.extend(rows);
+            }
+            out
         };
         let mut known = lock(&self.known);
         let known = &mut *known;

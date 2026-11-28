@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowDownToLine, ArrowUpToLine, Check, CheckCircle2, Film, FolderOpen, FolderSearch, GripVertical, ListChecks, Play, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, Check, CheckCircle2, Film, FolderOpen, FolderSearch, GripVertical, ListChecks, Play, RotateCcw, Trash2, Users, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
@@ -12,6 +12,7 @@ import { Skeleton, VideoGridSkeleton } from "../components/Skeleton";
 import { playItem, useCardWidth } from "../components/VideoGrid";
 import { ViewModeToggle } from "../components/ViewModeToggle";
 import { FolderGraphic, folderMeta } from "../components/FolderPreview";
+import { TagPeopleFoldersDialog } from "../components/PersonPicker";
 import { FrameScrubBars, FrameScrubImages, useFrameScrub } from "../components/FrameScrub";
 import { folderName, formatDuration, fromLibrary, progressOf, thumbSrc } from "../lib/format";
 import { useRemoveFromWatchlist, useWatchlist } from "../lib/watchlist";
@@ -131,6 +132,7 @@ export function WatchlistPage() {
   const [dragId, setDragId] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; item: WatchItem } | null>(null);
+  const [peopleFolder, setPeopleFolder] = useState<string | null>(null);
   const [view, setViewState] = useState<View>(readView);
   const setView = (v: View) => {
     setViewState(v);
@@ -259,6 +261,16 @@ export function WatchlistPage() {
         disabled: !containingAvailable(item),
         onClick: () => openContaining(item),
       },
+      ...(item.folder
+        ? [
+            {
+              label: "Tag with people…",
+              icon: <Users className="size-3.5" />,
+              disabled: !item.folder.exists,
+              onClick: () => setPeopleFolder(item.folder!.path),
+            },
+          ]
+        : []),
       {
         label: item.done ? "Mark as not done" : "Mark as done",
         icon: <Check className="size-3.5" />,
@@ -470,6 +482,9 @@ export function WatchlistPage() {
       </ul>
 
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
+      {peopleFolder && (
+        <TagPeopleFoldersDialog folders={[peopleFolder]} defaultRecursive onClose={() => setPeopleFolder(null)} />
+      )}
       {confirmClear && (
         <ConfirmDialog
           title="Clear the watchlist?"

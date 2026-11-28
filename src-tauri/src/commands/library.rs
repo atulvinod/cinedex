@@ -218,15 +218,14 @@ pub async fn remove_tags(state: State<'_, AppState>, video_ids: Vec<i64>, tag_id
     Ok(())
 }
 
-/// Tag every video directly inside each folder (or their whole subtrees when `recursive`).
-/// Returns how many distinct videos were tagged.
-#[tauri::command]
-pub async fn tag_folders(
-    state: State<'_, AppState>,
+/// Collect and index every video directly inside each folder (or their whole subtrees when
+/// `recursive`), deduplicating overlapping selections and duplicate copies, and queue background
+/// thumbnail generation.
+pub(crate) async fn index_folder_videos(
+    state: &AppState,
     folders: Vec<String>,
-    tag_ids: Vec<i64>,
     recursive: bool,
-) -> Result<usize> {
+) -> Result<Vec<i64>> {
     let shared = state.shared.clone();
     let ids = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<i64>> {
         let mut files = Vec::new();
@@ -241,9 +240,22 @@ pub async fn tag_folders(
     })
     .await
     .map_err(|e| Error::msg(e.to_string()))??;
-    let n = ids.len();
     // Videos tagged this way may never have been opened; make their thumbnails in the background.
     state.indexer.ensure_media(ids.clone(), false);
+    Ok(ids)
+}
+
+/// Tag every video directly inside each folder (or their whole subtrees when `recursive`).
+/// Returns how many distinct videos were tagged.
+#[tauri::command]
+pub async fn tag_folders(
+    state: State<'_, AppState>,
+    folders: Vec<String>,
+    tag_ids: Vec<i64>,
+    recursive: bool,
+) -> Result<usize> {
+    let ids = index_folder_videos(&state, folders, recursive).await?;
+    let n = ids.len();
     add_tags(state, ids, tag_ids).await?;
     Ok(n)
 }

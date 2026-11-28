@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowUp, Captions, Check, ChevronRight, Folder, FolderOpen, ListChecks, ListPlus, ListX, Loader2, MoreHorizontal, Pencil, ScanSearch, Star, Tags, Trash2, X } from "lucide-react";
+import { ArrowUp, Captions, Check, ChevronRight, Folder, FolderOpen, ListChecks, ListPlus, ListX, Loader2, MoreHorizontal, Pencil, ScanSearch, Star, Tags, Trash2, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
@@ -11,6 +11,7 @@ import { DeleteFoldersDialog } from "../components/DeleteFoldersDialog";
 import { QuickFilter, matchesFilter } from "../components/QuickFilter";
 import { CardSizeSlider } from "../components/CardSizeSlider";
 import { FolderGraphic, folderMeta } from "../components/FolderPreview";
+import { TagPeopleFoldersDialog } from "../components/PersonPicker";
 import { RenameDialog } from "../components/RenameDialog";
 import { FolderGridSkeleton, Skeleton, VideoGridSkeleton } from "../components/Skeleton";
 import { SortMenu } from "../components/SortMenu";
@@ -252,6 +253,7 @@ function FolderBulkBar({
   total,
   onSelectAll,
   onTag,
+  onPeople,
   onWatchlist,
   onDelete,
   onClear,
@@ -260,6 +262,7 @@ function FolderBulkBar({
   total: number;
   onSelectAll: () => void;
   onTag: () => void;
+  onPeople: () => void;
   onWatchlist: () => void;
   onDelete: () => void;
   onClear: () => void;
@@ -279,6 +282,9 @@ function FolderBulkBar({
       )}
       <Button variant="ghost" onClick={onWatchlist} title="Add to watchlist">
         <ListPlus className="size-4" /> Watchlist
+      </Button>
+      <Button variant="ghost" onClick={onPeople}>
+        <Users className="size-4" /> People…
       </Button>
       <Button variant="primary" onClick={onTag}>
         <Tags className="size-4" /> Tag videos…
@@ -306,6 +312,7 @@ export function Browse() {
   const qc = useQueryClient();
   const { key: sortKey, dir: sortDir } = useUi((s) => s.sorts.folder);
   const [tagDialog, setTagDialog] = useState<{ folders: string[]; recursive: boolean } | null>(null);
+  const [peopleDialog, setPeopleDialog] = useState<{ folders: string[]; recursive: boolean } | null>(null);
   const [subMenu, setSubMenu] = useState<{ x: number; y: number; path: string } | null>(null);
   const [folderMenu, setFolderMenu] = useState<{ x: number; y: number; path: string } | null>(null);
   const [deletingFolders, setDeletingFolders] = useState<string[] | null>(null);
@@ -616,6 +623,12 @@ export function Browse() {
               disabled: !allItems.length && !data?.folders.length,
               onClick: () => setTagDialog({ folders: [currentFolder], recursive: false }),
             },
+            {
+              label: "Tag every video with people…",
+              icon: <Users className="size-3.5" />,
+              disabled: !allItems.length && !data?.folders.length,
+              onClick: () => setPeopleDialog({ folders: [currentFolder], recursive: false }),
+            },
             { separator: true, label: "" },
             {
               label: "Open in Explorer",
@@ -632,6 +645,7 @@ export function Browse() {
           total={folders.length}
           onSelectAll={() => setSelectedFolders(folders.map((f) => f.path))}
           onTag={() => setTagDialog({ folders: selectedFolders, recursive: true })}
+          onPeople={() => setPeopleDialog({ folders: selectedFolders, recursive: true })}
           onWatchlist={() => addToWatchlist({ folders: selectedFolders })}
           onDelete={() => setDeletingFolders(selectedFolders)}
           onClear={clearFolders}
@@ -666,6 +680,11 @@ export function Browse() {
                   label: multi ? `Tag videos in ${targets.length} folders…` : "Tag videos…",
                   icon: <Tags className="size-3.5" />,
                   onClick: () => setTagDialog({ folders: targets, recursive: true }),
+                },
+                {
+                  label: multi ? `Tag people in ${targets.length} folders…` : "Tag with people…",
+                  icon: <Users className="size-3.5" />,
+                  onClick: () => setPeopleDialog({ folders: targets, recursive: true }),
                 },
                 {
                   label: "Show in Explorer",
@@ -712,6 +731,14 @@ export function Browse() {
           defaultRecursive={tagDialog.recursive}
           onDone={clearFolders}
           onClose={() => setTagDialog(null)}
+        />
+      )}
+      {peopleDialog && (
+        <TagPeopleFoldersDialog
+          folders={peopleDialog.folders}
+          defaultRecursive={peopleDialog.recursive}
+          onDone={clearFolders}
+          onClose={() => setPeopleDialog(null)}
         />
       )}
     </div>

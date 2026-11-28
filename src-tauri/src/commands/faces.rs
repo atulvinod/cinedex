@@ -170,6 +170,24 @@ pub async fn add_people_to_videos(state: State<'_, AppState>, video_ids: Vec<i64
         .map_err(|e| Error::msg(e.to_string()))?
 }
 
+/// Tag every video in `folders` (and optionally subfolders) with `person_ids`, indexing any
+/// videos that haven't been seen yet. Returns how many distinct videos were tagged.
+#[tauri::command]
+pub async fn add_people_to_folders(
+    state: State<'_, AppState>,
+    folders: Vec<String>,
+    person_ids: Vec<i64>,
+    recursive: bool,
+) -> Result<usize> {
+    let ids = crate::commands::library::index_folder_videos(&state, folders, recursive).await?;
+    let n = ids.len();
+    let (faces, shared) = (state.faces.clone(), state.shared.clone());
+    tauri::async_runtime::spawn_blocking(move || faces.add_to_videos(&shared, &ids, &person_ids))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))??;
+    Ok(n)
+}
+
 #[tauri::command]
 pub async fn remove_people_from_videos(state: State<'_, AppState>, video_ids: Vec<i64>, person_ids: Vec<i64>) -> Result<()> {
     let (faces, shared) = (state.faces.clone(), state.shared.clone());

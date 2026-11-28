@@ -7,6 +7,7 @@ import {
   DatabaseBackup,
   ChevronsDownUp,
   Folder,
+  FolderOpen,
   HardDrive,
   Home,
   ListChecks,
@@ -32,6 +33,7 @@ import { api } from "../api";
 import type { Drive, SmartLabel } from "../api/types";
 import { folderName } from "../lib/format";
 import { DriveSpaceBar } from "./DriveSpace";
+import { TagPeopleFoldersDialog } from "./PersonPicker";
 import { SmartLabelDialog, smartLabelUrl } from "./SmartLabelDialog";
 import { BrandMark, ConfirmDialog, ContextMenu } from "./ui";
 import { useWatchlist } from "../lib/watchlist";
@@ -155,6 +157,7 @@ function FolderNode({
   depth,
   icon,
   below,
+  onContextMenu,
 }: {
   name: string;
   path: string;
@@ -162,6 +165,7 @@ function FolderNode({
   icon?: React.ReactNode;
   /** Extra line under the name (drives show their used space). */
   below?: React.ReactNode;
+  onContextMenu?: (e: React.MouseEvent, path: string) => void;
 }) {
   const current = useCurrentFolder();
   const navigate = useNavigate();
@@ -190,6 +194,11 @@ function FolderNode({
     <div>
       <div
         onClick={() => navigate(browseUrl(path))}
+        onContextMenu={(e) => {
+          if (!onContextMenu) return;
+          e.preventDefault();
+          onContextMenu(e, path);
+        }}
         className={clsx(
           "group cursor-pointer rounded-md py-1 pr-2 text-sm",
           active ? "bg-violet-600/25 text-violet-100" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200",
@@ -218,7 +227,7 @@ function FolderNode({
         {/* Lines up with the name: chevron (18px) + gap + icon (16px) + gap. */}
         {below && <div className="mt-1 pl-[42px]">{below}</div>}
       </div>
-      {expanded && children?.map((c) => <FolderNode key={c.path} name={c.name} path={c.path} depth={depth + 1} />)}
+      {expanded && children?.map((c) => <FolderNode key={c.path} name={c.name} path={c.path} depth={depth + 1} onContextMenu={onContextMenu} />)}
     </div>
   );
 }
@@ -361,6 +370,8 @@ export function Sidebar() {
   const current = useCurrentFolder();
   const loc = useLocation();
   const { sidebarOpen: open, setSidebarOpen, sidebarPinned: pinned, setSidebarPinned } = useUi();
+  const [folderMenu, setFolderMenu] = useState<{ x: number; y: number; path: string } | null>(null);
+  const [peopleFolder, setPeopleFolder] = useState<string | null>(null);
   const floating = !pinned;
 
   // Picking a page or folder closes the floating sidebar, so you land on what you chose.
@@ -452,6 +463,10 @@ export function Sidebar() {
                     <div
                       key={f.id}
                       onClick={() => navigate(browseUrl(f.path))}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setFolderMenu({ x: e.clientX, y: e.clientY, path: f.path });
+                      }}
                       title={f.path}
                       className={clsx(
                         "flex h-9 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-sm",
@@ -503,6 +518,7 @@ export function Sidebar() {
                   depth={0}
                   icon={driveIcon(d)}
                   below={<DriveSpaceBar drive={d} compact />}
+                  onContextMenu={(e, path) => setFolderMenu({ x: e.clientX, y: e.clientY, path })}
                 />
               ))}
           </Section>
@@ -514,6 +530,29 @@ export function Sidebar() {
           </div>
         </div>
       </aside>
+      {folderMenu && (
+        <ContextMenu
+          x={folderMenu.x}
+          y={folderMenu.y}
+          onClose={() => setFolderMenu(null)}
+          items={[
+            { label: "Open", icon: <FolderOpen className="size-3.5" />, onClick: () => navigate(browseUrl(folderMenu.path)) },
+            {
+              label: "Tag with people…",
+              icon: <Users className="size-3.5" />,
+              onClick: () => setPeopleFolder(folderMenu.path),
+            },
+            {
+              label: "Open in Explorer",
+              icon: <Folder className="size-3.5" />,
+              onClick: () => api.openInExplorer(folderMenu.path).catch(toastError),
+            },
+          ]}
+        />
+      )}
+      {peopleFolder && (
+        <TagPeopleFoldersDialog folders={[peopleFolder]} defaultRecursive onClose={() => setPeopleFolder(null)} />
+      )}
     </>
   );
 }

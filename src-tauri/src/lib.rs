@@ -438,6 +438,7 @@ pub fn run() {
             commands::faces::split_appearance,
             commands::faces::create_person,
             commands::faces::add_people_to_videos,
+            commands::faces::add_people_to_folders,
             commands::faces::remove_people_from_videos,
         ])
         .run(tauri::generate_context!())
