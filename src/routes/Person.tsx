@@ -131,8 +131,8 @@ const heroButton = "flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-[1
 type Show = "all" | "unwatched" | "watched";
 type Sort = "screen" | "newest" | "longest" | "name";
 const SORTS: [Sort, string][] = [
-  ["screen", "Most screen time"],
   ["newest", "Newest"],
+  ["screen", "Most screen time"],
   ["longest", "Longest"],
   ["name", "Name"],
 ];
@@ -168,7 +168,7 @@ export function PersonPage() {
         toast("Updated face thumbnail");
       }, toastError);
   const [show, setShow] = useState<Show>("all");
-  const [sort, setSort] = useState<Sort>("screen");
+  const [sort, setSort] = useState<Sort>("newest");
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   // Close the floating details drawer when switching people, selecting a video, or pressing Esc.
