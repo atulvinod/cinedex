@@ -478,7 +478,7 @@ export function PersonPage() {
             {...(detailsOpen ? { "data-overlay": "" } : { inert: "" })}
             onClick={(e) => e.stopPropagation()}
             className={clsx(
-              "surface-overlay fixed bottom-3 top-[68px] z-50 flex w-[336px] flex-col overflow-hidden rounded-2xl border border-zinc-700/80 bg-zinc-900/95 transition-[right] duration-200 ease-out",
+              "surface-overlay fixed bottom-3 top-[100px] z-50 flex w-[336px] flex-col overflow-hidden rounded-2xl border border-zinc-700/80 bg-zinc-900/95 transition-[right] duration-200 ease-out",
               detailsOpen && "backdrop-blur-xl",
             )}
             style={{ right: detailsOpen ? 12 : -368 }}

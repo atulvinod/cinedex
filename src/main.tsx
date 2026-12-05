@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { HashRouter } from "react-router-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { App } from "./App";
+import { TabRouter } from "./components/TabRouter";
 import { TrayPanel } from "./TrayPanel";
 import "./index.css";
 import { labelIconButtons } from "./lib/a11y";
@@ -27,9 +27,9 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       {isTray ? (
         <TrayPanel />
       ) : (
-        <HashRouter>
+        <TabRouter>
           <App />
-        </HashRouter>
+        </TabRouter>
       )}
     </QueryClientProvider>
   </React.StrictMode>,

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowUp, Captions, Check, ChevronRight, Copy, Folder, FolderOpen, ListChecks, ListPlus, ListX, Loader2, MoreHorizontal, Pencil, ScanSearch, Star, Tags, Trash2, Users, X } from "lucide-react";
+import { ArrowUp, Captions, Check, ChevronRight, Copy, ExternalLink, Folder, FolderOpen, ListChecks, ListPlus, ListX, Loader2, MoreHorizontal, Pencil, ScanSearch, Star, Tags, Trash2, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
@@ -23,6 +23,7 @@ import { formatSize, formatTotalDuration, fromFile, thumbUrl } from "../lib/form
 import { sortFolders, sortVideos } from "../lib/sort";
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
 import { toastError, useUi } from "../store";
+import { middleClickTab, useTabs } from "../tabs";
 
 function Breadcrumbs({ path }: { path: string }) {
   const parts = path.split("\\").filter(Boolean);
@@ -184,6 +185,7 @@ function FolderTile({
     "data-nav": "folder",
     tabIndex: -1,
     title: folder.path,
+    ...middleClickTab(browseUrl(folder.path)),
     onContextMenu: (e: React.MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
@@ -702,6 +704,12 @@ export function Browse() {
               onClose={() => setFolderMenu(null)}
               items={[
                 { label: "Open", icon: <FolderOpen className="size-3.5" />, disabled: multi, onClick: () => navigate(browseUrl(folderMenu.path)) },
+                {
+                  label: "Open in new tab",
+                  icon: <ExternalLink className="size-3.5" />,
+                  disabled: multi,
+                  onClick: () => useTabs.getState().openTab(browseUrl(folderMenu.path), { afterActive: true }),
+                },
                 listed
                   ? {
                       label: "Remove from watchlist",

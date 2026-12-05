@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Cpu, Download, EyeOff, Pause, Play, Square, Users, Zap } from "lucide-react";
+import { Cpu, Download, ExternalLink, EyeOff, Pause, Play, Square, Users, Zap } from "lucide-react";
 import { memo, useCallback, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
@@ -10,11 +10,12 @@ import { PersonAvatar } from "../components/PersonPicker";
 import { FaceGridSkeleton, PersonCardsSkeleton } from "../components/Skeleton";
 import { WhoQueue } from "../components/WhoQueue";
 import { QuickFilter, matchesFilter } from "../components/QuickFilter";
-import { Button, EmptyState } from "../components/ui";
+import { Button, ContextMenu, EmptyState } from "../components/ui";
 import { personName, useFacesStatus } from "../lib/faces";
 import { formatSize } from "../lib/format";
 import { idleIndexReason, timeLeft } from "../lib/visual";
 import { toastError, useUi } from "../store";
+import { useTabs } from "../tabs";
 
 /** Downloading the models, then indexing progress with pause/resume. */
 function FacesPanel({ s }: { s: FacesStatus }) {
@@ -113,23 +114,44 @@ function FacesPanel({ s }: { s: FacesStatus }) {
 const FACE = 136;
 
 const PersonFace = memo(function PersonFace({ person, size = FACE }: { person: Person; size?: number }) {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   return (
-    <Link
-      to={`/people/${person.id}`}
-      className="cv-person-face group/face flex flex-col items-center gap-1.5 rounded-xl px-1 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
-      title={personName(person)}
-    >
-      <PersonAvatar
-        face={person.cover}
-        name={person.name}
-        style={{ width: size, height: size }}
-        className="text-2xl outline outline-2 outline-offset-2 outline-transparent transition-[outline-color] group-hover/face:outline-violet-500/70"
-      />
-      <span className={clsx("max-w-full truncate text-sm", person.name ? "text-zinc-100" : "text-zinc-400")}>{personName(person)}</span>
-      <span className="-mt-1 text-xs text-zinc-400">
-        {person.videos} video{person.videos === 1 ? "" : "s"}
-      </span>
-    </Link>
+    <>
+      <Link
+        to={`/people/${person.id}`}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setMenu({ x: e.clientX, y: e.clientY });
+        }}
+        className="cv-person-face group/face flex flex-col items-center gap-1.5 rounded-xl px-1 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+        title={personName(person)}
+      >
+        <PersonAvatar
+          face={person.cover}
+          name={person.name}
+          style={{ width: size, height: size }}
+          className="text-2xl outline outline-2 outline-offset-2 outline-transparent transition-[outline-color] group-hover/face:outline-violet-500/70"
+        />
+        <span className={clsx("max-w-full truncate text-sm", person.name ? "text-zinc-100" : "text-zinc-400")}>{personName(person)}</span>
+        <span className="-mt-1 text-xs text-zinc-400">
+          {person.videos} video{person.videos === 1 ? "" : "s"}
+        </span>
+      </Link>
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          items={[
+            {
+              label: "Open in new tab",
+              icon: <ExternalLink className="size-3.5" />,
+              onClick: () => useTabs.getState().openTab(`/people/${person.id}`, { afterActive: true }),
+            },
+          ]}
+        />
+      )}
+    </>
   );
 });
 

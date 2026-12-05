@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { QuickJump } from "./QuickJump";
 import { browseUrl, parentFolder } from "./Sidebar";
 import { Modal } from "./ui";
+import { useTabs } from "../tabs";
 
 const SHORTCUT_GROUPS: { title: string; items: [keys: string[], what: string][] }[] = [
   {
@@ -24,6 +25,16 @@ const SHORTCUT_GROUPS: { title: string; items: [keys: string[], what: string][] 
       [["F2"], "Rename the selected video"],
       [["Delete"], "Delete selected videos"],
       [["Esc"], "Clear selection or close panels"],
+    ],
+  },
+  {
+    title: "Tabs",
+    items: [
+      [["Ctrl", "T"], "Open a new tab"],
+      [["Ctrl", "W"], "Close the current tab"],
+      [["Ctrl", "Shift", "T"], "Reopen the last closed tab"],
+      [["Ctrl", "Tab"], "Next tab (Ctrl+Shift+Tab for previous)"],
+      [["Ctrl", "1–9"], "Jump to a tab by position (9 for last)"],
     ],
   },
   {
@@ -107,6 +118,29 @@ export function Shortcuts() {
       if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setJump((j) => !j);
+        return;
+      }
+      if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === "t") {
+        e.preventDefault();
+        if (e.shiftKey) useTabs.getState().reopenClosedTab();
+        else useTabs.getState().openTab("/");
+        return;
+      }
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "w") {
+        e.preventDefault();
+        const { tabs, activeId, closeTab } = useTabs.getState();
+        const active = tabs.find((t) => t.id === activeId);
+        if (active && (!active.pinned || tabs.length === 1)) closeTab(activeId);
+        return;
+      }
+      if (e.ctrlKey && !e.altKey && e.key === "Tab") {
+        e.preventDefault();
+        useTabs.getState().cycleTab(e.shiftKey ? -1 : 1);
+        return;
+      }
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key >= "1" && e.key <= "9") {
+        e.preventDefault();
+        useTabs.getState().activateByNumber(Number(e.key));
         return;
       }
       if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {

@@ -429,7 +429,7 @@ export function WhoQueue({ people, named, frequentFrom }: { people: Person[]; na
 
       <aside
         aria-label="Up next"
-        className="surface-card max-h-[calc(100vh-9rem)] overflow-y-auto rounded-[20px] border border-zinc-800/90 bg-zinc-900/60 px-2.5 py-3.5 lg:sticky lg:top-20"
+        className="surface-card max-h-[calc(100vh-11rem)] overflow-y-auto rounded-[20px] border border-zinc-800/90 bg-zinc-900/60 px-2.5 py-3.5 lg:sticky lg:top-20"
       >
         <div className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wider text-subtle">Up next</div>
         {queue.map((p, i) => {

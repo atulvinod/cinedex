@@ -234,7 +234,7 @@ export function DetailPanel() {
   return (
     <div
       className={clsx(
-        "surface-overlay fixed bottom-3 right-3 top-[68px] z-30 flex w-[364px] overflow-hidden rounded-2xl border border-zinc-700/80 bg-zinc-900/95 backdrop-blur-xl transition-transform duration-200 ease-out",
+        "surface-overlay fixed bottom-3 right-3 top-[100px] z-30 flex w-[364px] overflow-hidden rounded-2xl border border-zinc-700/80 bg-zinc-900/95 backdrop-blur-xl transition-transform duration-200 ease-out",
         open ? "translate-x-0" : "translate-x-[calc(100%+1rem)]",
       )}
     >

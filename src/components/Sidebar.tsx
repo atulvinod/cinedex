@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Copy,
   DatabaseBackup,
+  ExternalLink,
   ChevronsDownUp,
   Folder,
   FolderOpen,
@@ -38,6 +39,7 @@ import { SmartLabelDialog, smartLabelUrl } from "./SmartLabelDialog";
 import { BrandMark, ConfirmDialog, ContextMenu } from "./ui";
 import { useWatchlist } from "../lib/watchlist";
 import { toastError, useUi } from "../store";
+import { handleCtrlNewTab, middleClickTab, useTabs } from "../tabs";
 import { useVisualFeature } from "../lib/visual";
 
 /** Folder URL; `select` highlights and scrolls to that file once the folder loads. */
@@ -193,7 +195,12 @@ function FolderNode({
   return (
     <div>
       <div
-        onClick={() => navigate(browseUrl(path))}
+        onClick={(e) => {
+          const url = browseUrl(path);
+          if (handleCtrlNewTab(e, url)) return;
+          navigate(url);
+        }}
+        {...middleClickTab(browseUrl(path))}
         onContextMenu={(e) => {
           if (!onContextMenu) return;
           e.preventDefault();
@@ -316,7 +323,12 @@ function SmartLabelItems() {
       {smart.map((s) => (
           <div
             key={s.id}
-            onClick={() => navigate(smartLabelUrl(s))}
+            onClick={(e) => {
+              const url = smartLabelUrl(s);
+              if (handleCtrlNewTab(e, url)) return;
+              navigate(url);
+            }}
+            {...middleClickTab(smartLabelUrl(s))}
             onContextMenu={(e) => {
               e.preventDefault();
               setMenu({ x: e.clientX, y: e.clientY, label: s });
@@ -339,6 +351,11 @@ function SmartLabelItems() {
           onClose={() => setMenu(null)}
           items={[
             { label: "Open", icon: <Sparkles className="size-3.5" />, onClick: () => navigate(smartLabelUrl(menu.label)) },
+            {
+              label: "Open in new tab",
+              icon: <ExternalLink className="size-3.5" />,
+              onClick: () => useTabs.getState().openTab(smartLabelUrl(menu.label), { afterActive: true }),
+            },
             { label: "Rename…", icon: <Pencil className="size-3.5" />, onClick: () => setRenaming(menu.label) },
             { separator: true, label: "" },
             { label: "Delete…", icon: <Trash2 className="size-3.5" />, danger: true, onClick: () => setDeleting(menu.label) },
@@ -374,8 +391,10 @@ export function Sidebar() {
   const [peopleFolder, setPeopleFolder] = useState<string | null>(null);
   const floating = !pinned;
 
-  // Picking a page or folder closes the floating sidebar, so you land on what you chose.
-  useEffect(() => setSidebarOpen(false), [loc.pathname, loc.search, setSidebarOpen]);
+  const activeTabId = useTabs((s) => s.activeId);
+
+  // Picking a page, folder, or tab closes the floating sidebar, so you land on what you chose.
+  useEffect(() => setSidebarOpen(false), [activeTabId, loc.pathname, loc.search, setSidebarOpen]);
 
   // Ctrl+B opens/closes it (when pinned: unpins it); Esc closes it.
   useEffect(() => {
@@ -424,24 +443,36 @@ export function Sidebar() {
         {...(hidden && { inert: "" })}
       >
         <div className="flex h-full w-full flex-col">
-          <div data-tauri-drag-region={pinned || undefined} className={clsx("flex items-center gap-2.5 pl-4 pr-2", floating ? "h-12" : "h-14")}>
-            <BrandMark />
-            <span className="flex-1 font-semibold tracking-tight text-zinc-50">Cinedex</span>
-            <button
-              onClick={() => setSidebarPinned(!pinned)}
-              className={clsx(iconBtn, pinned && "text-zinc-300")}
-              title={pinned ? "Unpin: float the sidebar over the page instead (Ctrl+B)" : "Keep open beside the page"}
-            >
-              {pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
-            </button>
-            {floating && (
+          {floating && (
+            <div className="flex h-12 items-center gap-2.5 pl-4 pr-2">
+              <BrandMark />
+              <span className="flex-1 font-semibold tracking-tight text-zinc-50">Cinedex</span>
+              <button
+                onClick={() => setSidebarPinned(true)}
+                className={iconBtn}
+                title="Keep open beside the page"
+              >
+                <Pin className="size-4" />
+              </button>
               <button onClick={() => setSidebarOpen(false)} className={iconBtn} title="Close (Esc)">
                 <X className="size-4" />
               </button>
-            )}
-          </div>
+            </div>
+          )}
           <nav className="flex-1 overflow-y-auto px-2 pb-4">
-            <div className="px-2.5 pb-1.5 pt-2 text-xs font-semibold uppercase tracking-wider text-subtle">Library</div>
+            <div className="flex items-center justify-between px-2.5 pb-1.5 pt-2.5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-subtle">Library</span>
+              {pinned && (
+                <button
+                  onClick={() => setSidebarPinned(false)}
+                  className="-mr-1 rounded-md p-1 text-subtle hover:bg-zinc-800 hover:text-zinc-200"
+                  title="Unpin: float the sidebar over the page instead (Ctrl+B)"
+                  aria-label="Unpin sidebar"
+                >
+                  <PinOff className="size-3.5" />
+                </button>
+              )}
+            </div>
             <NavItem to="/" icon={<Home className="size-4" />} label="Home" />
             <NavItem
               to="/watchlist"
@@ -462,7 +493,12 @@ export function Sidebar() {
                   return (
                     <div
                       key={f.id}
-                      onClick={() => navigate(browseUrl(f.path))}
+                      onClick={(e) => {
+                        const url = browseUrl(f.path);
+                        if (handleCtrlNewTab(e, url)) return;
+                        navigate(url);
+                      }}
+                      {...middleClickTab(browseUrl(f.path))}
                       onContextMenu={(e) => {
                         e.preventDefault();
                         setFolderMenu({ x: e.clientX, y: e.clientY, path: f.path });
@@ -537,6 +573,11 @@ export function Sidebar() {
           onClose={() => setFolderMenu(null)}
           items={[
             { label: "Open", icon: <FolderOpen className="size-3.5" />, onClick: () => navigate(browseUrl(folderMenu.path)) },
+            {
+              label: "Open in new tab",
+              icon: <ExternalLink className="size-3.5" />,
+              onClick: () => useTabs.getState().openTab(browseUrl(folderMenu.path), { afterActive: true }),
+            },
             {
               label: "Tag with people…",
               icon: <Users className="size-3.5" />,

@@ -166,6 +166,7 @@ pub fn prune_pathless_orphans(conn: &Connection, thumbs_dir: &Path) -> Result<us
 
 /// Insert or update a video by fingerprint and record where it currently lives.
 /// Identical copies at different paths map to the same video.
+#[cfg(test)]
 pub fn upsert_video(
     conn: &Connection,
     fp: &str,

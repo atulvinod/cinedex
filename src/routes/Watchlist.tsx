@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowDownToLine, ArrowUpToLine, Check, CheckCircle2, Film, FolderOpen, FolderSearch, GripVertical, ListChecks, Play, RotateCcw, Trash2, Users, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, Check, CheckCircle2, ExternalLink, Film, FolderOpen, FolderSearch, GripVertical, ListChecks, Play, RotateCcw, Trash2, Users, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
@@ -17,6 +17,7 @@ import { FrameScrubBars, FrameScrubImages, useFrameScrub } from "../components/F
 import { folderName, formatDuration, fromLibrary, progressOf, thumbSrc } from "../lib/format";
 import { useRemoveFromWatchlist, useWatchlist } from "../lib/watchlist";
 import { toastError } from "../store";
+import { handleCtrlNewTab, useTabs } from "../tabs";
 
 type View = "grid" | "list";
 
@@ -203,7 +204,19 @@ export function WatchlistPage() {
       const before = view === "grid" ? e.clientX < r.left + r.width / 2 : e.clientY < r.top + r.height / 2;
       setDropIndex(before ? index : index + 1);
     },
-    onClick: () => open(item),
+    onMouseDown: (e: React.MouseEvent) => {
+      if (e.button === 1 && item.folder?.exists) e.preventDefault();
+    },
+    onAuxClick: (e: React.MouseEvent) => {
+      if (e.button !== 1 || !item.folder?.exists) return;
+      e.preventDefault();
+      e.stopPropagation();
+      useTabs.getState().openTab(browseUrl(item.folder.path), { background: true, afterActive: true });
+    },
+    onClick: (e: React.MouseEvent) => {
+      if (item.folder?.exists && handleCtrlNewTab(e, browseUrl(item.folder.path))) return;
+      open(item);
+    },
     onContextMenu: (e: React.MouseEvent) => {
       e.preventDefault();
       setMenu({ x: e.clientX, y: e.clientY, item });
@@ -255,11 +268,30 @@ export function WatchlistPage() {
       item.folder
         ? { label: "Open folder", icon: <FolderOpen className="size-3.5" />, disabled: !item.folder.exists, onClick: () => open(item) }
         : { label: "Play", icon: <Play className="size-3.5" />, disabled: !item.video?.online, onClick: () => open(item) },
+      ...(item.folder
+        ? [
+            {
+              label: "Open in new tab",
+              icon: <ExternalLink className="size-3.5" />,
+              disabled: !item.folder.exists,
+              onClick: () => useTabs.getState().openTab(browseUrl(item.folder!.path), { afterActive: true }),
+            },
+          ]
+        : []),
       {
         label: "Open containing folder",
         icon: <FolderSearch className="size-3.5" />,
         disabled: !containingAvailable(item),
         onClick: () => openContaining(item),
+      },
+      {
+        label: "Open containing folder in new tab",
+        icon: <ExternalLink className="size-3.5" />,
+        disabled: !containingAvailable(item),
+        onClick: () => {
+          const path = item.folder?.path ?? item.video?.path;
+          if (path) useTabs.getState().openTab(browseUrl(parentFolder(path), path), { afterActive: true });
+        },
       },
       ...(item.folder
         ? [

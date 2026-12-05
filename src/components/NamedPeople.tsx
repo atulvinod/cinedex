@@ -1,15 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { LayoutGrid, Play, Rows2 } from "lucide-react";
+import { ExternalLink, LayoutGrid, Play, Rows2 } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { Person, PersonSummary } from "../api/types";
 import { personName } from "../lib/faces";
 import { formatTotalDuration, fromLibrary, relativeTime, thumbUrl } from "../lib/format";
+import { handleCtrlNewTab, middleClickTab, useTabs } from "../tabs";
 import { PersonAvatar } from "./PersonPicker";
 import { PersonCardsSkeleton } from "./Skeleton";
-import { SelectMenu } from "./ui";
+import { ContextMenu, SelectMenu } from "./ui";
 import { playItem } from "./VideoGrid";
 
 type Sort = "videos" | "recent" | "left" | "watched" | "name" | "named";
@@ -294,11 +295,23 @@ const PersonCard = memo(function PersonCard({ s }: { s: PersonSummary }) {
   const done = all > 0 && watched >= all;
   const pct = all ? Math.min(100, (watched / all) * 100) : 0;
   const navigate = useNavigate();
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const play = () => s.next && playItem(fromLibrary(s.next.video), s.next.atS > 0 ? { startS: s.next.atS } : {});
   return (
-    // The whole card opens their page; the links inside keep it reachable by keyboard.
+    <>
+    {/* The whole card opens their page; the links inside keep it reachable by keyboard. */}
     <article
-      onClick={() => navigate(`/people/${person.id}`)}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest("a, button")) return;
+        const url = `/people/${person.id}`;
+        if (handleCtrlNewTab(e, url)) return;
+        navigate(url);
+      }}
+      {...middleClickTab(`/people/${person.id}`)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setMenu({ x: e.clientX, y: e.clientY });
+      }}
       className="cv-person-card surface-card group/card flex cursor-pointer flex-col gap-3.5 rounded-[18px] border border-zinc-800/90 bg-zinc-900/60 p-[18px] transition-[transform,border-color,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-violet-500/50 hover:bg-zinc-900/90 hover:shadow-lg hover:shadow-black/35"
     >
       <div className="flex items-center gap-5">
@@ -369,6 +382,21 @@ const PersonCard = memo(function PersonCard({ s }: { s: PersonSummary }) {
         </Link>
       </div>
     </article>
+    {menu && (
+      <ContextMenu
+        x={menu.x}
+        y={menu.y}
+        onClose={() => setMenu(null)}
+        items={[
+          {
+            label: "Open in new tab",
+            icon: <ExternalLink className="size-3.5" />,
+            onClick: () => useTabs.getState().openTab(`/people/${person.id}`, { afterActive: true }),
+          },
+        ]}
+      />
+    )}
+    </>
   );
 });
 

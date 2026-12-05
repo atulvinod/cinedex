@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { GitMerge, MoreHorizontal, Palette, Pencil, Plus, Sparkles, Tags, Trash2 } from "lucide-react";
+import { ExternalLink, GitMerge, MoreHorizontal, Palette, Pencil, Plus, Sparkles, Tags, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
@@ -9,6 +9,7 @@ import { SmartLabelDialog, smartLabelUrl } from "../components/SmartLabelDialog"
 import { Button, ConfirmDialog, ContextMenu, EmptyState, Modal, PageHeader, Popover } from "../components/ui";
 import { thumbUrl } from "../lib/format";
 import { toastError } from "../store";
+import { handleCtrlNewTab, middleClickTab, useTabs } from "../tabs";
 
 export const TAG_COLORS = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6", "#3b82f6", "#8b5cf6", "#ec4899", "#a1a1aa"];
 
@@ -197,7 +198,12 @@ export function Labels() {
             {smart.map((s) => (
               <div
                 key={s.id}
-                onClick={() => navigate(smartLabelUrl(s))}
+                onClick={(e) => {
+                  const url = smartLabelUrl(s);
+                  if (handleCtrlNewTab(e, url)) return;
+                  navigate(url);
+                }}
+                {...middleClickTab(smartLabelUrl(s))}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   setSmartMenu({ x: e.clientX, y: e.clientY, label: s });
@@ -259,7 +265,12 @@ export function Labels() {
             {tags.map((t) => (
               <div
                 key={t.id}
-                onClick={() => navigate(`/labels/${t.id}`)}
+                onClick={(e) => {
+                  const url = `/labels/${t.id}`;
+                  if (handleCtrlNewTab(e, url)) return;
+                  navigate(url);
+                }}
+                {...middleClickTab(`/labels/${t.id}`)}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   setMenu({ x: e.clientX, y: e.clientY, tag: t });
@@ -299,6 +310,8 @@ export function Labels() {
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
+            { label: "Open in new tab", icon: <ExternalLink className="size-3.5" />, onClick: () => useTabs.getState().openTab(`/labels/${menu.tag.id}`, { afterActive: true }) },
+            { separator: true, label: "" },
             { label: "Rename", icon: <Pencil className="size-3.5" />, onClick: () => setDialog({ kind: "rename", tag: menu.tag }) },
             { label: "Change color", icon: <Palette className="size-3.5" />, onClick: () => setDialog({ kind: "color", tag: menu.tag, x: menu.x, y: menu.y }) },
             { label: "Merge into…", icon: <GitMerge className="size-3.5" />, onClick: () => setDialog({ kind: "merge", tag: menu.tag }), disabled: tags.length < 2 },
@@ -315,6 +328,7 @@ export function Labels() {
           onClose={() => setSmartMenu(null)}
           items={[
             { label: "Open", icon: <Sparkles className="size-3.5" />, onClick: () => navigate(smartLabelUrl(smartMenu.label)) },
+            { label: "Open in new tab", icon: <ExternalLink className="size-3.5" />, onClick: () => useTabs.getState().openTab(smartLabelUrl(smartMenu.label), { afterActive: true }) },
             { label: "Rename…", icon: <Pencil className="size-3.5" />, onClick: () => setRenamingSmart(smartMenu.label) },
             { separator: true, label: "" },
             { label: "Delete…", icon: <Trash2 className="size-3.5" />, danger: true, onClick: () => setDeletingSmart(smartMenu.label) },

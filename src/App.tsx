@@ -1,12 +1,12 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ArrowLeft, ArrowRight, Command, Copy, Home as HomeIcon, ListChecks, Menu, Minus, Search, Square, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Command, Home as HomeIcon, ListChecks, Search, Users, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useBackendEvents } from "./api/events";
 import { DetailPanel } from "./components/DetailPanel";
 import { PersonAvatar } from "./components/PersonPicker";
 import { Sidebar } from "./components/Sidebar";
-import { BrandMark, Toasts } from "./components/ui";
+import { TabBar } from "./components/TabBar";
+import { Toasts } from "./components/ui";
 import { Shortcuts } from "./components/Shortcuts";
 import { BulkBar } from "./components/VideoGrid";
 import { Browse } from "./routes/Browse";
@@ -23,6 +23,7 @@ import { SettingsPage } from "./routes/Settings";
 import { StatsPage } from "./routes/Stats";
 import { WatchlistPage } from "./routes/Watchlist";
 import { useUi } from "./store";
+import { handleCtrlNewTab, middleClickTab, useActiveTab, useTabs } from "./tabs";
 import { useWatchlist } from "./lib/watchlist";
 import { personName, plainSearchWords, usePeopleMatching } from "./lib/faces";
 import clsx from "clsx";
@@ -170,26 +171,7 @@ function SearchBox() {
   );
 }
 
-/** Opens the floating sidebar; hidden while it's pinned beside the page (that one has the logo). */
-function MenuButton() {
-  const pinned = useUi((s) => s.sidebarPinned);
-  const setSidebarOpen = useUi((s) => s.setSidebarOpen);
-  if (pinned) return null;
-  return (
-    <button
-      onClick={() => setSidebarOpen(true)}
-      className="surface-card -ml-2 flex shrink-0 items-center gap-2.5 rounded-xl border border-zinc-800/90 bg-zinc-900/90 py-1.5 pl-2 pr-3 text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-zinc-800/90"
-      title="Open the sidebar (Ctrl+B)"
-    >
-      <Menu className="size-4 text-zinc-400" />
-      <BrandMark size="sm" />
-      <span className="text-sm font-semibold tracking-tight text-zinc-100">Cinedex</span>
-    </button>
-  );
-}
-
-/** Back/forward through in-app navigation; also wired to the mouse's side buttons. */
-/** One-click Home, Watchlist and People, next to back/forward; the watchlist shows what's left on it. */
+/** One-click Home, Watchlist and People, next to back/forward; middle-click or Ctrl+Click opens in a background tab. */
 function QuickLinks() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -202,14 +184,25 @@ function QuickLinks() {
         ? "bg-zinc-800/90 text-violet-300 ring-1 ring-inset ring-zinc-700/70"
         : "text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100",
     );
+  const go = (url: string) => (e: React.MouseEvent) => {
+    if (handleCtrlNewTab(e, url)) return;
+    navigate(url);
+  };
   return (
     <div className="flex shrink-0 items-center gap-0.5 border-l border-zinc-800 pl-2">
-      <button className={link(pathname === "/")} onClick={() => navigate("/")} title="Home" aria-label="Home">
+      <button
+        className={link(pathname === "/")}
+        onClick={go("/")}
+        {...middleClickTab("/")}
+        title="Home"
+        aria-label="Home"
+      >
         <HomeIcon className="size-4" />
       </button>
       <button
         className={link(pathname === "/watchlist")}
-        onClick={() => navigate("/watchlist")}
+        onClick={go("/watchlist")}
+        {...middleClickTab("/watchlist")}
         title={left ? `Watchlist · ${left} to watch` : "Watchlist"}
         aria-label="Watchlist"
       >
@@ -222,7 +215,8 @@ function QuickLinks() {
       </button>
       <button
         className={link(pathname.startsWith("/people"))}
-        onClick={() => navigate("/people")}
+        onClick={go("/people")}
+        {...middleClickTab("/people")}
         title="People"
         aria-label="People"
       >
@@ -232,13 +226,12 @@ function QuickLinks() {
   );
 }
 
+/** Back/forward through the active tab's history; also wired to the mouse's side buttons. */
 function HistoryButtons() {
   const navigate = useNavigate();
-  const loc = useLocation();
-  // React Router stores this entry's position in the history stack as `idx`.
-  const idx: number = window.history.state?.idx ?? 0;
-  const canBack = idx > 0;
-  const canForward = idx < window.history.length - 1;
+  const tab = useActiveTab();
+  const canBack = tab.index > 0;
+  const canForward = tab.index < tab.entries.length - 1;
 
   useEffect(() => {
     const onMouseUp = (e: MouseEvent) => {
@@ -253,11 +246,11 @@ function HistoryButtons() {
 
   const btn = "rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:pointer-events-none disabled:opacity-30";
   return (
-    <div className="flex shrink-0 items-center gap-0.5" key={loc.key}>
-      <button className={btn} disabled={!canBack} onClick={() => navigate(-1)} title="Back">
+    <div className="flex shrink-0 items-center gap-0.5">
+      <button className={btn} disabled={!canBack} onClick={() => navigate(-1)} title="Back (Alt+←)">
         <ArrowLeft className="size-4" />
       </button>
-      <button className={btn} disabled={!canForward} onClick={() => navigate(1)} title="Forward">
+      <button className={btn} disabled={!canForward} onClick={() => navigate(1)} title="Forward (Alt+→)">
         <ArrowRight className="size-4" />
       </button>
     </div>
@@ -329,55 +322,6 @@ function useScrollRestoration(ref: RefObject<HTMLElement>) {
   }, [ref, loc.key, navType]);
 }
 
-/** Custom Windows-style minimize / maximize / close buttons for the frameless titlebar. */
-function WindowControls() {
-  const [maximized, setMaximized] = useState(false);
-  const [available, setAvailable] = useState(true);
-
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    try {
-      const win = getCurrentWindow();
-      const sync = () => win.isMaximized().then(setMaximized).catch(() => {});
-      sync();
-      win.onResized(sync).then((fn) => (unlisten = fn)).catch(() => {});
-    } catch {
-      setAvailable(false);
-    }
-    return () => unlisten?.();
-  }, []);
-
-  if (!available) return null;
-  const win = () => getCurrentWindow();
-  const btn = "flex h-8 w-10 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800/90 hover:text-zinc-100";
-
-  return (
-    <div className="ml-1 flex shrink-0 items-center gap-0.5 border-l border-zinc-800/90 pl-2">
-      <button type="button" onClick={() => win().minimize()} className={btn} title="Minimize" aria-label="Minimize">
-        <Minus className="size-4" />
-      </button>
-      <button
-        type="button"
-        onClick={() => win().toggleMaximize()}
-        className={btn}
-        title={maximized ? "Restore" : "Maximize"}
-        aria-label={maximized ? "Restore" : "Maximize"}
-      >
-        {maximized ? <Copy className="size-3.5 -scale-x-100" /> : <Square className="size-3.5" />}
-      </button>
-      <button
-        type="button"
-        onClick={() => win().close()}
-        className="flex h-8 w-10 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-red-600 hover:text-white"
-        title="Close"
-        aria-label="Close"
-      >
-        <X className="size-4" />
-      </button>
-    </div>
-  );
-}
-
 /** Top spacing for pages without a sticky toolbar. */
 function Page({ children }: { children: ReactNode }) {
   return <div className="pt-5">{children}</div>;
@@ -386,67 +330,57 @@ function Page({ children }: { children: ReactNode }) {
 export function App() {
   useBackendEvents();
   const loc = useLocation();
+  const activeTabId = useTabs((s) => s.activeId);
   const clearSelection = useUi((s) => s.clearSelection);
   const mainRef = useRef<HTMLElement>(null);
   useScrollRestoration(mainRef);
 
-  useEffect(() => clearSelection(), [loc.pathname, loc.search, clearSelection]);
+  useEffect(() => clearSelection(), [activeTabId, loc.pathname, loc.search, clearSelection]);
 
   return (
-    <div className="flex h-full">
-      <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header
-          data-tauri-drag-region
-          className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-800/80 bg-zinc-950 pl-6 pr-3"
+    <div className="flex h-full flex-col">
+      <TabBar />
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-zinc-800/80 bg-zinc-900 pl-4 pr-4">
+        <HistoryButtons />
+        <QuickLinks />
+        <SearchBox />
+        <div className="flex-1" />
+        <button
+          onClick={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))}
+          className="flex shrink-0 items-center gap-1.5 rounded-lg border border-transparent px-2.5 py-1.5 text-sm text-zinc-400 transition-colors hover:border-zinc-800 hover:bg-zinc-800/70 hover:text-zinc-100"
+          title="Quick jump to a folder, label, video or page (Ctrl+K). Press ? for all shortcuts."
         >
-          <MenuButton />
-          <HistoryButtons />
-          <QuickLinks />
-          <SearchBox />
-          <div data-tauri-drag-region className="flex-1 self-stretch" />
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              onClick={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))}
-              className="flex items-center gap-1.5 rounded-lg border border-transparent px-2.5 py-1.5 text-sm text-zinc-400 transition-colors hover:border-zinc-800 hover:bg-zinc-900 hover:text-zinc-100"
-              title="Quick jump to a folder, label, video or page (Ctrl+K). Press ? for all shortcuts."
-            >
-              <Command className="size-3.5" />
-              <kbd className="rounded-md border border-zinc-700/80 bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] text-subtle">Ctrl K</kbd>
-            </button>
-            {import.meta.env.DEV && (
-              <span
-                className="rounded-md border border-amber-500/50 bg-amber-500/15 px-2 py-0.5 text-xs font-bold tracking-wider text-amber-300"
-                title="Development build (npm run tauri dev). The installed app doesn't show this."
-              >
-                DEV
-              </span>
-            )}
-            <WindowControls />
-          </div>
-        </header>
+          <Command className="size-3.5" />
+          <kbd className="rounded-md border border-zinc-700/80 bg-zinc-950/70 px-1.5 py-0.5 font-mono text-[11px] text-subtle">Ctrl K</kbd>
+        </button>
+      </header>
+      {/* Workspace row: pinned sidebar beside <main>, plus floating DetailPanel. */}
+      <div className="flex min-h-0 flex-1">
+        <Sidebar />
         {/* No top padding here: sticky toolbars pin to the padding edge, so pages add their own. */}
-        <div className="flex min-h-0 flex-1">
-          <main ref={mainRef} className="relative isolate min-w-0 flex-1 overflow-y-auto bg-zinc-950 px-6 pb-24 [overflow-anchor:none]" onClick={clearSelection}>
-            <div aria-hidden="true" className="ambient-canvas pointer-events-none absolute inset-x-0 top-0 -z-10 h-[340px]" />
-            <Routes>
-              <Route path="/" element={<Page><Home /></Page>} />
-              <Route path="/browse" element={<Browse />} />
-              <Route path="/labels" element={<Page><Labels /></Page>} />
-              <Route path="/labels/:id" element={<LabelDetail />} />
-              <Route path="/stats" element={<Page><StatsPage /></Page>} />
-              <Route path="/drives" element={<Page><DrivesPage /></Page>} />
-              <Route path="/duplicates" element={<Page><DuplicatesPage /></Page>} />
-              <Route path="/watchlist" element={<WatchlistPage />} />
-              <Route path="/search" element={<Page><SearchPage /></Page>} />
-              <Route path="/visual" element={<VisualPage />} />
-              <Route path="/people" element={<PeoplePage />} />
-              <Route path="/people/:id" element={<PersonPage />} />
-              <Route path="/settings" element={<Page><SettingsPage /></Page>} />
-            </Routes>
-          </main>
-          <DetailPanel />
-        </div>
+        <main
+          ref={mainRef}
+          className="relative isolate min-w-0 flex-1 overflow-y-auto bg-zinc-950 px-6 pb-24 [overflow-anchor:none]"
+          onClick={clearSelection}
+        >
+          <div aria-hidden="true" className="ambient-canvas pointer-events-none absolute inset-x-0 top-0 -z-10 h-[340px]" />
+          <Routes key={activeTabId}>
+            <Route path="/" element={<Page><Home /></Page>} />
+            <Route path="/browse" element={<Browse />} />
+            <Route path="/labels" element={<Page><Labels /></Page>} />
+            <Route path="/labels/:id" element={<LabelDetail />} />
+            <Route path="/stats" element={<Page><StatsPage /></Page>} />
+            <Route path="/drives" element={<Page><DrivesPage /></Page>} />
+            <Route path="/duplicates" element={<Page><DuplicatesPage /></Page>} />
+            <Route path="/watchlist" element={<WatchlistPage />} />
+            <Route path="/search" element={<Page><SearchPage /></Page>} />
+            <Route path="/visual" element={<VisualPage />} />
+            <Route path="/people" element={<PeoplePage />} />
+            <Route path="/people/:id" element={<PersonPage />} />
+            <Route path="/settings" element={<Page><SettingsPage /></Page>} />
+          </Routes>
+        </main>
+        <DetailPanel />
       </div>
       <BulkBar />
       <Shortcuts />

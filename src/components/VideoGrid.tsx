@@ -6,6 +6,7 @@ import {
   Circle,
   CircleCheck,
   Captions,
+  ExternalLink,
   FileX2,
   Film,
   Folder,
@@ -29,6 +30,7 @@ import { pickAndLinkSubtitle } from "../lib/subtitles";
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
 import { folderName, formatDuration, formatSize, progressOf, resolutionLabel, thumbSrc } from "../lib/format";
 import { toastError, useUi } from "../store";
+import { handleCtrlNewTab, middleClickTab, useTabs } from "../tabs";
 import { useLocation, useNavigate } from "react-router-dom";
 import { browseUrl, parentFolder } from "./Sidebar";
 import { DeleteDialog } from "./DeleteDialog";
@@ -298,6 +300,12 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId, r
         onClick: () => item.path && navigate(browseUrl(parentFolder(item.path), item.path)),
       },
       {
+        label: "Go to folder in new tab",
+        icon: <ExternalLink className="size-3.5" />,
+        disabled: multi || !item.path || item.video?.online === false,
+        onClick: () => item.path && useTabs.getState().openTab(browseUrl(parentFolder(item.path), item.path), { afterActive: true }),
+      },
+      {
         label: "Rename…",
         icon: <Pencil className="size-3.5" />,
         disabled: multi || !canModify(item),
@@ -478,8 +486,11 @@ function FolderChip({ item }: { item: CardItem }) {
       disabled={offline}
       onClick={(e) => {
         e.stopPropagation();
-        navigate(browseUrl(folder, item.path!));
+        const url = browseUrl(folder, item.path!);
+        if (handleCtrlNewTab(e, url)) return;
+        navigate(url);
       }}
+      {...(!offline ? middleClickTab(browseUrl(folder, item.path!)) : {})}
       onDoubleClick={(e) => e.stopPropagation()}
       title={offline ? `${folder} (not available)` : `Open ${folder}`}
       className="inline-flex max-w-full items-center gap-1 rounded bg-zinc-800 px-1.5 py-px text-xs font-medium text-zinc-300 hover:bg-violet-600/40 hover:text-white disabled:pointer-events-none disabled:text-subtle"
@@ -504,8 +515,11 @@ function LocationText({ item }: { item: CardItem }) {
         disabled={offline}
         onClick={(e) => {
           e.stopPropagation();
-          navigate(browseUrl(folder, item.path!));
+          const url = browseUrl(folder, item.path!);
+          if (handleCtrlNewTab(e, url)) return;
+          navigate(url);
         }}
+        {...(!offline ? middleClickTab(browseUrl(folder, item.path!)) : {})}
         onDoubleClick={(e) => e.stopPropagation()}
         title={offline ? `${folder} (not available)` : `Open ${folder}`}
         className="min-h-0 min-w-0 truncate leading-4 hover:text-zinc-200 hover:underline disabled:pointer-events-none"
