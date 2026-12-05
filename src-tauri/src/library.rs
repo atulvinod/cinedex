@@ -70,6 +70,24 @@ pub fn frame_name(fingerprint: &str, i: usize) -> String {
     format!("{fingerprint}-{i}.jpg")
 }
 
+/// Whether another process currently holds a write or delete handle to `path` (e.g. a copy,
+/// download, or remux in progress). Concurrent readers (such as media players) still succeed.
+#[cfg(windows)]
+pub fn is_open_for_write(path: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_READ: u32 = 1;
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    match std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(path) {
+        Ok(_) => false,
+        Err(e) => e.raw_os_error() == Some(ERROR_SHARING_VIOLATION),
+    }
+}
+
+#[cfg(not(windows))]
+pub fn is_open_for_write(_path: &Path) -> bool {
+    false
+}
+
 /// Normalise frontend-supplied paths so they compare equal to `read_dir` output.
 pub fn normalize_path(p: &str) -> String {
     let mut s = p.replace('/', "\\");
@@ -94,6 +112,58 @@ pub fn cached_id(conn: &Connection, path: &str, size: i64, mtime: Option<i64>) -
         .optional()?)
 }
 
+/// Delete a video row if it has no remaining paths and no user data (not watched, no history,
+/// no labels, not on watchlist, no subtitle link). Returns its fingerprint when deleted.
+fn prune_if_unreferenced_orphan(conn: &Connection, id: i64) -> Result<Option<String>> {
+    let orphan: Option<String> = conn
+        .query_row(
+            "SELECT v.fingerprint FROM videos v
+             WHERE v.id = ?1
+               AND v.last_known_path IS NULL
+               AND NOT EXISTS (SELECT 1 FROM video_files f WHERE f.video_id = v.id)
+               AND v.is_watched = 0
+               AND NOT EXISTS (SELECT 1 FROM watch_history h WHERE h.video_id = v.id)
+               AND NOT EXISTS (SELECT 1 FROM video_tags t WHERE t.video_id = v.id)
+               AND NOT EXISTS (SELECT 1 FROM watchlist w WHERE w.video_id = v.id)
+               AND NOT EXISTS (SELECT 1 FROM subtitle_links s WHERE s.video_id = v.id)",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(fp) = orphan {
+        conn.execute("DELETE FROM videos WHERE id = ?1", [id])?;
+        Ok(Some(fp))
+    } else {
+        Ok(None)
+    }
+}
+
+/// Remove stale pathless video records left behind by interrupted copies/downloads:
+/// rows with `last_known_path IS NULL`, no `video_files` entries, and no user data.
+pub fn prune_pathless_orphans(conn: &Connection, thumbs_dir: &Path) -> Result<usize> {
+    let orphans: Vec<(i64, String)> = {
+        let mut stmt = conn.prepare(
+            "SELECT v.id, v.fingerprint FROM videos v
+             WHERE v.last_known_path IS NULL
+               AND NOT EXISTS (SELECT 1 FROM video_files f WHERE f.video_id = v.id)
+               AND v.is_watched = 0
+               AND NOT EXISTS (SELECT 1 FROM watch_history h WHERE h.video_id = v.id)
+               AND NOT EXISTS (SELECT 1 FROM video_tags t WHERE t.video_id = v.id)
+               AND NOT EXISTS (SELECT 1 FROM watchlist w WHERE w.video_id = v.id)
+               AND NOT EXISTS (SELECT 1 FROM subtitle_links s WHERE s.video_id = v.id)",
+        )?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        rows
+    };
+    for (id, fp) in &orphans {
+        conn.execute("DELETE FROM videos WHERE id = ?1", [id])?;
+        remove_thumb_files(thumbs_dir, fp);
+    }
+    Ok(orphans.len())
+}
+
 /// Insert or update a video by fingerprint and record where it currently lives.
 /// Identical copies at different paths map to the same video.
 pub fn upsert_video(
@@ -104,7 +174,31 @@ pub fn upsert_video(
     path: &str,
     filename: &str,
 ) -> Result<i64> {
+    Ok(upsert_video_inner(conn, fp, size, mtime, path, filename)?.0)
+}
+
+fn upsert_video_inner(
+    conn: &Connection,
+    fp: &str,
+    size: i64,
+    mtime: Option<i64>,
+    path: &str,
+    filename: &str,
+) -> Result<(i64, Vec<String>)> {
     let ts = now();
+    // Remember any records that previously owned this path with a different fingerprint so we can
+    // drop unreferenced, unedited orphans (e.g. a file indexed mid-download before finishing).
+    let replaced_ids: Vec<i64> = {
+        let mut stmt = conn.prepare(
+            "SELECT id FROM videos WHERE last_known_path = ?1 AND fingerprint != ?2
+             UNION
+             SELECT f.video_id FROM video_files f
+             JOIN videos v ON v.id = f.video_id
+             WHERE f.path = ?1 AND v.fingerprint != ?2",
+        )?;
+        let rows = stmt.query_map(params![path, fp], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        rows
+    };
     // Any other record that claimed this path is stale (the file was replaced).
     conn.execute(
         "UPDATE videos SET last_known_path = NULL WHERE last_known_path = ?1 AND fingerprint != ?2",
@@ -127,7 +221,13 @@ pub fn upsert_video(
          ON CONFLICT(path) DO UPDATE SET video_id = excluded.video_id, size = excluded.size, mtime = excluded.mtime",
         params![path, id, size, mtime],
     )?;
-    Ok(id)
+    let mut pruned_fps = Vec::new();
+    for old_id in replaced_ids {
+        if let Some(old_fp) = prune_if_unreferenced_orphan(conn, old_id)? {
+            pruned_fps.push(old_fp);
+        }
+    }
+    Ok((id, pruned_fps))
 }
 
 fn remove_thumb_files(thumbs_dir: &Path, fp: &str) {
@@ -214,7 +314,7 @@ pub fn ensure_indexed(shared: &Shared, path: &Path) -> Result<i64> {
     let meta = std::fs::metadata(path)?;
     let size = meta.len() as i64;
     let mtime = file_mtime(&meta);
-    let path_str = path.to_string_lossy().to_string();
+    let path_str = normalize_path(&path.to_string_lossy());
     if let Some(id) = cached_id(&shared.db(), &path_str, size, mtime)? {
         return Ok(id);
     }
@@ -223,7 +323,11 @@ pub fn ensure_indexed(shared: &Shared, path: &Path) -> Result<i64> {
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
-    upsert_video(&shared.db(), &fp, size, mtime, &path_str, &filename)
+    let (id, pruned_fps) = upsert_video_inner(&shared.db(), &fp, size, mtime, &path_str, &filename)?;
+    for old_fp in pruned_fps {
+        remove_thumb_files(&shared.thumbs_dir, &old_fp);
+    }
+    Ok(id)
 }
 
 const VIDEO_SELECT: &str = "
@@ -417,5 +521,77 @@ mod tests {
     fn normalizes_paths() {
         assert_eq!(normalize_path("d:"), "D:\\");
         assert_eq!(normalize_path("d:/Movies/x"), "D:\\Movies\\x");
+    }
+
+    #[test]
+    fn upsert_prunes_superseded_unedited_orphans_but_keeps_user_data() {
+        let conn = crate::db::open_in_memory().unwrap();
+        // Same path hashed three times while downloading/changing: earlier unedited rows are dropped.
+        let a = upsert_video(&conn, "fp1", 10, Some(1), "F:\\dl.mp4", "dl.mp4").unwrap();
+        let b = upsert_video(&conn, "fp2", 20, Some(2), "F:\\dl.mp4", "dl.mp4").unwrap();
+        let c = upsert_video(&conn, "fp3", 30, Some(3), "F:\\dl.mp4", "dl.mp4").unwrap();
+        assert_ne!(a, b);
+        assert_ne!(b, c);
+        let ids: Vec<i64> = {
+            let mut st = conn.prepare("SELECT id FROM videos ORDER BY id").unwrap();
+            st.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect()
+        };
+        assert_eq!(ids, vec![c], "superseded partial records should not linger as pathless zombies");
+
+        // Once a record has user data (e.g. a label), replacing the file at that path preserves it.
+        conn.execute_batch(&format!(
+            "INSERT INTO tags(id,name,color) VALUES (1,'Keep','#fff'); INSERT INTO video_tags VALUES ({c},1);"
+        ))
+        .unwrap();
+        let d = upsert_video(&conn, "fp4", 40, Some(4), "F:\\dl.mp4", "dl.mp4").unwrap();
+        let kept: Option<Option<String>> = conn
+            .query_row("SELECT last_known_path FROM videos WHERE id = ?", [c], |r| r.get(0))
+            .optional()
+            .unwrap();
+        assert_eq!(kept, Some(None), "labelled record is preserved even when path is reassigned");
+        assert_ne!(d, c);
+    }
+
+    #[test]
+    fn prune_pathless_orphans_drops_unedited_ghosts_only() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let thumbs = tempfile::tempdir().unwrap();
+        let ghost = upsert_video(&conn, "fp_ghost", 10, Some(1), "F:\\g.mp4", "g.mp4").unwrap();
+        let labelled = upsert_video(&conn, "fp_keep", 10, Some(1), "F:\\k.mp4", "k.mp4").unwrap();
+        let offline = upsert_video(&conn, "fp_off", 10, Some(1), "E:\\away.mp4", "away.mp4").unwrap();
+        conn.execute_batch(&format!(
+            "INSERT INTO tags(id,name,color) VALUES (1,'Tag','#fff'); INSERT INTO video_tags VALUES ({labelled},1);
+             DELETE FROM video_files WHERE video_id IN ({ghost}, {labelled});
+             UPDATE videos SET last_known_path = NULL WHERE id IN ({ghost}, {labelled});"
+        ))
+        .unwrap();
+        std::fs::write(thumb_path(thumbs.path(), "fp_ghost"), b"jpg").unwrap();
+        std::fs::write(thumb_path(thumbs.path(), "fp_keep"), b"jpg").unwrap();
+
+        let removed = prune_pathless_orphans(&conn, thumbs.path()).unwrap();
+        assert_eq!(removed, 1);
+        assert!(!thumb_path(thumbs.path(), "fp_ghost").exists());
+        assert!(thumb_path(thumbs.path(), "fp_keep").exists());
+        let remaining: Vec<i64> = {
+            let mut st = conn.prepare("SELECT id FROM videos ORDER BY id").unwrap();
+            st.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect()
+        };
+        assert_eq!(remaining, vec![labelled, offline]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn detects_files_open_for_write_without_blocking_readers() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("downloading.mp4");
+        {
+            let _writer = std::fs::OpenOptions::new().write(true).create(true).open(&path).unwrap();
+            assert!(is_open_for_write(&path), "active write handle should be detected");
+        }
+        assert!(!is_open_for_write(&path), "closed file should not be reported as open for write");
+        {
+            let _reader = std::fs::File::open(&path).unwrap();
+            assert!(!is_open_for_write(&path), "read-only handle (e.g. media player) should be allowed");
+        }
     }
 }

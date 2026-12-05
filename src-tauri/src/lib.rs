@@ -219,6 +219,8 @@ pub fn run() {
             let thumbs_dir = data_dir.join("thumbs");
             std::fs::create_dir_all(&thumbs_dir)?;
             let conn = db::open(&data_dir.join("library.db"))?;
+            // Clean up any stale pathless records left by interrupted copies/downloads.
+            let _ = library::prune_pathless_orphans(&conn, &thumbs_dir);
             // Weekly safety net for the user's labels and history; never blocks startup.
             let backups_dir = data_dir.join("backups");
             let _ = backup::auto_backup(&conn, &backups_dir, std::time::SystemTime::now());

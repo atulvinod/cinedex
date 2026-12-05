@@ -4,13 +4,14 @@
 //! video is handed on once its size has stayed the same for a few seconds, i.e. the copy finished.
 //! When you eject a drive, Windows asks first; the watcher lets go of that drive's folders then,
 //! so the eject isn't blocked, and picks them up again once the drive is back.
+use crate::library::is_open_for_write;
 use crate::srt::is_video;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher as _};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 /// A file counts as copied once its size hasn't changed for this long.
 const SETTLE: Duration = Duration::from_secs(5);
@@ -109,21 +110,42 @@ fn is_new_video(e: &Event) -> bool {
     matches!(e.kind, EventKind::Create(_) | EventKind::Modify(_))
 }
 
+struct PendingFile {
+    size: u64,
+    mtime: Option<SystemTime>,
+    since: Instant,
+}
+
 fn run(inner: &Inner, rx: Receiver<Msg>, roots: impl Fn() -> Vec<PathBuf>, on_new: impl Fn(Vec<PathBuf>)) {
-    let mut pending: HashMap<PathBuf, (u64, Instant)> = HashMap::new();
+    let mut pending: HashMap<PathBuf, PendingFile> = HashMap::new();
     let mut last_retry = Instant::now() - RETRY;
+    let mut last_check = Instant::now() - TICK;
     loop {
-        match rx.recv_timeout(TICK) {
-            Ok(Msg::Event(e)) if is_new_video(&e) => {
+        let mut handle = |msg: Msg| match msg {
+            Msg::Event(e) if is_new_video(&e) => {
+                let now = Instant::now();
                 for p in e.paths {
                     if p.file_name().is_some_and(|n| is_video(&n.to_string_lossy())) {
-                        // Size and time are filled in at the next check.
-                        pending.entry(p).or_insert((u64::MAX, Instant::now()));
+                        // Reset the settle timer on every create/modify event; size and mtime are
+                        // recorded at the next check so pre-allocated or streaming writes stay pending.
+                        pending
+                            .entry(p)
+                            .and_modify(|s| s.since = now)
+                            .or_insert(PendingFile { size: u64::MAX, mtime: None, since: now });
                     }
                 }
             }
-            Ok(Msg::Event(_)) => {}
-            Ok(Msg::Refresh) => last_retry = Instant::now() - RETRY,
+            Msg::Event(_) => {}
+            Msg::Refresh => last_retry = Instant::now() - RETRY,
+        };
+        match rx.recv_timeout(TICK) {
+            Ok(msg) => {
+                handle(msg);
+                // Drain bursts of write events before polling file metadata.
+                while let Ok(more) = rx.try_recv() {
+                    handle(more);
+                }
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -158,25 +180,31 @@ fn run(inner: &Inner, rx: Receiver<Msg>, roots: impl Fn() -> Vec<PathBuf>, on_ne
             let _ = changed;
         }
 
-        // Hand on files whose size has settled; forget ones that went away.
-        let mut ready = Vec::new();
-        pending.retain(|path, (size, since)| match std::fs::metadata(path) {
-            Ok(m) if m.is_file() => {
-                if m.len() != *size {
-                    *size = m.len();
-                    *since = Instant::now();
-                    true
-                } else if since.elapsed() >= SETTLE && m.len() > 0 {
-                    ready.push(path.clone());
-                    false
-                } else {
-                    true
+        // Hand on files whose writer has closed and whose size + mtime have settled; forget gone ones.
+        if last_check.elapsed() >= TICK && !pending.is_empty() {
+            last_check = Instant::now();
+            let mut ready = Vec::new();
+            pending.retain(|path, state| match std::fs::metadata(path) {
+                Ok(m) if m.is_file() => {
+                    let size = m.len();
+                    let mtime = m.modified().ok();
+                    if size == 0 || size != state.size || mtime != state.mtime || is_open_for_write(path) {
+                        state.size = size;
+                        state.mtime = mtime;
+                        state.since = Instant::now();
+                        true
+                    } else if state.since.elapsed() >= SETTLE {
+                        ready.push(path.clone());
+                        false
+                    } else {
+                        true
+                    }
                 }
+                _ => false,
+            });
+            if !ready.is_empty() {
+                on_new(ready);
             }
-            _ => false,
-        });
-        if !ready.is_empty() {
-            on_new(ready);
         }
     }
 }

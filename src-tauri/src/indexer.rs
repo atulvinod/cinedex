@@ -3,7 +3,7 @@
 //! - a scanner that walks whole folder trees (favorites, or on request),
 //! - a media worker that probes metadata and makes thumbnails, serving the
 //!   on-screen folder before the scanner's backlog.
-use crate::library::{cached_id, ensure_indexed, file_mtime, thumb_path};
+use crate::library::{cached_id, ensure_indexed, file_mtime, is_open_for_write, normalize_path, thumb_path};
 use crate::media;
 use crate::srt::is_video;
 use crate::state::Shared;
@@ -167,6 +167,9 @@ fn request_loop<R: Runtime>(ctx: &Ctx<R>, rx: Receiver<Request>) {
                 Request::Folder(_) => {}
                 Request::Files(files) => {
                     for path in files {
+                        if is_open_for_write(&path) || std::fs::metadata(&path).map_or(true, |m| m.len() == 0) {
+                            continue;
+                        }
                         if let Ok(id) = ensure_indexed(&ctx.shared, &path) {
                             queue_media(ctx, id, path, true);
                         }
@@ -213,7 +216,11 @@ fn index_folder<R: Runtime>(ctx: &Ctx<R>, folder: &Path, interactive: bool) -> (
     let mut fresh = 0;
     for path in &files {
         let Ok(meta) = std::fs::metadata(path) else { continue };
-        let cached = cached_id(&ctx.shared.db(), &path.to_string_lossy(), meta.len() as i64, file_mtime(&meta))
+        if meta.len() == 0 || is_open_for_write(path) {
+            continue;
+        }
+        let path_str = normalize_path(&path.to_string_lossy());
+        let cached = cached_id(&ctx.shared.db(), &path_str, meta.len() as i64, file_mtime(&meta))
             .ok()
             .flatten();
         let id = match cached {
