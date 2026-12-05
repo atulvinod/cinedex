@@ -167,10 +167,10 @@ function WindowControls() {
   if (!available) return null;
   const win = () => getCurrentWindow();
   const btn =
-    "flex h-8 w-10 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800/90 hover:text-zinc-100";
+    "flex h-full w-11 items-center justify-center text-zinc-400 transition-colors hover:bg-zinc-800/90 hover:text-zinc-100";
 
   return (
-    <div className="flex shrink-0 items-center gap-0.5 border-l border-zinc-800/90 pl-1.5">
+    <div className="flex h-full shrink-0 items-stretch border-l border-zinc-800/90">
       <button type="button" onClick={() => win().minimize()} className={btn} title="Minimize" aria-label="Minimize">
         <Minus className="size-4" />
       </button>
@@ -186,7 +186,7 @@ function WindowControls() {
       <button
         type="button"
         onClick={() => win().close()}
-        className="flex h-8 w-10 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-red-600 hover:text-white"
+        className="flex h-full w-11 items-center justify-center text-zinc-400 transition-colors hover:bg-red-600 hover:text-white"
         title="Close"
         aria-label="Close"
       >
@@ -289,10 +289,13 @@ export function TabBar() {
   return (
     <div
       data-tauri-drag-region
-      className="flex h-10 shrink-0 items-end gap-1.5 border-b border-zinc-800/90 bg-zinc-950 pl-3 pr-2 select-none"
+      className="flex h-10 shrink-0 items-stretch bg-zinc-950 select-none"
     >
       {/* Left: Floating sidebar menu toggle (when unpinned) + Cinedex brand */}
-      <div data-tauri-drag-region className="flex shrink-0 items-center gap-2 self-center pr-1.5">
+      <div
+        data-tauri-drag-region
+        className="flex shrink-0 items-center gap-2 border-b border-zinc-800/90 pl-3 pr-3"
+      >
         {!sidebarPinned && (
           <button
             type="button"
@@ -304,13 +307,13 @@ export function TabBar() {
             <Menu className="size-4" />
           </button>
         )}
-        <div data-tauri-drag-region className="flex items-center gap-2 pr-1">
+        <div data-tauri-drag-region className="flex items-center gap-2">
           <BrandMark size="sm" />
           <span className="text-[13px] font-semibold tracking-tight text-zinc-100">Cinedex</span>
         </div>
       </div>
 
-      {/* Scrollable tab strip + '+' button */}
+      {/* Scrollable tab strip + '+' button: full-height to the very top edge for effortless maximized clicking */}
       <div
         ref={stripRef}
         role="tablist"
@@ -333,7 +336,7 @@ export function TabBar() {
           setDragId(null);
           setDropIdx(null);
         }}
-        className="no-scrollbar flex min-w-0 items-end gap-0.5 overflow-x-auto pt-1.5"
+        className="no-scrollbar flex h-full min-w-0 items-stretch overflow-x-auto"
       >
         {tabs.map((tab, i) => {
           const active = tab.id === activeId;
@@ -377,11 +380,12 @@ export function TabBar() {
               }}
               title={tab.pinned ? `${meta.tooltip} (Pinned)` : meta.tooltip}
               className={clsx(
-                "group relative flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-lg text-xs transition-colors",
-                tab.pinned ? "w-9 justify-center px-0" : "min-w-[116px] max-w-[200px] pl-2.5 pr-1.5",
+                "group relative flex h-full shrink-0 cursor-pointer items-center gap-1.5 border-r border-zinc-800/60 text-xs transition-colors",
+                i === 0 && "border-l border-l-zinc-800/60",
+                tab.pinned ? "w-10 justify-center px-0" : "min-w-[120px] max-w-[210px] pl-3 pr-2",
                 active
-                  ? "-mb-px border border-b-0 border-zinc-800 bg-zinc-900 text-zinc-50 shadow-[inset_0_2px_0_var(--color-violet-500)]"
-                  : "border border-transparent text-zinc-400 hover:bg-zinc-900/60 hover:text-zinc-200",
+                  ? "border-b border-b-zinc-900 border-x-zinc-800 bg-zinc-900 text-zinc-50 shadow-[inset_0_2px_0_var(--color-violet-500)]"
+                  : "border-b border-b-zinc-800/90 text-zinc-400 hover:bg-zinc-900/60 hover:text-zinc-200",
                 dragId === tab.id && "opacity-45",
               )}
             >
@@ -420,20 +424,20 @@ export function TabBar() {
           onClick={() => openTab("/")}
           title="New tab (Ctrl+T)"
           aria-label="New tab"
-          className="mb-1 ml-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800/90 hover:text-zinc-100"
+          className="flex h-full w-10 shrink-0 items-center justify-center border-b border-zinc-800/90 text-zinc-400 transition-colors hover:bg-zinc-800/70 hover:text-zinc-100"
         >
           <Plus className="size-4" />
         </button>
       </div>
 
       {/* Empty draggable titlebar space */}
-      <div data-tauri-drag-region className="min-w-8 flex-1 self-stretch" />
+      <div data-tauri-drag-region className="min-w-8 flex-1 self-stretch border-b border-zinc-800/90" />
 
       {/* Right: DEV badge + WindowControls */}
-      <div className="flex shrink-0 items-center gap-1.5 self-center">
+      <div className="flex h-full shrink-0 items-center border-b border-zinc-800/90">
         {import.meta.env.DEV && (
           <span
-            className="rounded-md border border-amber-500/50 bg-amber-500/15 px-2 py-0.5 text-xs font-bold tracking-wider text-amber-300"
+            className="mr-2 rounded-md border border-amber-500/50 bg-amber-500/15 px-2 py-0.5 text-xs font-bold tracking-wider text-amber-300"
             title="Development build (npm run tauri dev). The installed app doesn't show this."
           >
             DEV
