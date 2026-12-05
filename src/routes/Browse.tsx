@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowUp, Captions, Check, ChevronRight, Folder, FolderOpen, ListChecks, ListPlus, ListX, Loader2, MoreHorizontal, Pencil, ScanSearch, Star, Tags, Trash2, Users, X } from "lucide-react";
+import { ArrowUp, Captions, Check, ChevronRight, Copy, Folder, FolderOpen, ListChecks, ListPlus, ListX, Loader2, MoreHorizontal, Pencil, ScanSearch, Star, Tags, Trash2, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
@@ -325,6 +325,8 @@ export function Browse() {
   const [filter, setFilter] = useState("");
   useEffect(() => setFilter(""), [path]);
   const [actionsMenu, setActionsMenu] = useState<{ x: number; y: number } | null>(null);
+  const [copiedPath, setCopiedPath] = useState(false);
+  useEffect(() => setCopiedPath(false), [path]);
 
   // Folder selection (Ctrl/Shift-click or checkboxes), separate from the video selection.
   const [selectedFolders, setSelectedFolders] = useState<string[]>([]);
@@ -407,6 +409,29 @@ export function Browse() {
     }
   };
 
+  const copyPath = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(currentFolder);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = currentFolder;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      setCopiedPath(true);
+      useUi.getState().toast("Copied folder path");
+      window.setTimeout(() => setCopiedPath(false), 1500);
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
   if (!path) return <EmptyState icon={<FolderOpen className="size-10" />} title="Pick a drive or folder in the sidebar" />;
   if (error) return <EmptyState icon={<FolderOpen className="size-10" />} title="Can't open this folder">{String(error)}</EmptyState>;
 
@@ -471,6 +496,18 @@ export function Browse() {
             title={isFavorite ? "Unpin from the sidebar" : "Pin to the sidebar"}
           >
             <Star className={clsx("size-4", isFavorite && "fill-current")} />
+          </button>
+          <button
+            type="button"
+            onClick={copyPath}
+            className={clsx(
+              "shrink-0 rounded-md p-1 hover:bg-zinc-800",
+              copiedPath ? "text-emerald-400" : "text-subtle hover:text-zinc-300",
+            )}
+            title={`Copy folder path\n${currentFolder}`}
+            aria-label="Copy folder path"
+          >
+            {copiedPath ? <Check className="size-4" /> : <Copy className="size-4" />}
           </button>
         </div>
         <div className="flex shrink-0 items-center gap-1">
