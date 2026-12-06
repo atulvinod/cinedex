@@ -496,10 +496,82 @@ pub async fn list_subfolders(path: String) -> Result<Vec<FolderEntry>> {
     Ok(folders)
 }
 
+/// Normalize a Windows path for Explorer: backslashes, uppercase drive letter, and no trailing
+/// backslash on non-root paths (Explorer fails or opens Documents on malformed quoting/slashes).
+fn clean_explorer_path(path: &str) -> String {
+    let p = normalize_path(path);
+    if p.len() > 3 {
+        p.trim_end_matches('\\').to_string()
+    } else {
+        p
+    }
+}
+
+#[cfg(windows)]
+fn reveal_in_explorer_win32(path: &str) -> Result<()> {
+    use std::ffi::c_void;
+    use std::os::windows::process::CommandExt;
+
+    #[link(name = "ole32")]
+    extern "system" {
+        fn CoInitializeEx(pvreserved: *const c_void, dwcoinit: u32) -> i32;
+        fn CoUninitialize();
+        fn CoTaskMemFree(pv: *const c_void);
+    }
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ILCreateFromPathW(pszpath: *const u16) -> *mut c_void;
+        fn SHOpenFolderAndSelectItems(
+            pidlfolder: *const c_void,
+            cidl: u32,
+            apidl: *const *const c_void,
+            dwflags: u32,
+        ) -> i32;
+    }
+    const COINIT_APARTMENTTHREADED: u32 = 0x2;
+
+    // Run on a clean STA thread so COM initialization succeeds and Explorer handles spaces,
+    // commas, Unicode, and existing Explorer windows natively instead of CLI arg parsing.
+    let owned = path.to_string();
+    let shell_ok = std::thread::spawn(move || -> bool {
+        let wide: Vec<u16> = owned.encode_utf16().chain(std::iter::once(0)).collect();
+        unsafe {
+            let hr = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED);
+            let pidl = ILCreateFromPathW(wide.as_ptr());
+            let ok = if !pidl.is_null() {
+                let open_hr = SHOpenFolderAndSelectItems(pidl, 0, std::ptr::null(), 0);
+                CoTaskMemFree(pidl);
+                open_hr >= 0
+            } else {
+                false
+            };
+            if hr >= 0 {
+                CoUninitialize();
+            }
+            ok
+        }
+    })
+    .join()
+    .unwrap_or(false);
+
+    if !shell_ok {
+        // Fallback: use `raw_arg` so quotes wrap only the path (`/select,"path"`), never the
+        // `/select,` flag itself (which Rust's `.arg()` quotes when the path contains spaces).
+        std::process::Command::new("explorer")
+            .raw_arg(format!("/select,\"{path}\""))
+            .spawn()?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn reveal_in_explorer(path: String) -> Result<()> {
+    let path = clean_explorer_path(&path);
+    if !Path::new(&path).exists() {
+        return Err(Error::msg(format!("File or folder not found: {path}")));
+    }
     #[cfg(windows)]
-    std::process::Command::new("explorer").arg(format!("/select,{}", normalize_path(&path))).spawn()?;
+    reveal_in_explorer_win32(&path)?;
     Ok(())
 }
 
@@ -708,7 +780,7 @@ pub async fn delete_folders(state: State<'_, AppState>, paths: Vec<String>) -> R
 /// Open a folder itself in Explorer (as opposed to selecting it in its parent).
 #[tauri::command]
 pub async fn open_in_explorer(path: String) -> Result<()> {
-    let path = normalize_path(&path);
+    let path = clean_explorer_path(&path);
     if !Path::new(&path).is_dir() {
         return Err(Error::msg(format!("Folder not found: {path}")));
     }
@@ -831,5 +903,13 @@ mod tests {
         assert_eq!(natural_cmp("Episode 2", "Episode 10"), Less);
         assert_eq!(natural_cmp("ep02", "ep2"), Equal);
         assert_eq!(natural_cmp("b", "A"), Greater);
+    }
+
+    #[test]
+    fn cleans_explorer_paths() {
+        assert_eq!(super::clean_explorer_path("f:/New folder/clip.mp4"), "F:\\New folder\\clip.mp4");
+        assert_eq!(super::clean_explorer_path("f:\\New folder\\"), "F:\\New folder");
+        assert_eq!(super::clean_explorer_path("f:\\"), "F:\\");
+        assert_eq!(super::clean_explorer_path("f:"), "F:\\");
     }
 }
