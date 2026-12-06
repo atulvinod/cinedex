@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowRightLeft, FolderOpen, HardDrive, Loader2, ScanSearch, Trash2, Unplug } from "lucide-react";
+import { ArrowRightLeft, CheckCircle2, Clock, FolderOpen, HardDrive, Loader2, RefreshCw, ScanSearch, ShieldCheck, Sparkles, Trash2, Unplug } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
@@ -10,16 +10,24 @@ import { MissingFiles } from "../components/MissingFiles";
 import { Skeleton } from "../components/Skeleton";
 import { browseUrl } from "../components/Sidebar";
 import { Button, EmptyState, Modal, PageHeader, Popover } from "../components/ui";
-import { formatSize } from "../lib/format";
+import { formatSize, formatTotalDuration, relativeTime } from "../lib/format";
 import { toastError, useUi } from "../store";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-function Stat({ value, label, warn }: { value: string; label: string; warn?: boolean }) {
+const KIND_LABELS: Record<string, string> = {
+  removable: "Removable",
+  network: "Network",
+  optical: "Optical",
+  ram: "RAM Disk",
+};
+
+function Stat({ value, label, sub, warn }: { value: string; label: string; sub?: string; warn?: boolean }) {
   return (
     <div>
       <div className={clsx("text-lg font-semibold tabular-nums", warn ? "text-amber-300" : "text-zinc-100")}>{value}</div>
       <div className="text-xs text-subtle">{label}</div>
+      {sub && <div className="mt-0.5 text-[11px] tabular-nums text-zinc-500">{sub}</div>}
     </div>
   );
 }
@@ -143,6 +151,13 @@ function DriveCard({ usage, drive, connected }: { usage: DriveUsage; drive?: Dri
   const [repointTo, setRepointTo] = useState<Drive | null>(null);
   const [forgetting, setForgetting] = useState(false);
   const targets = connected.filter((d) => d.path.slice(0, 2).toUpperCase() !== usage.letter);
+  const label = drive?.label ?? usage.label;
+  const kind = drive?.kind ?? usage.kind;
+  const kindLabel = kind ? KIND_LABELS[kind] : undefined;
+  const snapshotSpace =
+    !usage.connected && usage.totalBytes != null && usage.freeBytes != null
+      ? { label: label ?? usage.letter, totalBytes: usage.totalBytes, freeBytes: usage.freeBytes }
+      : null;
 
   return (
     <section
@@ -164,15 +179,33 @@ function DriveCard({ usage, drive, connected }: { usage: DriveUsage; drive?: Dri
             {usage.connected ? <HardDrive className="size-5" /> : <Unplug className="size-5" />}
           </div>
           <div>
-            <div className="font-semibold text-zinc-100">{drive ? `${drive.label} (${usage.letter})` : usage.letter}</div>
-            <div className={clsx("mt-0.5 flex items-center gap-1.5 text-xs font-medium", usage.connected ? "text-emerald-400" : "text-amber-300")}>
-              <span
-                className={clsx(
-                  "size-2 rounded-full",
-                  usage.connected ? "bg-emerald-400 shadow-[0_0_8px_#34d399]" : "bg-amber-400",
-                )}
-              />
-              {usage.connected ? "Connected" : "Not connected"}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-zinc-100">{label ? `${label} (${usage.letter})` : usage.letter}</span>
+              {kindLabel && (
+                <span className="rounded-md bg-zinc-800/90 px-1.5 py-0.5 text-[11px] font-medium text-zinc-400">
+                  {kindLabel}
+                </span>
+              )}
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+              <span className={clsx("inline-flex items-center gap-1.5 font-medium", usage.connected ? "text-emerald-400" : "text-amber-300")}>
+                <span
+                  className={clsx(
+                    "size-2 rounded-full",
+                    usage.connected ? "bg-emerald-400 shadow-[0_0_8px_#34d399]" : "bg-amber-400",
+                  )}
+                />
+                {usage.connected ? "Connected" : "Not connected"}
+              </span>
+              {!usage.connected && usage.lastSeen && (
+                <span
+                  className="inline-flex items-center gap-1 text-zinc-400"
+                  title={`Last seen ${new Date(usage.lastSeen).toLocaleString()}`}
+                >
+                  <Clock className="size-3 text-zinc-500" />
+                  Last seen {relativeTime(usage.lastSeen)}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -212,14 +245,35 @@ function DriveCard({ usage, drive, connected }: { usage: DriveUsage; drive?: Dri
       </div>
 
       {usage.connected && drive && <DriveSpaceBar drive={drive} className="mt-4" />}
+      {snapshotSpace && (
+        <DriveSpaceBar
+          drive={snapshotSpace}
+          muted
+          captionSuffix={usage.lastSeen ? `last snapshot ${relativeTime(usage.lastSeen)}` : "last snapshot"}
+          className="mt-4"
+        />
+      )}
 
-      <div className="mt-4 grid grid-cols-3 gap-4 sm:grid-cols-6">
-        <Stat value={String(usage.videos)} label="videos" />
+      <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        <Stat
+          value={usage.videos.toLocaleString()}
+          label="videos"
+          sub={usage.totalSeconds > 0 ? formatTotalDuration(usage.totalSeconds) : undefined}
+        />
+        <Stat
+          value={usage.unwatched.toLocaleString()}
+          label="unwatched"
+          sub={usage.unwatchedSeconds > 0 ? formatTotalDuration(usage.unwatchedSeconds) : undefined}
+        />
         <Stat value={formatSize(usage.totalSize)} label="in the library" />
-        <Stat value={String(usage.onlyHere)} label="only on this drive" warn={!usage.connected && usage.onlyHere > 0} />
-        <Stat value={String(usage.labelledOnlyHere)} label="of those labelled" />
-        <Stat value={String(usage.favorites)} label="favorites" />
-        <Stat value={String(usage.watchlist)} label="on the watchlist" />
+        <Stat
+          value={usage.onlyHere.toLocaleString()}
+          label="only on this drive"
+          sub={usage.labelledOnlyHere > 0 ? `${usage.labelledOnlyHere.toLocaleString()} labelled` : undefined}
+          warn={!usage.connected && usage.onlyHere > 0}
+        />
+        <Stat value={usage.favorites.toLocaleString()} label="favorites" />
+        <Stat value={usage.watchlist.toLocaleString()} label="in playlists" />
       </div>
 
       {menu && (
@@ -246,6 +300,88 @@ function DriveCard({ usage, drive, connected }: { usage: DriveUsage; drive?: Dri
   );
 }
 
+function LibraryHealthCard() {
+  const qc = useQueryClient();
+  const toast = useUi((s) => s.toast);
+  const { data: health, isFetching, refetch } = useQuery({
+    queryKey: ["library-health"],
+    queryFn: api.libraryHealth,
+  });
+  const [cleaning, setCleaning] = useState(false);
+
+  const issues = (health?.orphanThumbs ?? 0) + (health?.pathlessOrphans ?? 0);
+
+  const clean = async () => {
+    setCleaning(true);
+    try {
+      const res = await api.cleanLibraryHealth();
+      const parts: string[] = [];
+      if (res.filesRemoved > 0) {
+        parts.push(`removed ${plural(res.filesRemoved, "orphaned thumbnail")} (${formatSize(res.bytesFreed)})`);
+      }
+      if (res.orphansRemoved > 0) {
+        parts.push(`cleaned ${plural(res.orphansRemoved, "ghost record")}`);
+      }
+      toast(parts.length ? `Library health: ${parts.join(", ")}` : "Library cache is already clean");
+      qc.invalidateQueries({ queryKey: ["library-health"] });
+      qc.invalidateQueries({ queryKey: ["thumb-cache"] });
+    } catch (e) {
+      toastError(e);
+    } finally {
+      setCleaning(false);
+    }
+  };
+
+  return (
+    <section className="surface-card mb-6 rounded-2xl border border-zinc-800/85 bg-zinc-900/50 p-5">
+      <div className="flex items-start gap-3">
+        <div
+          className={clsx(
+            "flex size-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset",
+            health && issues > 0
+              ? "bg-violet-500/15 text-violet-300 ring-violet-400/25"
+              : "bg-zinc-800/90 text-zinc-200 ring-white/10",
+          )}
+        >
+          <ShieldCheck className="size-5" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[15px] font-semibold text-zinc-100">Library health</h2>
+          <p className="mt-0.5 text-[13px] text-zinc-400">
+            {!health
+              ? "Checking cached thumbnails and unused records…"
+              : issues === 0
+                ? "Thumbnail cache and database records are clean — no orphaned files or ghost entries found."
+                : [
+                    health.orphanThumbs > 0 &&
+                      `${plural(health.orphanThumbs, "orphaned thumbnail")} (${formatSize(health.orphanThumbBytes)}) left over from deleted videos`,
+                    health.pathlessOrphans > 0 && `${plural(health.pathlessOrphans, "unused ghost record")} with no file or metadata`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+          </p>
+          {health && issues === 0 && (
+            <div className="mt-2 inline-flex items-center gap-1.5 text-xs text-emerald-300">
+              <CheckCircle2 className="size-3.5" /> Healthy
+            </div>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Button variant="ghost" onClick={() => refetch()} disabled={isFetching || cleaning} title="Re-check library health">
+            {isFetching ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+          </Button>
+          {health && issues > 0 && (
+            <Button variant="primary" onClick={clean} disabled={cleaning || isFetching}>
+              {cleaning ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+              {cleaning ? "Cleaning…" : "Clean up"}
+            </Button>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function DrivesPage() {
   const { data: usage = [], isLoading } = useQuery({ queryKey: ["drive-overview"], queryFn: api.driveOverview });
   const { data: drives = [] } = useQuery({ queryKey: ["drives"], queryFn: api.listDrives });
@@ -263,6 +399,7 @@ export function DrivesPage() {
         }
       />
       {usage.some((u) => u.connected) && <MissingFiles />}
+      <LibraryHealthCard />
       {!isLoading && !usage.length && (
         <EmptyState icon={<HardDrive className="size-10" />} title="No drives in the library yet">
           Open a folder or scan a drive and its videos will show up here.

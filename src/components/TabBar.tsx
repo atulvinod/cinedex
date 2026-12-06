@@ -26,9 +26,10 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { parsePath } from "react-router-dom";
 import { api } from "../api";
-import type { Drive, Person, SmartLabel, TagWithCount } from "../api/types";
+import type { Drive, Person, Playlist, SmartLabel, TagWithCount } from "../api/types";
 import { personName } from "../lib/faces";
 import { folderName } from "../lib/format";
+import { DEFAULT_PLAYLIST_ID, usePlaylists } from "../lib/watchlist";
 import { useUi } from "../store";
 import { currentEntryOf, useTabs, type Tab } from "../tabs";
 import { PersonAvatar } from "./PersonPicker";
@@ -46,6 +47,7 @@ function resolveTabMeta(
   tags: TagWithCount[],
   smartLabels: SmartLabel[],
   peopleMap: Map<number, Person>,
+  playlists: Playlist[],
 ): TabMeta {
   const { pathname = "/", search = "" } = parsePath(url);
   const params = new URLSearchParams(search);
@@ -69,7 +71,10 @@ function resolveTabMeta(
     return { title: name || raw, tooltip: raw, icon: <Folder className="size-3.5 shrink-0 text-amber-400/90" /> };
   }
   if (pathname === "/watchlist") {
-    return { title: "Watchlist", tooltip: "Watchlist", icon: <ListChecks className="size-3.5 shrink-0 text-violet-400" /> };
+    const rawId = Number(params.get("list") ?? DEFAULT_PLAYLIST_ID);
+    const pl = Number.isFinite(rawId) ? playlists.find((p) => p.id === rawId) : undefined;
+    const title = pl?.name ?? "Watchlist";
+    return { title, tooltip: title, icon: <ListChecks className="size-3.5 shrink-0 text-violet-400" /> };
   }
   if (pathname === "/people") {
     return { title: "People", tooltip: "People", icon: <Users className="size-3.5 shrink-0 text-violet-300" /> };
@@ -226,6 +231,7 @@ export function TabBar() {
     queryFn: api.listSmartLabels,
     staleTime: 30_000,
   });
+  const { data: playlists = [] } = usePlaylists();
 
   // Only query the people list if any open tab is a /people/:id route.
   const hasPersonTab = tabs.some((t) => currentEntryOf(t).url.startsWith("/people/"));
@@ -341,7 +347,7 @@ export function TabBar() {
         {tabs.map((tab, i) => {
           const active = tab.id === activeId;
           const entry = currentEntryOf(tab);
-          const meta = resolveTabMeta(entry.url, drives, tags, smartLabels, peopleMap);
+          const meta = resolveTabMeta(entry.url, drives, tags, smartLabels, peopleMap, playlists);
           return (
             <div
               key={tab.id}

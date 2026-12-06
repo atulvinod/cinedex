@@ -27,7 +27,14 @@ import { api, resolveVideoIds } from "../api";
 import type { CardItem, Tag } from "../api/types";
 import { dragOutHandler } from "../lib/drag";
 import { pickAndLinkSubtitle } from "../lib/subtitles";
-import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
+import {
+  DEFAULT_PLAYLIST_ID,
+  useAddToWatchlist,
+  usePlaylistMemberships,
+  usePlaylists,
+  useRemoveFromWatchlist,
+  useWatchlistMembership,
+} from "../lib/watchlist";
 import { folderName, formatDuration, formatSize, progressOf, resolutionLabel, thumbSrc } from "../lib/format";
 import { toastError, useUi } from "../store";
 import { handleCtrlNewTab, middleClickTab, useTabs } from "../tabs";
@@ -36,6 +43,7 @@ import { browseUrl, parentFolder } from "./Sidebar";
 import { DeleteDialog } from "./DeleteDialog";
 import { FrameScrubBars, FrameScrubImages, useFrameScrub } from "./FrameScrub";
 import { PersonPicker } from "./PersonPicker";
+import { PlaylistPicker, buildPlaylistSubmenu } from "./PlaylistPicker";
 import { RenameDialog } from "./RenameDialog";
 import { ScrollRow } from "./ScrollRow";
 import { TagChip, TagPicker } from "./TagPicker";
@@ -163,6 +171,8 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId, r
   const addToWatchlist = useAddToWatchlist();
   const removeFromWatchlist = useRemoveFromWatchlist();
   const watchlist = useWatchlistMembership();
+  const { data: playlists = [] } = usePlaylists();
+  const memberships = usePlaylistMemberships();
   const navigate = useNavigate();
   const location = useLocation();
   const currentFolder =
@@ -286,6 +296,21 @@ export function VideoGrid({ items, extraMenu, layout, showLocation, hideTagId, r
             icon: <ListPlus className="size-3.5" />,
             onClick: () => addToWatchlist({ videos: targets }),
           },
+      ...(() => {
+        const sub = buildPlaylistSubmenu({
+          playlists,
+          excludeId: DEFAULT_PLAYLIST_ID,
+          multi,
+          label: multi ? `Add ${targets.length} to playlist` : "Add to playlist",
+          isIn: (pid) => memberships.hasVideo(pid, item.videoId),
+          onAdd: (pl) => addToWatchlist({ videos: targets, playlistId: pl.id, playlistName: pl.name }),
+          onRemove:
+            !multi && item.videoId != null
+              ? (pl) => removeFromWatchlist({ videoIds: [item.videoId!], playlistId: pl.id, playlistName: pl.name })
+              : undefined,
+        });
+        return sub ? [sub] : [];
+      })(),
       {
         label: watched && !multi ? "Mark as unwatched" : "Mark as watched",
         icon: watched && !multi ? <Circle className="size-3.5" /> : <CircleCheck className="size-3.5" />,
@@ -901,9 +926,11 @@ export function BulkBar() {
   const qc = useQueryClient();
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null);
   const [peoplePicker, setPeoplePicker] = useState<{ x: number; y: number } | null>(null);
+  const [playlistPicker, setPlaylistPicker] = useState<{ x: number; y: number } | null>(null);
   const [forgetting, setForgetting] = useState<CardItem[] | null>(null);
   const markWatched = useMarkWatched();
   const addToWatchlist = useAddToWatchlist();
+  const { data: playlists = [] } = usePlaylists();
   // One video gets the detail panel instead.
   if (selection.size <= 1) return null;
   const items = [...selection.values()];
@@ -923,8 +950,15 @@ export function BulkBar() {
         <Button variant="ghost" onClick={(e) => setPeoplePicker({ x: e.clientX - 120, y: e.clientY - 340 })}>
           <Users className="size-4" /> People
         </Button>
-        <Button variant="ghost" onClick={() => addToWatchlist({ videos: items })} title="Add to watchlist">
-          <ListPlus className="size-4" /> Watchlist
+        <Button
+          variant="ghost"
+          onClick={(e) => {
+            if (playlists.length > 1) setPlaylistPicker({ x: e.clientX - 110, y: e.clientY - 260 });
+            else addToWatchlist({ videos: items });
+          }}
+          title={playlists.length > 1 ? "Add to a playlist" : "Add to watchlist"}
+        >
+          <ListPlus className="size-4" /> {playlists.length > 1 ? "Playlists" : "Watchlist"}
         </Button>
         <Button variant="ghost" onClick={() => markWatched(items, true)}>
           <CircleCheck className="size-4" /> Watched
@@ -953,6 +987,9 @@ export function BulkBar() {
       </div>
       {picker && <TagPicker items={items} x={picker.x} y={picker.y} onClose={() => setPicker(null)} />}
       {peoplePicker && <PersonPicker items={items} x={peoplePicker.x} y={peoplePicker.y} onClose={() => setPeoplePicker(null)} />}
+      {playlistPicker && (
+        <PlaylistPicker videos={items} x={playlistPicker.x} y={playlistPicker.y} onClose={() => setPlaylistPicker(null)} />
+      )}
       {forgetting && (
         <ConfirmDialog
           title={`Remove ${forgetting.length} offline video${forgetting.length === 1 ? "" : "s"} from library?`}

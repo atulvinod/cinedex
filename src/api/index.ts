@@ -14,7 +14,11 @@ import type {
   FolderEntry,
   FolderPreview,
   HomeData,
+  HealthCleanup,
+  LibraryHealth,
   LibraryVideo,
+  Playlist,
+  PlaylistMembership,
   RenameResult,
   RepointCheck,
   RestoreResult,
@@ -149,13 +153,25 @@ export const api = {
   scanFavorites: () => invoke<number>("scan_favorites"),
   scanStatus: () => invoke<ScanStatus>("scan_status"),
 
-  listWatchlist: () => invoke<WatchItem[]>("list_watchlist"),
-  addToWatchlist: (videoIds: number[], folders: string[]) => invoke<number>("add_to_watchlist", { videoIds, folders }),
-  removeFromWatchlist: (sel: { ids?: number[]; videoIds?: number[]; folders?: string[] }) =>
-    invoke<void>("remove_from_watchlist", { ids: sel.ids ?? [], videoIds: sel.videoIds ?? [], folders: sel.folders ?? [] }),
+  listPlaylists: () => invoke<Playlist[]>("list_playlists"),
+  createPlaylist: (name: string) => invoke<Playlist>("create_playlist", { name }),
+  renamePlaylist: (id: number, name: string) => invoke<void>("rename_playlist", { id, name }),
+  deletePlaylist: (id: number) => invoke<void>("delete_playlist", { id }),
+  playlistMemberships: () => invoke<PlaylistMembership[]>("playlist_memberships"),
+
+  listWatchlist: (playlistId?: number) => invoke<WatchItem[]>("list_watchlist", { playlistId }),
+  addToWatchlist: (videoIds: number[], folders: string[], playlistId?: number) =>
+    invoke<number>("add_to_watchlist", { videoIds, folders, playlistId }),
+  removeFromWatchlist: (sel: { ids?: number[]; videoIds?: number[]; folders?: string[]; playlistId?: number }) =>
+    invoke<void>("remove_from_watchlist", {
+      ids: sel.ids ?? [],
+      videoIds: sel.videoIds ?? [],
+      folders: sel.folders ?? [],
+      playlistId: sel.playlistId,
+    }),
   setWatchlistDone: (id: number, done: boolean) => invoke<void>("set_watchlist_done", { id, done }),
-  reorderWatchlist: (ids: number[]) => invoke<void>("reorder_watchlist", { ids }),
-  clearWatchlist: (onlyDone: boolean) => invoke<void>("clear_watchlist", { onlyDone }),
+  reorderWatchlist: (ids: number[], playlistId?: number) => invoke<void>("reorder_watchlist", { ids, playlistId }),
+  clearWatchlist: (onlyDone: boolean, playlistId?: number) => invoke<void>("clear_watchlist", { onlyDone, playlistId }),
 
   listSmartLabels: () => invoke<SmartLabel[]>("list_smart_labels"),
   createSmartLabel: (name: string, query: string, color?: string) => invoke<SmartLabel>("create_smart_label", { name, query, color }),
@@ -164,6 +180,8 @@ export const api = {
   deleteSmartLabel: (id: number) => invoke<void>("delete_smart_label", { id }),
 
   driveOverview: () => invoke<DriveUsage[]>("drive_overview"),
+  libraryHealth: () => invoke<LibraryHealth>("library_health"),
+  cleanLibraryHealth: () => invoke<HealthCleanup>("clean_library_health"),
   checkRepoint: (from: string, to: string) => invoke<RepointCheck>("check_repoint", { from, to }),
   repointDrive: (from: string, to: string) => invoke<number>("repoint_drive", { from, to }),
   forgetDrive: (letter: string) => invoke<number>("forget_drive", { letter }),

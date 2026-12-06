@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowDownToLine, ArrowUpToLine, Check, CheckCircle2, ExternalLink, Film, FolderOpen, FolderSearch, GripVertical, ListChecks, Play, RotateCcw, Trash2, Users, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, Check, CheckCircle2, ExternalLink, Film, FolderOpen, FolderSearch, GripVertical, ListChecks, Pencil, Play, Plus, RotateCcw, Trash2, Users, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import type { FolderPreview, WatchItem } from "../api/types";
+import type { FolderPreview, Playlist, WatchItem } from "../api/types";
 import { browseUrl, parentFolder } from "../components/Sidebar";
 import { Button, ConfirmDialog, ContextMenu, EmptyState, type MenuItem } from "../components/ui";
 import { CardSizeSlider } from "../components/CardSizeSlider";
@@ -13,11 +13,24 @@ import { playItem, useCardWidth } from "../components/VideoGrid";
 import { ViewModeToggle } from "../components/ViewModeToggle";
 import { FolderGraphic, folderMeta } from "../components/FolderPreview";
 import { TagPeopleFoldersDialog } from "../components/PersonPicker";
+import { PlaylistNameModal, buildPlaylistSubmenu } from "../components/PlaylistPicker";
 import { FrameScrubBars, FrameScrubImages, useFrameScrub } from "../components/FrameScrub";
 import { folderName, formatDuration, fromLibrary, progressOf, thumbSrc } from "../lib/format";
-import { useRemoveFromWatchlist, useWatchlist } from "../lib/watchlist";
+import {
+  DEFAULT_PLAYLIST_ID,
+  invalidateWatchlistQueries,
+  playlistUrl,
+  useAddToWatchlist,
+  useCreatePlaylist,
+  useDeletePlaylist,
+  usePlaylistMemberships,
+  usePlaylists,
+  useRemoveFromWatchlist,
+  useRenamePlaylist,
+  useWatchlist,
+} from "../lib/watchlist";
 import { toastError, useUi } from "../store";
-import { handleCtrlNewTab, useTabs } from "../tabs";
+import { handleCtrlNewTab, middleClickTab, useTabs } from "../tabs";
 
 type View = "grid" | "list";
 
@@ -128,10 +141,33 @@ export function WatchlistPage() {
   const cardWidth = useCardWidth();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const { data: items = [], isLoading } = useWatchlist();
+  const [searchParams] = useSearchParams();
+  const { data: playlists = [] } = usePlaylists();
+  const rawListId = Number(searchParams.get("list") ?? DEFAULT_PLAYLIST_ID);
+  const requestedId = Number.isFinite(rawListId) && rawListId > 0 ? rawListId : DEFAULT_PLAYLIST_ID;
+  const activePlaylist: Playlist | undefined =
+    playlists.find((p) => p.id === requestedId) ?? playlists.find((p) => p.id === DEFAULT_PLAYLIST_ID) ?? playlists[0];
+  const playlistId = activePlaylist?.id ?? requestedId;
+  const playlistName = activePlaylist?.name ?? "Watchlist";
+  const isDefault = playlistId === DEFAULT_PLAYLIST_ID;
+
+  // If the URL points at a deleted playlist, bounce cleanly to the default Watchlist.
+  useEffect(() => {
+    if (playlists.length > 0 && requestedId !== DEFAULT_PLAYLIST_ID && !playlists.some((p) => p.id === requestedId)) {
+      navigate("/watchlist", { replace: true });
+    }
+  }, [playlists, requestedId, navigate]);
+
+  const { data: items = [], isLoading } = useWatchlist(playlistId);
+  const memberships = usePlaylistMemberships();
+  const addToPlaylist = useAddToWatchlist();
+  const createPlaylist = useCreatePlaylist();
+  const renamePlaylist = useRenamePlaylist();
+  const deletePlaylist = useDeletePlaylist();
+
   const folderPaths = items.flatMap((i) => (i.folder?.exists ? [i.folder.path] : []));
   const { data: previews = [] } = useQuery({
-    queryKey: ["folder-previews", "watchlist", folderPaths.join("|")],
+    queryKey: ["folder-previews", "watchlist", playlistId, folderPaths.join("|")],
     queryFn: () => api.folderPreviews(folderPaths),
     enabled: folderPaths.length > 0,
   });
@@ -139,6 +175,10 @@ export function WatchlistPage() {
   const previewOf = (item: WatchItem) => (item.folder ? previewByPath.get(item.folder.path.toLowerCase()) : undefined);
   const remove = useRemoveFromWatchlist();
   const [confirmClear, setConfirmClear] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [renaming, setRenaming] = useState<Playlist | null>(null);
+  const [deleting, setDeleting] = useState<Playlist | null>(null);
+  const [pillMenu, setPillMenu] = useState<{ x: number; y: number; playlist: Playlist } | null>(null);
   // Drag-to-reorder: the dragged item and the gap it would drop into.
   const [dragId, setDragId] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
@@ -167,7 +207,7 @@ export function WatchlistPage() {
   }, [clearSelection]);
 
   const done = items.filter((i) => i.done).length;
-  const refresh = () => qc.invalidateQueries({ queryKey: ["watchlist"] });
+  const refresh = () => invalidateWatchlistQueries(qc);
 
   /** The folder that holds this item, with the item highlighted once it opens. */
   const openContaining = (item: WatchItem) => {
@@ -181,15 +221,17 @@ export function WatchlistPage() {
   };
 
   const toggleDone = async (item: WatchItem) => {
-    qc.setQueryData<WatchItem[]>(["watchlist"], (old) => old?.map((i) => (i.id === item.id ? { ...i, done: !i.done } : i)));
+    qc.setQueryData<WatchItem[]>(["watchlist", playlistId], (old) =>
+      old?.map((i) => (i.id === item.id ? { ...i, done: !i.done } : i)),
+    );
     await api.setWatchlistDone(item.id, !item.done).catch(toastError);
     refresh();
   };
 
   /** Show a new order immediately; the backend follows. */
   const saveOrder = async (next: WatchItem[]) => {
-    qc.setQueryData(["watchlist"], next);
-    await api.reorderWatchlist(next.map((i) => i.id)).catch(toastError);
+    qc.setQueryData(["watchlist", playlistId], next);
+    await api.reorderWatchlist(next.map((i) => i.id), playlistId).catch(toastError);
     refresh();
   };
 
@@ -293,6 +335,31 @@ export function WatchlistPage() {
 
   const menuItems = (item: WatchItem): MenuItem[] => {
     const index = items.findIndex((i) => i.id === item.id);
+    const otherPlaylistsMenu = buildPlaylistSubmenu({
+      playlists,
+      excludeId: playlistId,
+      label: "Also in playlist",
+      isIn: (pid) =>
+        item.video
+          ? memberships.hasVideo(pid, item.video.id)
+          : item.folder
+            ? memberships.hasFolder(pid, item.folder.path)
+            : false,
+      onAdd: (pl) =>
+        addToPlaylist({
+          videos: item.video ? [fromLibrary(item.video)] : [],
+          folders: item.folder ? [item.folder.path] : [],
+          playlistId: pl.id,
+          playlistName: pl.name,
+        }),
+      onRemove: (pl) =>
+        remove({
+          videoIds: item.video ? [item.video.id] : [],
+          folders: item.folder ? [item.folder.path] : [],
+          playlistId: pl.id,
+          playlistName: pl.name,
+        }),
+    });
     return [
       { label: "Move to top", icon: <ArrowUpToLine className="size-3.5" />, disabled: index === 0, onClick: () => moveTo(item, "top") },
       {
@@ -345,46 +412,131 @@ export function WatchlistPage() {
         icon: <Check className="size-3.5" />,
         onClick: () => toggleDone(item),
       },
+      ...(otherPlaylistsMenu ? [otherPlaylistsMenu] : []),
       { separator: true, label: "" },
-      { label: "Remove from watchlist", icon: <X className="size-3.5" />, danger: true, onClick: () => remove({ ids: [item.id] }) },
+      {
+        label: isDefault ? "Remove from watchlist" : `Remove from “${playlistName}”`,
+        icon: <X className="size-3.5" />,
+        danger: true,
+        onClick: () => remove({ ids: [item.id] }),
+      },
     ];
   };
 
   return (
     <div>
       {/* Sticky toolbar, flush with the top; spans <main>'s side padding like the folder view. */}
-      <div className="sticky top-0 z-20 -mx-6 mb-5 flex items-center justify-between gap-4 border-b border-zinc-800/70 bg-zinc-950/95 px-6 py-2.5">
-        <div className="min-w-0">
-          <h1 className="truncate text-lg font-semibold leading-tight text-zinc-50">Watchlist</h1>
-          <div className="truncate text-[13px] text-zinc-400">
-            {items.length ? `${items.length - done} to watch${done ? ` · ${done} done` : ""}` : "Empty"}
+      <div className="sticky top-0 z-20 -mx-6 mb-5 border-b border-zinc-800/70 bg-zinc-950/95 px-6 pt-2.5 pb-2.5">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h1 className="truncate text-lg font-semibold leading-tight text-zinc-50">{playlistName}</h1>
+                {!isDefault && activePlaylist && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setRenaming(activePlaylist)}
+                      className="rounded-md p-1 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+                      title="Rename playlist"
+                      aria-label="Rename playlist"
+                    >
+                      <Pencil className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleting(activePlaylist)}
+                      className="rounded-md p-1 text-zinc-400 transition-colors hover:bg-red-500/15 hover:text-red-300"
+                      title="Delete playlist"
+                      aria-label="Delete playlist"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </>
+                )}
+              </div>
+              <div className="truncate text-[13px] text-zinc-400">
+                {items.length ? `${items.length - done} to watch${done ? ` · ${done} done` : ""}` : "Empty"}
+              </div>
+            </div>
           </div>
+          {items.length > 0 && (
+            <div className="flex shrink-0 items-center gap-1">
+              {done > 0 && (
+                <>
+                  <Button
+                    variant="ghost"
+                    title="Untick every item so the whole list is to watch again (videos keep their watched mark)"
+                    onClick={() =>
+                      Promise.all(items.filter((i) => i.done).map((i) => api.setWatchlistDone(i.id, false))).then(refresh, toastError)
+                    }
+                  >
+                    <RotateCcw className="size-4" /> Mark all unwatched
+                  </Button>
+                  <Button variant="ghost" onClick={() => api.clearWatchlist(true, playlistId).then(refresh, toastError)}>
+                    <CheckCircle2 className="size-4" /> Clear completed
+                  </Button>
+                </>
+              )}
+              <Button variant="ghost" onClick={() => setConfirmClear(true)}>
+                <Trash2 className="size-4" /> Clear all
+              </Button>
+              {view === "grid" && <CardSizeSlider />}
+              <ViewModeToggle value={view} onChange={setView} />
+            </div>
+          )}
         </div>
-        {items.length > 0 && (
-          <div className="flex shrink-0 items-center gap-1">
-            {done > 0 && (
-              <>
-                <Button
-                  variant="ghost"
-                  title="Untick every item so the whole list is to watch again (videos keep their watched mark)"
-                  onClick={() =>
-                    Promise.all(items.filter((i) => i.done).map((i) => api.setWatchlistDone(i.id, false))).then(refresh, toastError)
-                  }
-                >
-                  <RotateCcw className="size-4" /> Mark all unwatched
-                </Button>
-                <Button variant="ghost" onClick={() => api.clearWatchlist(true).then(refresh, toastError)}>
-                  <CheckCircle2 className="size-4" /> Clear completed
-                </Button>
-              </>
-            )}
-            <Button variant="ghost" onClick={() => setConfirmClear(true)}>
-              <Trash2 className="size-4" /> Clear all
-            </Button>
-            {view === "grid" && <CardSizeSlider />}
-            <ViewModeToggle value={view} onChange={setView} />
-          </div>
-        )}
+
+        {/* Playlist switcher pill bar */}
+        <div className="no-scrollbar mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          {playlists.map((pl) => {
+            const active = pl.id === playlistId;
+            const url = playlistUrl(pl.id);
+            const left = pl.itemCount - pl.doneCount;
+            return (
+              <button
+                key={pl.id}
+                type="button"
+                onClick={(e) => {
+                  if (handleCtrlNewTab(e, url)) return;
+                  navigate(url);
+                }}
+                {...middleClickTab(url)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setPillMenu({ x: e.clientX, y: e.clientY, playlist: pl });
+                }}
+                className={clsx(
+                  "flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                  active
+                    ? "bg-violet-600/20 text-violet-200 ring-1 ring-inset ring-violet-500/45"
+                    : "bg-zinc-900/80 text-zinc-400 ring-1 ring-inset ring-zinc-800/90 hover:bg-zinc-800/80 hover:text-zinc-100",
+                )}
+                title={pl.isDefault ? "Default watchlist" : `${pl.name} · right-click to rename or delete`}
+              >
+                <span className="max-w-44 truncate">{pl.name}</span>
+                {pl.itemCount > 0 && (
+                  <span
+                    className={clsx(
+                      "rounded-full px-1.5 py-px text-[11px] tabular-nums",
+                      active ? "bg-violet-500/25 text-violet-200" : "bg-zinc-800 text-zinc-400",
+                    )}
+                  >
+                    {left > 0 ? left : pl.itemCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setCreating(true)}
+            className="flex shrink-0 items-center gap-1 rounded-full border border-dashed border-zinc-700/80 px-2.5 py-1 text-xs font-medium text-zinc-400 transition-colors hover:border-zinc-500 hover:bg-zinc-900 hover:text-zinc-100"
+          >
+            <Plus className="size-3.5" /> New playlist
+          </button>
+        </div>
       </div>
 
       {isLoading &&
@@ -407,9 +559,13 @@ export function WatchlistPage() {
         ))}
 
       {!isLoading && !items.length && (
-        <EmptyState icon={<ListChecks className="size-10" />} title="Your watchlist is empty">
-          Right-click a video or folder and choose <span className="text-zinc-300">Add to watchlist</span>, or use the watchlist button
-          in a folder's toolbar.
+        <EmptyState
+          icon={<ListChecks className="size-10" />}
+          title={isDefault ? "Your watchlist is empty" : `“${playlistName}” is empty`}
+        >
+          Right-click any video or folder and choose{" "}
+          <span className="text-zinc-300">{isDefault ? "Add to watchlist" : "Add to playlist"}</span>, or use the playlist
+          button in the details panel.
         </EmptyState>
       )}
 
@@ -568,16 +724,81 @@ export function WatchlistPage() {
       </ul>
 
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
+      {pillMenu && (
+        <ContextMenu
+          x={pillMenu.x}
+          y={pillMenu.y}
+          onClose={() => setPillMenu(null)}
+          items={[
+            {
+              label: "Open in new tab",
+              icon: <ExternalLink className="size-3.5" />,
+              onClick: () => useTabs.getState().openTab(playlistUrl(pillMenu.playlist.id), { afterActive: true }),
+            },
+            ...(!pillMenu.playlist.isDefault
+              ? [
+                  { separator: true, label: "" },
+                  {
+                    label: "Rename…",
+                    icon: <Pencil className="size-3.5" />,
+                    onClick: () => setRenaming(pillMenu.playlist),
+                  },
+                  {
+                    label: "Delete playlist…",
+                    icon: <Trash2 className="size-3.5" />,
+                    danger: true,
+                    onClick: () => setDeleting(pillMenu.playlist),
+                  },
+                ]
+              : []),
+          ]}
+        />
+      )}
       {peopleFolder && (
         <TagPeopleFoldersDialog folders={[peopleFolder]} defaultRecursive onClose={() => setPeopleFolder(null)} />
       )}
+      {creating && (
+        <PlaylistNameModal
+          title="New playlist"
+          confirmLabel="Create playlist"
+          onConfirm={async (name) => {
+            const created = await createPlaylist(name);
+            if (created) navigate(playlistUrl(created.id));
+          }}
+          onClose={() => setCreating(false)}
+        />
+      )}
+      {renaming && (
+        <PlaylistNameModal
+          title="Rename playlist"
+          initial={renaming.name}
+          confirmLabel="Save"
+          onConfirm={async (name) => {
+            await renamePlaylist(renaming.id, name);
+          }}
+          onClose={() => setRenaming(null)}
+        />
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete “${deleting.name}”?`}
+          message="Removes this playlist and its item list. Your videos, folders, and other playlists aren't touched."
+          confirmLabel="Delete playlist"
+          danger
+          onConfirm={async () => {
+            const ok = await deletePlaylist(deleting);
+            if (ok && deleting.id === playlistId) navigate("/watchlist", { replace: true });
+          }}
+          onClose={() => setDeleting(null)}
+        />
+      )}
       {confirmClear && (
         <ConfirmDialog
-          title="Clear the watchlist?"
-          message="Removes every item from the list. The videos and folders themselves aren't touched."
+          title={isDefault ? "Clear the watchlist?" : `Clear “${playlistName}”?`}
+          message="Removes every item from this list. The videos and folders themselves aren't touched."
           confirmLabel="Clear all"
           danger
-          onConfirm={() => api.clearWatchlist(false).then(refresh, toastError)}
+          onConfirm={() => api.clearWatchlist(false, playlistId).then(refresh, toastError)}
           onClose={() => setConfirmClear(false)}
         />
       )}

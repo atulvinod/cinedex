@@ -1,4 +1,4 @@
-use crate::drives::{self, DriveUsage, RepointCheck};
+use crate::drives::{self, DriveUsage, HealthCleanup, LibraryHealth, RepointCheck};
 use crate::error::{Error, Result};
 use crate::state::AppState;
 use std::path::Path;
@@ -18,7 +18,26 @@ fn require_offline(letter: &str) -> Result<()> {
 
 #[tauri::command]
 pub async fn drive_overview(state: State<'_, AppState>) -> Result<Vec<DriveUsage>> {
-    drives::overview(&state.shared.db(), connected)
+    let live = crate::commands::fs::drives();
+    let db = state.shared.db();
+    let _ = drives::record_snapshots(&db, &live);
+    drives::overview(&db, connected)
+}
+
+#[tauri::command]
+pub async fn library_health(state: State<'_, AppState>) -> Result<LibraryHealth> {
+    let shared = state.shared.clone();
+    tauri::async_runtime::spawn_blocking(move || drives::check_health(&shared.db(), &shared.thumbs_dir))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn clean_library_health(state: State<'_, AppState>) -> Result<HealthCleanup> {
+    let shared = state.shared.clone();
+    tauri::async_runtime::spawn_blocking(move || drives::clean_health(&shared.db(), &shared.thumbs_dir))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))?
 }
 
 #[tauri::command]

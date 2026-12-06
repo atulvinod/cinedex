@@ -10,10 +10,17 @@ import { linkSubtitle, pickAndLinkSubtitle, unlinkSubtitle } from "../lib/subtit
 import { fromHit, useVisualFeature, useVisualStatus } from "../lib/visual";
 import { personName } from "../lib/faces";
 import { useNavigate } from "react-router-dom";
-import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
+import {
+  useAddToWatchlist,
+  usePlaylistMemberships,
+  usePlaylists,
+  useRemoveFromWatchlist,
+  useWatchlistMembership,
+} from "../lib/watchlist";
 import { toastError, useUi } from "../store";
 import { DeleteDialog } from "./DeleteDialog";
 import { PersonAvatar, PersonPicker } from "./PersonPicker";
+import { PlaylistPicker } from "./PlaylistPicker";
 import { RenameDialog } from "./RenameDialog";
 import { parentFolder } from "./Sidebar";
 import { TagChip, TagPicker } from "./TagPicker";
@@ -254,6 +261,7 @@ function PanelContent({ item }: { item: CardItem }) {
     enabled: id != null,
   });
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null);
+  const [playlistPicker, setPlaylistPicker] = useState<{ x: number; y: number } | null>(null);
   const [peek, setPeek] = useState<number | null>(null);
   const [allSubs, setAllSubs] = useState(false);
   useEffect(() => setAllSubs(false), [id]);
@@ -264,6 +272,8 @@ function PanelContent({ item }: { item: CardItem }) {
   const addToWatchlist = useAddToWatchlist();
   const removeFromWatchlist = useRemoveFromWatchlist();
   const watchlist = useWatchlistMembership();
+  const { data: playlists = [] } = usePlaylists();
+  const memberships = usePlaylistMemberships();
 
   // The video was deleted or forgotten: nothing left to show.
   useEffect(() => {
@@ -281,6 +291,9 @@ function PanelContent({ item }: { item: CardItem }) {
   const offline = v?.online === false;
   const why = useOfflineReason(path);
   const onList = id != null && watchlist.videoIds.has(id);
+  const memberPlaylistIds = memberships.playlistsForVideo(id);
+  const inAnyPlaylist = onList || memberPlaylistIds.length > 0;
+  const memberNames = playlists.filter((p) => memberPlaylistIds.includes(p.id)).map((p) => p.name);
   const current = { ...item, path, video: v ?? null };
   // Subtitles in the same folder, as suggestions while none is linked.
   const { data: folderSubs = [] } = useQuery({
@@ -412,16 +425,36 @@ function PanelContent({ item }: { item: CardItem }) {
             <Check className="size-4" />
           </button>
           <button
-            onClick={() => (onList ? removeFromWatchlist({ videoIds: [id!] }) : addToWatchlist({ videos: [current] }))}
+            onClick={(e) => {
+              if (playlists.length > 1) {
+                const r = e.currentTarget.getBoundingClientRect();
+                setPlaylistPicker({ x: r.right - 240, y: r.bottom + 6 });
+              } else {
+                onList ? removeFromWatchlist({ videoIds: [id!] }) : addToWatchlist({ videos: [current] });
+              }
+            }}
             className={clsx(
-              "flex size-10 items-center justify-center rounded-xl border transition-colors",
-              onList
+              "relative flex size-10 items-center justify-center rounded-xl border transition-colors",
+              inAnyPlaylist
                 ? "border-violet-500/35 bg-violet-500/15 text-violet-300 hover:bg-violet-500/25"
                 : "border-zinc-700/70 bg-zinc-800/90 text-zinc-200 hover:bg-zinc-700",
             )}
-            title={onList ? "On the watchlist; click to remove" : "Add to watchlist"}
+            title={
+              playlists.length > 1
+                ? memberNames.length
+                  ? `In ${memberNames.join(", ")} · click to edit playlists`
+                  : "Add to playlists"
+                : onList
+                  ? "On the watchlist; click to remove"
+                  : "Add to watchlist"
+            }
           >
-            {onList ? <ListChecks className="size-4" /> : <ListPlus className="size-4" />}
+            {inAnyPlaylist ? <ListChecks className="size-4" /> : <ListPlus className="size-4" />}
+            {memberPlaylistIds.length > 1 && (
+              <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-violet-600 px-1 text-center text-[10px] font-semibold leading-4 text-white">
+                {memberPlaylistIds.length}
+              </span>
+            )}
           </button>
         </div>
 
@@ -585,6 +618,9 @@ Link it: load it every time this video plays`}
       </div>
 
       {picker && <TagPicker items={[current]} x={picker.x} y={picker.y} onClose={() => setPicker(null)} />}
+      {playlistPicker && (
+        <PlaylistPicker videos={[current]} x={playlistPicker.x} y={playlistPicker.y} onClose={() => setPlaylistPicker(null)} />
+      )}
       {renaming && path && (
         <RenameDialog
           path={path}

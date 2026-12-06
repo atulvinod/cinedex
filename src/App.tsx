@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Command, Home as HomeIcon, ListChecks, Search, Users, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useBackendEvents } from "./api/events";
 import { DetailPanel } from "./components/DetailPanel";
@@ -9,20 +9,21 @@ import { TabBar } from "./components/TabBar";
 import { Toasts } from "./components/ui";
 import { Shortcuts } from "./components/Shortcuts";
 import { BulkBar } from "./components/VideoGrid";
-import { Browse } from "./routes/Browse";
-import { DrivesPage } from "./routes/Drives";
-import { DuplicatesPage } from "./routes/Duplicates";
 import { Home } from "./routes/Home";
-import { LabelDetail } from "./routes/LabelDetail";
-import { Labels } from "./routes/Labels";
-import { SearchPage } from "./routes/Search";
-import { VisualPage } from "./routes/Visual";
-import { PeoplePage } from "./routes/People";
-import { PersonPage } from "./routes/Person";
-import { SettingsPage } from "./routes/Settings";
-import { StatsPage } from "./routes/Stats";
-import { WatchlistPage } from "./routes/Watchlist";
 import { useUi } from "./store";
+
+const Browse = lazy(() => import("./routes/Browse").then((m) => ({ default: m.Browse })));
+const DrivesPage = lazy(() => import("./routes/Drives").then((m) => ({ default: m.DrivesPage })));
+const DuplicatesPage = lazy(() => import("./routes/Duplicates").then((m) => ({ default: m.DuplicatesPage })));
+const LabelDetail = lazy(() => import("./routes/LabelDetail").then((m) => ({ default: m.LabelDetail })));
+const Labels = lazy(() => import("./routes/Labels").then((m) => ({ default: m.Labels })));
+const SearchPage = lazy(() => import("./routes/Search").then((m) => ({ default: m.SearchPage })));
+const VisualPage = lazy(() => import("./routes/Visual").then((m) => ({ default: m.VisualPage })));
+const PeoplePage = lazy(() => import("./routes/People").then((m) => ({ default: m.PeoplePage })));
+const PersonPage = lazy(() => import("./routes/Person").then((m) => ({ default: m.PersonPage })));
+const SettingsPage = lazy(() => import("./routes/Settings").then((m) => ({ default: m.SettingsPage })));
+const StatsPage = lazy(() => import("./routes/Stats").then((m) => ({ default: m.StatsPage })));
+const WatchlistPage = lazy(() => import("./routes/Watchlist").then((m) => ({ default: m.WatchlistPage })));
 import { handleCtrlNewTab, middleClickTab, useActiveTab, useTabs } from "./tabs";
 import { useWatchlist } from "./lib/watchlist";
 import { personName, plainSearchWords, usePeopleMatching } from "./lib/faces";
@@ -364,21 +365,23 @@ export function App() {
           onClick={clearSelection}
         >
           <div aria-hidden="true" className="ambient-canvas pointer-events-none absolute inset-x-0 top-0 -z-10 h-[340px]" />
-          <Routes key={activeTabId}>
-            <Route path="/" element={<Page><Home /></Page>} />
-            <Route path="/browse" element={<Browse />} />
-            <Route path="/labels" element={<Page><Labels /></Page>} />
-            <Route path="/labels/:id" element={<LabelDetail />} />
-            <Route path="/stats" element={<Page><StatsPage /></Page>} />
-            <Route path="/drives" element={<Page><DrivesPage /></Page>} />
-            <Route path="/duplicates" element={<Page><DuplicatesPage /></Page>} />
-            <Route path="/watchlist" element={<WatchlistPage />} />
-            <Route path="/search" element={<Page><SearchPage /></Page>} />
-            <Route path="/visual" element={<VisualPage />} />
-            <Route path="/people" element={<PeoplePage />} />
-            <Route path="/people/:id" element={<PersonPage />} />
-            <Route path="/settings" element={<Page><SettingsPage /></Page>} />
-          </Routes>
+          <Suspense fallback={<div className="pt-8" aria-busy="true" />}>
+            <Routes key={activeTabId}>
+              <Route path="/" element={<Page><Home /></Page>} />
+              <Route path="/browse" element={<Browse />} />
+              <Route path="/labels" element={<Page><Labels /></Page>} />
+              <Route path="/labels/:id" element={<LabelDetail />} />
+              <Route path="/stats" element={<Page><StatsPage /></Page>} />
+              <Route path="/drives" element={<Page><DrivesPage /></Page>} />
+              <Route path="/duplicates" element={<Page><DuplicatesPage /></Page>} />
+              <Route path="/watchlist" element={<WatchlistPage />} />
+              <Route path="/search" element={<Page><SearchPage /></Page>} />
+              <Route path="/visual" element={<VisualPage />} />
+              <Route path="/people" element={<PeoplePage />} />
+              <Route path="/people/:id" element={<PersonPage />} />
+              <Route path="/settings" element={<Page><SettingsPage /></Page>} />
+            </Routes>
+          </Suspense>
         </main>
         <DetailPanel />
       </div>

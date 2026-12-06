@@ -97,6 +97,43 @@ const MIGRATIONS: &[&str] = &[
         video_id INTEGER PRIMARY KEY REFERENCES videos(id) ON DELETE CASCADE,
         path     TEXT NOT NULL
     );",
+    // v7: last-seen metadata & disk space snapshots for drives (stays visible while offline).
+    "CREATE TABLE drive_snapshots (
+        letter      TEXT PRIMARY KEY,
+        label       TEXT NOT NULL,
+        kind        TEXT NOT NULL,
+        total_bytes INTEGER NOT NULL,
+        free_bytes  INTEGER NOT NULL,
+        last_seen   TEXT NOT NULL
+    );",
+    // v8: multiple playlists — the existing Watchlist becomes built-in playlist #1, and items can
+    // belong to several playlists independently with their own order and done state.
+    "CREATE TABLE playlists (
+        id         INTEGER PRIMARY KEY,
+        name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        position   INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+    );
+    INSERT OR IGNORE INTO playlists(id, name, position, created_at)
+        VALUES (1, 'Watchlist', 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));
+
+    CREATE TABLE watchlist_v2 (
+        id          INTEGER PRIMARY KEY,
+        playlist_id INTEGER NOT NULL DEFAULT 1 REFERENCES playlists(id) ON DELETE CASCADE,
+        video_id    INTEGER REFERENCES videos(id) ON DELETE CASCADE,
+        folder_path TEXT COLLATE NOCASE,
+        position    INTEGER NOT NULL,
+        done        INTEGER NOT NULL DEFAULT 0,
+        added_at    TEXT NOT NULL,
+        CHECK ((video_id IS NULL) != (folder_path IS NULL)),
+        UNIQUE (playlist_id, video_id),
+        UNIQUE (playlist_id, folder_path)
+    );
+    INSERT INTO watchlist_v2(id, playlist_id, video_id, folder_path, position, done, added_at)
+        SELECT id, 1, video_id, folder_path, position, done, added_at FROM watchlist;
+    DROP TABLE watchlist;
+    ALTER TABLE watchlist_v2 RENAME TO watchlist;
+    CREATE INDEX idx_watchlist_playlist ON watchlist(playlist_id, position);",
 ];
 
 /// Schema version a fully migrated library has.

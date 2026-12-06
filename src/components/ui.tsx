@@ -237,19 +237,32 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
               {item.submenu && <span className="text-subtle">›</span>}
             </button>
             {item.submenu && open === i && (
-              <div className="animate-overlay-in surface-overlay absolute left-full top-0 ml-1.5 min-w-44 rounded-xl border border-zinc-700/80 bg-zinc-900/95 p-1 backdrop-blur-xl">
-                {item.submenu.map((s, j) => (
-                  <button
-                    key={j}
-                    onClick={() => {
-                      s.onClick?.();
-                      onClose();
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-zinc-200 transition-colors hover:bg-zinc-800/90 hover:text-zinc-50"
-                  >
-                    {s.label}
-                  </button>
-                ))}
+              <div className="animate-overlay-in surface-overlay absolute left-full top-0 ml-1.5 min-w-48 rounded-xl border border-zinc-700/80 bg-zinc-900/95 p-1 backdrop-blur-xl">
+                {item.submenu.map((s, j) =>
+                  s.separator ? (
+                    <div key={j} className="my-1 border-t border-zinc-800/90" />
+                  ) : (
+                    <button
+                      key={j}
+                      disabled={s.disabled}
+                      onClick={() => {
+                        s.onClick?.();
+                        onClose();
+                      }}
+                      className={clsx(
+                        "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors disabled:opacity-40",
+                        s.danger ? "text-red-400 hover:bg-red-500/15 hover:text-red-300" : "text-zinc-200 hover:bg-zinc-800/90 hover:text-zinc-50",
+                      )}
+                    >
+                      {s.icon !== undefined && (
+                        <span className={clsx("flex w-4 shrink-0 justify-center", s.danger ? "text-red-400/90" : "text-zinc-400")}>
+                          {s.icon}
+                        </span>
+                      )}
+                      <span className="min-w-0 flex-1 truncate">{s.label}</span>
+                    </button>
+                  ),
+                )}
               </div>
             )}
           </div>

@@ -22,6 +22,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { folderName, fromLibrary } from "../lib/format";
+import { playlistUrl, usePlaylists } from "../lib/watchlist";
 import { browseUrl, parentFolder } from "./Sidebar";
 import { smartLabelUrl } from "./SmartLabelDialog";
 import { playItem } from "./VideoGrid";
@@ -61,6 +62,7 @@ export function QuickJump({ onClose }: { onClose: () => void }) {
 
   const { data: tags = [] } = useQuery({ queryKey: ["tags"], queryFn: api.listTags });
   const { data: smart = [] } = useQuery({ queryKey: ["smart-labels"], queryFn: api.listSmartLabels });
+  const { data: playlists = [] } = usePlaylists();
   const { data: favorites = [] } = useQuery({ queryKey: ["favorites"], queryFn: api.listFavorites });
   const { data: drives = [] } = useQuery({ queryKey: ["drives"], queryFn: api.listDrives });
   const { data: folders = [] } = useQuery({
@@ -95,6 +97,16 @@ export function QuickJump({ onClose }: { onClose: () => void }) {
     ].filter((e) => matches(e.label));
     const groups: Entry[][] = [
       pages,
+      playlists
+        .filter((p) => !p.isDefault && matches(p.name))
+        .map((p) => ({
+          key: `pl-${p.id}`,
+          group: "Playlists",
+          icon: icon(ListChecks, "text-violet-400"),
+          label: p.name,
+          detail: `${p.itemCount}`,
+          run: go(playlistUrl(p.id)),
+        })),
       smart
         .filter((s) => matches(s.name))
         .map((s) => ({
@@ -160,7 +172,7 @@ export function QuickJump({ onClose }: { onClose: () => void }) {
         : [],
     ];
     return groups.flatMap((g) => g.slice(0, PER_GROUP));
-  }, [needle, tags, smart, favorites, drives, folders, videos, visualOn]);
+  }, [needle, tags, smart, playlists, favorites, drives, folders, videos, visualOn]);
 
   useEffect(() => setActive(0), [needle]);
   useEffect(() => {

@@ -145,8 +145,25 @@ export interface WatchFolder {
   videoCount: number;
 }
 
+export interface Playlist {
+  id: number;
+  name: string;
+  position: number;
+  createdAt: string;
+  itemCount: number;
+  doneCount: number;
+  isDefault: boolean;
+}
+
+export interface PlaylistMembership {
+  playlistId: number;
+  videoIds: number[];
+  folders: string[];
+}
+
 export interface WatchItem {
   id: number;
+  playlistId: number;
   done: boolean;
   addedAt: string;
   video: LibraryVideo | null;
@@ -356,13 +373,33 @@ export interface SimilarGroup {
 
 export interface DriveUsage {
   letter: string;
+  label: string | null;
+  kind: string | null;
+  totalBytes: number | null;
+  freeBytes: number | null;
+  lastSeen: string | null;
   videos: number;
+  unwatched: number;
+  totalSeconds: number;
+  unwatchedSeconds: number;
   onlyHere: number;
   labelledOnlyHere: number;
   totalSize: number;
   favorites: number;
   watchlist: number;
   connected: boolean;
+}
+
+export interface LibraryHealth {
+  orphanThumbs: number;
+  orphanThumbBytes: number;
+  pathlessOrphans: number;
+}
+
+export interface HealthCleanup {
+  filesRemoved: number;
+  bytesFreed: number;
+  orphansRemoved: number;
 }
 
 export interface RepointCheck {

@@ -74,12 +74,30 @@ pub struct DirListing {
 }
 
 #[tauri::command]
-pub async fn list_drives() -> Result<Vec<Drive>> {
-    Ok(drives())
+pub async fn list_drives(state: State<'_, AppState>) -> Result<Vec<Drive>> {
+    let live = drives();
+    // Record connected drive snapshots (throttled to once/min unless the drive set changes).
+    static LAST: std::sync::Mutex<Option<(std::time::Instant, Vec<String>)>> = std::sync::Mutex::new(None);
+    let letters: Vec<String> = live.iter().map(|d| d.path.clone()).collect();
+    let should_record = {
+        let mut guard = LAST.lock().unwrap_or_else(|p| p.into_inner());
+        let due = match &*guard {
+            Some((at, prev)) => prev != &letters || at.elapsed() >= std::time::Duration::from_secs(60),
+            None => true,
+        };
+        if due {
+            *guard = Some((std::time::Instant::now(), letters));
+        }
+        due
+    };
+    if should_record {
+        let _ = crate::drives::record_snapshots(&state.shared.db(), &live);
+    }
+    Ok(live)
 }
 
 #[cfg(windows)]
-fn drives() -> Vec<Drive> {
+pub(crate) fn drives() -> Vec<Drive> {
     use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
     let mask = unsafe { GetLogicalDrives() };
     let mut out = Vec::new();
@@ -131,7 +149,7 @@ fn drives() -> Vec<Drive> {
 }
 
 #[cfg(not(windows))]
-fn drives() -> Vec<Drive> {
+pub(crate) fn drives() -> Vec<Drive> {
     vec![Drive { path: "/".into(), label: "Root".into(), kind: "fixed".into(), total_bytes: None, free_bytes: None }]
 }
 

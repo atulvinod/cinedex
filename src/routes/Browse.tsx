@@ -12,6 +12,7 @@ import { QuickFilter, matchesFilter } from "../components/QuickFilter";
 import { CardSizeSlider } from "../components/CardSizeSlider";
 import { FolderGraphic, folderMeta } from "../components/FolderPreview";
 import { TagPeopleFoldersDialog } from "../components/PersonPicker";
+import { PlaylistPicker, buildPlaylistSubmenu } from "../components/PlaylistPicker";
 import { RenameDialog } from "../components/RenameDialog";
 import { FolderGridSkeleton, Skeleton, VideoGridSkeleton } from "../components/Skeleton";
 import { SortMenu } from "../components/SortMenu";
@@ -21,7 +22,14 @@ import { playItem, useCardWidth, VideoGrid } from "../components/VideoGrid";
 import { dragOutHandler } from "../lib/drag";
 import { formatSize, formatTotalDuration, fromFile, thumbUrl } from "../lib/format";
 import { sortFolders, sortVideos } from "../lib/sort";
-import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlistMembership } from "../lib/watchlist";
+import {
+  DEFAULT_PLAYLIST_ID,
+  useAddToWatchlist,
+  usePlaylistMemberships,
+  usePlaylists,
+  useRemoveFromWatchlist,
+  useWatchlistMembership,
+} from "../lib/watchlist";
 import { toastError, useUi } from "../store";
 import { middleClickTab, useTabs } from "../tabs";
 
@@ -253,6 +261,7 @@ function FolderTile({
 function FolderBulkBar({
   count,
   total,
+  hasPlaylists,
   onSelectAll,
   onTag,
   onPeople,
@@ -262,10 +271,11 @@ function FolderBulkBar({
 }: {
   count: number;
   total: number;
+  hasPlaylists: boolean;
   onSelectAll: () => void;
   onTag: () => void;
   onPeople: () => void;
-  onWatchlist: () => void;
+  onWatchlist: (e: React.MouseEvent) => void;
   onDelete: () => void;
   onClear: () => void;
 }) {
@@ -282,8 +292,8 @@ function FolderBulkBar({
           Select all
         </Button>
       )}
-      <Button variant="ghost" onClick={onWatchlist} title="Add to watchlist">
-        <ListPlus className="size-4" /> Watchlist
+      <Button variant="ghost" onClick={onWatchlist} title={hasPlaylists ? "Add folders to a playlist" : "Add to watchlist"}>
+        <ListPlus className="size-4" /> {hasPlaylists ? "Playlists" : "Watchlist"}
       </Button>
       <Button variant="ghost" onClick={onPeople}>
         <Users className="size-4" /> People…
@@ -321,6 +331,9 @@ export function Browse() {
   const addToWatchlist = useAddToWatchlist();
   const removeFromWatchlist = useRemoveFromWatchlist();
   const watchlist = useWatchlistMembership();
+  const { data: playlists = [] } = usePlaylists();
+  const memberships = usePlaylistMemberships();
+  const [playlistPicker, setPlaylistPicker] = useState<{ x: number; y: number; folders: string[] } | null>(null);
   const [renamingSub, setRenamingSub] = useState<string | null>(null);
   const [deletingSub, setDeletingSub] = useState<string | null>(null);
   // Type-to-filter for this folder's contents; starts over in each folder.
@@ -648,6 +661,16 @@ export function Browse() {
                   icon: <ListPlus className="size-3.5" />,
                   onClick: () => addToWatchlist({ folders: [currentFolder] }),
                 },
+            ...(() => {
+              const sub = buildPlaylistSubmenu({
+                playlists,
+                excludeId: DEFAULT_PLAYLIST_ID,
+                isIn: (pid) => memberships.hasFolder(pid, currentFolder),
+                onAdd: (pl) => addToWatchlist({ folders: [currentFolder], playlistId: pl.id, playlistName: pl.name }),
+                onRemove: (pl) => removeFromWatchlist({ folders: [currentFolder], playlistId: pl.id, playlistName: pl.name }),
+              });
+              return sub ? [sub] : [];
+            })(),
             { separator: true, label: "" },
             {
               label: "Scan subfolders",
@@ -682,10 +705,14 @@ export function Browse() {
         <FolderBulkBar
           count={selectedFolders.length}
           total={folders.length}
+          hasPlaylists={playlists.length > 1}
           onSelectAll={() => setSelectedFolders(folders.map((f) => f.path))}
           onTag={() => setTagDialog({ folders: selectedFolders, recursive: true })}
           onPeople={() => setPeopleDialog({ folders: selectedFolders, recursive: true })}
-          onWatchlist={() => addToWatchlist({ folders: selectedFolders })}
+          onWatchlist={(e) => {
+            if (playlists.length > 1) setPlaylistPicker({ x: e.clientX - 110, y: e.clientY - 260, folders: selectedFolders });
+            else addToWatchlist({ folders: selectedFolders });
+          }}
           onDelete={() => setDeletingFolders(selectedFolders)}
           onClear={clearFolders}
         />
@@ -721,6 +748,20 @@ export function Browse() {
                       icon: <ListPlus className="size-3.5" />,
                       onClick: () => addToWatchlist({ folders: targets }),
                     },
+                ...(() => {
+                  const sub = buildPlaylistSubmenu({
+                    playlists,
+                    excludeId: DEFAULT_PLAYLIST_ID,
+                    multi,
+                    label: multi ? `Add ${targets.length} folders to playlist` : "Add to playlist",
+                    isIn: (pid) => memberships.hasFolder(pid, folderMenu.path),
+                    onAdd: (pl) => addToWatchlist({ folders: targets, playlistId: pl.id, playlistName: pl.name }),
+                    onRemove: !multi
+                      ? (pl) => removeFromWatchlist({ folders: targets, playlistId: pl.id, playlistName: pl.name })
+                      : undefined,
+                  });
+                  return sub ? [sub] : [];
+                })(),
                 {
                   label: multi ? `Tag videos in ${targets.length} folders…` : "Tag videos…",
                   icon: <Tags className="size-3.5" />,
@@ -784,6 +825,14 @@ export function Browse() {
           defaultRecursive={peopleDialog.recursive}
           onDone={clearFolders}
           onClose={() => setPeopleDialog(null)}
+        />
+      )}
+      {playlistPicker && (
+        <PlaylistPicker
+          folders={playlistPicker.folders}
+          x={playlistPicker.x}
+          y={playlistPicker.y}
+          onClose={() => setPlaylistPicker(null)}
         />
       )}
     </div>
