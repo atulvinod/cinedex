@@ -97,6 +97,9 @@ export const api = {
   addPeopleToFolders: (folders: string[], personIds: number[], recursive: boolean) =>
     invoke<number>("add_people_to_folders", { folders, personIds, recursive }),
   removePeopleFromVideos: (videoIds: number[], personIds: number[]) => invoke<void>("remove_people_from_videos", { videoIds, personIds }),
+  addPersonTags: (personIds: number[], tagIds: number[]) => invoke<void>("add_person_tags", { personIds, tagIds }),
+  removePersonTags: (personIds: number[], tagIds: number[]) => invoke<void>("remove_person_tags", { personIds, tagIds }),
+  peopleByTag: (tagId: number) => invoke<Person[]>("people_by_tag", { tagId }),
   visualStatus: () => invoke<VisualStatus>("visual_status"),
   visualDownloadModel: () => invoke<void>("visual_download_model"),
   visualCancelDownload: () => invoke<void>("visual_cancel_download"),

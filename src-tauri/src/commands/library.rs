@@ -20,6 +20,7 @@ pub struct TagWithCount {
     pub name: String,
     pub color: String,
     pub count: i64,
+    pub people_count: i64,
     /// Up to three fingerprints of tagged videos that have thumbnails, for collection previews.
     pub thumbs: Vec<String>,
 }
@@ -97,43 +98,51 @@ pub async fn forget_videos(state: State<'_, AppState>, video_ids: Vec<i64>) -> R
 
 #[tauri::command]
 pub async fn list_tags(state: State<'_, AppState>) -> Result<Vec<TagWithCount>> {
-    let db = state.shared.db();
-    let thumbs_dir = &state.shared.thumbs_dir;
-    let mut stmt = db.prepare(
-        "SELECT t.id, t.name, t.color, COUNT(vt.video_id) FROM tags t
-         LEFT JOIN video_tags vt ON vt.tag_id = t.id
-         GROUP BY t.id ORDER BY t.name COLLATE NOCASE",
-    )?;
-    let mut tags: Vec<TagWithCount> = stmt
-        .query_map([], |r| {
-            Ok(TagWithCount {
-                id: r.get(0)?,
-                name: r.get(1)?,
-                color: r.get(2)?,
-                count: r.get(3)?,
-                thumbs: Vec::new(),
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-
-    if !tags.is_empty() {
-        let mut by_tag: std::collections::HashMap<i64, Vec<String>> = std::collections::HashMap::new();
-        let mut tstmt = db.prepare(
-            "SELECT vt.tag_id, v.fingerprint FROM video_tags vt
-             JOIN videos v ON v.id = vt.video_id
-             ORDER BY v.size DESC",
+    let mut tags: Vec<TagWithCount> = {
+        let db = state.shared.db();
+        let thumbs_dir = &state.shared.thumbs_dir;
+        let mut stmt = db.prepare(
+            "SELECT t.id, t.name, t.color, COUNT(vt.video_id) FROM tags t
+             LEFT JOIN video_tags vt ON vt.tag_id = t.id
+             GROUP BY t.id ORDER BY t.name COLLATE NOCASE",
         )?;
-        let rows = tstmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
-        for row in rows {
-            let (tag_id, fp) = row?;
-            let list = by_tag.entry(tag_id).or_default();
-            if list.len() < 3 && !list.contains(&fp) && crate::library::thumb_path(thumbs_dir, &fp).exists() {
-                list.push(fp);
+        let mut tags: Vec<TagWithCount> = stmt
+            .query_map([], |r| {
+                Ok(TagWithCount {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    color: r.get(2)?,
+                    count: r.get(3)?,
+                    people_count: 0,
+                    thumbs: Vec::new(),
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+
+        if !tags.is_empty() {
+            let mut by_tag: std::collections::HashMap<i64, Vec<String>> = std::collections::HashMap::new();
+            let mut tstmt = db.prepare(
+                "SELECT vt.tag_id, v.fingerprint FROM video_tags vt
+                 JOIN videos v ON v.id = vt.video_id
+                 ORDER BY v.size DESC",
+            )?;
+            let rows = tstmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+            for row in rows {
+                let (tag_id, fp) = row?;
+                let list = by_tag.entry(tag_id).or_default();
+                if list.len() < 3 && !list.contains(&fp) && crate::library::thumb_path(thumbs_dir, &fp).exists() {
+                    list.push(fp);
+                }
+            }
+            for t in &mut tags {
+                t.thumbs = by_tag.remove(&t.id).unwrap_or_default();
             }
         }
-        for t in &mut tags {
-            t.thumbs = by_tag.remove(&t.id).unwrap_or_default();
-        }
+        tags
+    };
+    let people_counts = state.faces.tag_counts().unwrap_or_default();
+    for t in &mut tags {
+        t.people_count = *people_counts.get(&t.id).unwrap_or(&0);
     }
     Ok(tags)
 }
@@ -171,24 +180,30 @@ pub async fn update_tag(state: State<'_, AppState>, id: i64, name: Option<String
 
 #[tauri::command]
 pub async fn delete_tag(state: State<'_, AppState>, id: i64) -> Result<()> {
-    state.shared.db().execute("DELETE FROM tags WHERE id = ?", [id])?;
+    {
+        state.shared.db().execute("DELETE FROM tags WHERE id = ?", [id])?;
+    }
+    state.faces.remove_tag_everywhere(id)?;
     Ok(())
 }
 
-/// Move every video from `source` onto `target`, then delete `source`.
+/// Move every video and person from `source` onto `target`, then delete `source`.
 #[tauri::command]
 pub async fn merge_tags(state: State<'_, AppState>, source: i64, target: i64) -> Result<()> {
     if source == target {
         return Ok(());
     }
-    let mut db = state.shared.db();
-    let tx = db.transaction()?;
-    tx.execute(
-        "INSERT OR IGNORE INTO video_tags(video_id, tag_id) SELECT video_id, ?2 FROM video_tags WHERE tag_id = ?1",
-        params![source, target],
-    )?;
-    tx.execute("DELETE FROM tags WHERE id = ?", [source])?;
-    tx.commit()?;
+    {
+        let mut db = state.shared.db();
+        let tx = db.transaction()?;
+        tx.execute(
+            "INSERT OR IGNORE INTO video_tags(video_id, tag_id) SELECT video_id, ?2 FROM video_tags WHERE tag_id = ?1",
+            params![source, target],
+        )?;
+        tx.execute("DELETE FROM tags WHERE id = ?", [source])?;
+        tx.commit()?;
+    }
+    state.faces.merge_tag(source, target)?;
     Ok(())
 }
 

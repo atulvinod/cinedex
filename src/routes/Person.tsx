@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowLeft, Camera, Check, Eye, EyeOff, ListPlus, Merge, MoreHorizontal, PanelRightOpen, Pencil, Play, RotateCcw, Shuffle, UserMinus, Users, X } from "lucide-react";
+import { ArrowLeft, Camera, Check, Eye, EyeOff, ListPlus, Merge, MoreHorizontal, PanelRightOpen, Pencil, Play, Plus, RotateCcw, Shuffle, Tags, UserMinus, Users, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
@@ -8,6 +8,7 @@ import type { Appearance, CardItem, Tag } from "../api/types";
 import { CardSizeSlider } from "../components/CardSizeSlider";
 import { MergePeopleDialog } from "../components/MergePeopleDialog";
 import { PersonAvatar } from "../components/PersonPicker";
+import { PersonTagPicker } from "../components/PersonTagPicker";
 import { Skeleton, VideoGridSkeleton } from "../components/Skeleton";
 import { Button, ContextMenu, EmptyState, Modal, SelectMenu } from "../components/ui";
 import { playItem, VideoGrid } from "../components/VideoGrid";
@@ -157,9 +158,17 @@ export function PersonPage() {
   });
   const { data: companions = [] } = useQuery({ queryKey: ["people", "companions", id], queryFn: () => api.personCompanions(id) });
   const [dialog, setDialog] = useState<"rename" | "merge" | "cover" | null>(null);
+  const [tagPicker, setTagPicker] = useState<{ x: number; y: number } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [faceMenu, setFaceMenu] = useState<{ x: number; y: number; a: Appearance } | null>(null);
   const toast = useUi((s) => s.toast);
+  const removeProfileTag = (tagId: number) =>
+    api
+      .removePersonTags([id], [tagId])
+      .then(() => {
+        qc.invalidateQueries({ queryKey: ["people"] });
+        qc.invalidateQueries({ queryKey: ["tags"] });
+      }, toastError);
   const setCover = (face: string) =>
     api
       .setPersonCover(id, face)
@@ -287,6 +296,46 @@ export function PersonPage() {
                 <h1 className={clsx("mt-1 text-4xl font-bold tracking-tight", person.name ? "text-zinc-50" : "text-zinc-300")}>{name}</h1>
               ) : (
                 <Skeleton className="mt-2 h-9 w-56 rounded-lg" />
+              )}
+              {person && (
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  {person.tags.map((t) => (
+                    <span
+                      key={t.id}
+                      className="group/tag inline-flex max-w-full items-center gap-1 rounded-full border py-0.5 pl-2.5 pr-1 text-xs font-medium"
+                      style={{ borderColor: `${t.color}66`, backgroundColor: `${t.color}22`, color: t.color }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/people?label=${t.id}`)}
+                        title={`Filter People by "${t.name}"`}
+                        className="min-h-0 min-w-0 truncate hover:underline"
+                      >
+                        {t.name}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeProfileTag(t.id)}
+                        title={`Remove "${t.name}"`}
+                        aria-label={`Remove ${t.name}`}
+                        className="flex size-4 min-h-0 min-w-0 shrink-0 items-center justify-center rounded-full opacity-70 transition hover:bg-black/25 hover:opacity-100"
+                      >
+                        <X className="size-2.5" />
+                      </button>
+                    </span>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      setTagPicker({ x: r.left, y: r.bottom + 6 });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-dashed border-zinc-700 px-2.5 py-0.5 text-xs text-zinc-400 transition-colors hover:border-zinc-500 hover:text-zinc-200"
+                  >
+                    <Plus className="size-3" />
+                    {person.tags.length ? "Edit labels" : "Add label"}
+                  </button>
+                </div>
               )}
             </div>
             <div className="flex flex-wrap gap-8">
@@ -545,6 +594,33 @@ export function PersonPage() {
                 </SideCard>
               )}
 
+              {person && (
+                <SideCard title="Profile labels">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {person.tags.map((t) => (
+                      <Link
+                        key={t.id}
+                        to={`/people?label=${t.id}`}
+                        className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium transition hover:brightness-125"
+                        style={{ borderColor: `${t.color}66`, backgroundColor: `${t.color}22`, color: t.color }}
+                      >
+                        {t.name}
+                      </Link>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        const r = e.currentTarget.getBoundingClientRect();
+                        setTagPicker({ x: r.left - 120, y: r.bottom + 6 });
+                      }}
+                      className="rounded-full border border-dashed border-zinc-700 px-2.5 py-0.5 text-xs text-zinc-400 transition-colors hover:border-zinc-500 hover:text-zinc-200"
+                    >
+                      {person.tags.length ? "Edit" : "+ Add"}
+                    </button>
+                  </div>
+                </SideCard>
+              )}
+
               {labels.length > 0 && (
                 <SideCard title="Labels on their videos">
                   <div className="flex flex-wrap gap-1.5">
@@ -572,6 +648,11 @@ export function PersonPage() {
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
+            {
+              label: "Edit labels…",
+              icon: <Tags className="size-3.5" />,
+              onClick: () => setTagPicker({ x: menu.x, y: menu.y }),
+            },
             ...(faceClips.length > 1
               ? [
                   {
@@ -609,6 +690,9 @@ export function PersonPage() {
             },
           ]}
         />
+      )}
+      {tagPicker && person && (
+        <PersonTagPicker person={person} x={tagPicker.x} y={tagPicker.y} onClose={() => setTagPicker(null)} />
       )}
       {dialog === "rename" && person && <RenameDialog id={id} name={person.name} onClose={() => setDialog(null)} />}
       {dialog === "cover" && person && (

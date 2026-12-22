@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Cpu, Download, ExternalLink, EyeOff, Pause, Play, Square, Users, Zap } from "lucide-react";
-import { memo, useCallback, useMemo, useState } from "react";
+import { Cpu, Download, ExternalLink, EyeOff, Pause, Play, Square, Tags, Users, X, Zap } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import type { FacesStatus, Person } from "../api/types";
+import type { FacesStatus, Person, Tag } from "../api/types";
 import { NamedPeople } from "../components/NamedPeople";
 import { PersonAvatar } from "../components/PersonPicker";
+import { PersonTagPicker } from "../components/PersonTagPicker";
 import { FaceGridSkeleton, PersonCardsSkeleton } from "../components/Skeleton";
 import { WhoQueue } from "../components/WhoQueue";
 import { QuickFilter, matchesFilter } from "../components/QuickFilter";
@@ -113,8 +114,17 @@ function FacesPanel({ s }: { s: FacesStatus }) {
 /** Size of a face in the people grids, in px. */
 const FACE = 136;
 
-const PersonFace = memo(function PersonFace({ person, size = FACE }: { person: Person; size?: number }) {
+const PersonFace = memo(function PersonFace({
+  person,
+  size = FACE,
+  onTagClick,
+}: {
+  person: Person;
+  size?: number;
+  onTagClick?: (tagId: number) => void;
+}) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [tagPicker, setTagPicker] = useState<{ x: number; y: number } | null>(null);
   return (
     <>
       <Link
@@ -136,6 +146,31 @@ const PersonFace = memo(function PersonFace({ person, size = FACE }: { person: P
         <span className="-mt-1 text-xs text-zinc-400">
           {person.videos} video{person.videos === 1 ? "" : "s"}
         </span>
+        {person.tags.length > 0 && (
+          <div className="flex max-w-full flex-wrap justify-center gap-1">
+            {person.tags.slice(0, 2).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onTagClick?.(t.id);
+                }}
+                title={`Filter by "${t.name}"`}
+                className="inline-flex max-w-[110px] min-h-0 min-w-0 items-center truncate rounded-full border px-1.5 py-px text-[10px] font-medium transition hover:brightness-125"
+                style={{ borderColor: `${t.color}66`, backgroundColor: `${t.color}22`, color: t.color }}
+              >
+                <span className="truncate">{t.name}</span>
+              </button>
+            ))}
+            {person.tags.length > 2 && (
+              <span className="rounded-full border border-zinc-700/80 bg-zinc-800/70 px-1.5 py-px text-[10px] text-zinc-400">
+                +{person.tags.length - 2}
+              </span>
+            )}
+          </div>
+        )}
       </Link>
       {menu && (
         <ContextMenu
@@ -148,9 +183,15 @@ const PersonFace = memo(function PersonFace({ person, size = FACE }: { person: P
               icon: <ExternalLink className="size-3.5" />,
               onClick: () => useTabs.getState().openTab(`/people/${person.id}`, { afterActive: true }),
             },
+            {
+              label: "Edit labels…",
+              icon: <Tags className="size-3.5" />,
+              onClick: () => setTagPicker({ x: menu.x, y: menu.y }),
+            },
           ]}
         />
       )}
+      {tagPicker && <PersonTagPicker person={person} x={tagPicker.x} y={tagPicker.y} onClose={() => setTagPicker(null)} />}
     </>
   );
 });
@@ -173,14 +214,64 @@ export function PeoplePage() {
     queryFn: api.listPeople,
     placeholderData: (prev) => prev,
   });
+  const { data: allTags = [] } = useQuery({ queryKey: ["tags"], queryFn: api.listTags });
   const [search, setSearch] = useState("");
-  // Other pages can open a tab directly, e.g. /people?tab=who.
-  const [params] = useSearchParams();
+  // Other pages can open a tab or label filter directly, e.g. /people?tab=who or /people?label=3.
+  const [params, setParams] = useSearchParams();
   const asked = params.get("tab");
+  const urlLabelParam = params.get("label");
+  const parseUrlLabels = (raw: string | null) =>
+    raw
+      ? raw
+          .split(",")
+          .map(Number)
+          .filter((n) => Number.isFinite(n) && n > 0)
+      : [];
   const [tab, setTab] = useState<Tab>(asked === "who" || asked === "others" || asked === "hidden" ? asked : "people");
+  const [selectedTags, setSelectedTags] = useState<number[]>(() => parseUrlLabels(urlLabelParam));
+  const [unlabelledOnly, setUnlabelledOnly] = useState(false);
+  const [matchMode, setMatchMode] = useState<"all" | "any">("all");
   const [othersShown, setOthersShown] = useState(PAGE);
   const navigate = useNavigate();
   const toast = useUi((s) => s.toast);
+
+  // Sync if navigated to /people?label=<id> while already mounted.
+  useEffect(() => {
+    const ids = parseUrlLabels(urlLabelParam);
+    if (ids.length) {
+      setSelectedTags(ids);
+      setUnlabelledOnly(false);
+      setTab("people");
+    }
+  }, [urlLabelParam]);
+
+  const syncLabelParam = useCallback(
+    (nextIds: number[]) => {
+      const next = new URLSearchParams(params);
+      if (nextIds.length) next.set("label", nextIds.join(","));
+      else next.delete("label");
+      setParams(next, { replace: true });
+    },
+    [params, setParams],
+  );
+
+  const toggleTag = useCallback(
+    (tagId: number) => {
+      setUnlabelledOnly(false);
+      setSelectedTags((cur) => {
+        const next = cur.includes(tagId) ? cur.filter((id) => id !== tagId) : [...cur, tagId];
+        syncLabelParam(next);
+        return next;
+      });
+    },
+    [syncLabelParam],
+  );
+
+  const clearLabelFilter = useCallback(() => {
+    setSelectedTags([]);
+    setUnlabelledOnly(false);
+    syncLabelParam([]);
+  }, [syncLabelParam]);
 
   const visible = useMemo(() => people.filter((p) => !p.hidden), [people]);
   const named = useMemo(() => visible.filter((p) => p.name), [visible]);
@@ -190,8 +281,48 @@ export function PeoplePage() {
     [visible],
   );
   const hidden = useMemo(() => people.filter((p) => p.hidden), [people]);
-  // Typing searches everyone but hidden people, whichever tab is open.
-  const found = useMemo(() => (search ? visible.filter((p) => matchesFilter(personName(p), search)) : []), [search, visible]);
+
+  const hasLabelFilter = selectedTags.length > 0 || unlabelledOnly;
+  const matchesLabels = useCallback(
+    (p: Person) => {
+      if (unlabelledOnly) return p.tags.length === 0;
+      if (!selectedTags.length) return true;
+      if (matchMode === "any") return selectedTags.some((id) => p.tags.some((t) => t.id === id));
+      return selectedTags.every((id) => p.tags.some((t) => t.id === id));
+    },
+    [selectedTags, unlabelledOnly, matchMode],
+  );
+
+  // Labels currently assigned to people in the active view (plus any active filter chips).
+  const labelScope = search ? visible : tab === "others" ? others : tab === "hidden" ? hidden : named;
+  const availableLabels = useMemo(() => {
+    const map = new Map<number, { tag: Tag; count: number }>();
+    for (const p of labelScope) {
+      for (const t of p.tags) {
+        const existing = map.get(t.id);
+        if (existing) existing.count += 1;
+        else map.set(t.id, { tag: t, count: 1 });
+      }
+    }
+    // Keep selected labels visible even when their count in this view is 0 so they can be cleared.
+    for (const id of selectedTags) {
+      if (!map.has(id)) {
+        const found = allTags.find((t) => t.id === id);
+        if (found) map.set(id, { tag: { id: found.id, name: found.name, color: found.color }, count: 0 });
+      }
+    }
+    return [...map.values()].sort((a, b) => b.count - a.count || a.tag.name.localeCompare(b.tag.name));
+  }, [labelScope, selectedTags, allTags]);
+
+  const filteredNamed = useMemo(() => (hasLabelFilter ? named.filter(matchesLabels) : named), [named, hasLabelFilter, matchesLabels]);
+  const filteredOthers = useMemo(() => (hasLabelFilter ? others.filter(matchesLabels) : others), [others, hasLabelFilter, matchesLabels]);
+  const filteredHidden = useMemo(() => (hasLabelFilter ? hidden.filter(matchesLabels) : hidden), [hidden, hasLabelFilter, matchesLabels]);
+
+  // Typing searches everyone but hidden people, whichever tab is open (respecting any active label filter).
+  const found = useMemo(
+    () => (search ? visible.filter((p) => matchesFilter(personName(p), search) && matchesLabels(p)) : []),
+    [search, visible, matchesLabels],
+  );
   const ready = status?.model === "ready" || people.length > 0;
   const tabs: [Tab, string, number | null][] = [
     ["people", "People", named.length],
@@ -204,11 +335,11 @@ export function PeoplePage() {
     (list: Person[]) => (
       <div className="grid gap-2" style={FACE_GRID}>
         {list.map((p) => (
-          <PersonFace key={p.id} person={p} />
+          <PersonFace key={p.id} person={p} onTagClick={toggleTag} />
         ))}
       </div>
     ),
-    [],
+    [toggleTag],
   );
 
   return (
@@ -279,11 +410,92 @@ export function PeoplePage() {
 
       {status && <FacesPanel s={status} />}
 
+      {ready && (tab !== "who" || !!search) && (availableLabels.length > 0 || hasLabelFilter) && (
+        <div className="surface-card mb-6 flex flex-wrap items-center gap-1.5 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 px-3.5 py-2.5">
+          <span className="mr-1 inline-flex items-center gap-1.5 text-xs font-medium text-subtle">
+            <Tags className="size-3.5" /> Labels
+          </span>
+          {availableLabels.map(({ tag, count }) => {
+            const active = selectedTags.includes(tag.id);
+            return (
+              <button
+                key={tag.id}
+                type="button"
+                onClick={() => toggleTag(tag.id)}
+                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-all"
+                style={
+                  active
+                    ? { backgroundColor: tag.color, borderColor: tag.color, color: "white" }
+                    : { borderColor: `${tag.color}55`, backgroundColor: `${tag.color}12`, color: tag.color }
+                }
+              >
+                <span>{tag.name}</span>
+                <span className={clsx("tabular-nums", active ? "text-white/80" : "opacity-70")}>{count}</span>
+              </button>
+            );
+          })}
+          {availableLabels.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (unlabelledOnly) {
+                  setUnlabelledOnly(false);
+                } else {
+                  setSelectedTags([]);
+                  syncLabelParam([]);
+                  setUnlabelledOnly(true);
+                }
+              }}
+              className={clsx(
+                "rounded-full border px-2.5 py-0.5 text-xs font-medium transition-all",
+                unlabelledOnly
+                  ? "border-violet-500 bg-violet-600 text-white"
+                  : "border-zinc-700/80 bg-zinc-900/50 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200",
+              )}
+            >
+              Unlabelled
+            </button>
+          )}
+          {hasLabelFilter && (
+            <div className="ml-auto flex items-center gap-2">
+              {selectedTags.length >= 2 && (
+                <button
+                  type="button"
+                  onClick={() => setMatchMode((m) => (m === "all" ? "any" : "all"))}
+                  title={matchMode === "all" ? "Showing people with all selected labels (click to match any)" : "Showing people with any selected label (click to match all)"}
+                  className="rounded-md border border-zinc-700/80 bg-zinc-800/80 px-2 py-0.5 text-xs text-zinc-300 transition-colors hover:border-zinc-600 hover:text-zinc-100"
+                >
+                  {matchMode === "all" ? "Match all" : "Match any"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={clearLabelFilter}
+                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+              >
+                <X className="size-3" /> Clear
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {ready && isLoading && !people.length && (tab === "people" && !search ? <PersonCardsSkeleton /> : <FaceGridSkeleton />)}
 
       {ready && !isLoading && search && (
         <>
-          {!found.length && <EmptyState icon={<Users className="size-10" />} title={`No one called “${search}”`} />}
+          {!found.length && (
+            <EmptyState
+              icon={<Users className="size-10" />}
+              title={hasLabelFilter ? `No one matching “${search}” with these labels` : `No one called “${search}”`}
+            >
+              {hasLabelFilter && (
+                <button onClick={clearLabelFilter} className="text-violet-300 hover:text-violet-200">
+                  Clear label filter
+                </button>
+              )}
+            </EmptyState>
+          )}
           {grid(found.slice(0, PAGE))}
         </>
       )}
@@ -305,7 +517,17 @@ export function PeoplePage() {
             </EmptyState>
           )}
 
-          {named.length > 0 && <NamedPeople named={named} faceGrid={grid} />}
+          {!isLoading && named.length > 0 && hasLabelFilter && !filteredNamed.length && (
+            <EmptyState icon={<Tags className="size-10" />} title="No people match these labels">
+              <button onClick={clearLabelFilter} className="text-violet-300 hover:text-violet-200">
+                Clear label filter
+              </button>
+            </EmptyState>
+          )}
+
+          {filteredNamed.length > 0 && (
+            <NamedPeople named={filteredNamed} faceGrid={grid} filtered={hasLabelFilter} onTagClick={toggleTag} />
+          )}
 
         </>
       )}
@@ -318,11 +540,21 @@ export function PeoplePage() {
           <p className="mb-4 text-[13px] text-zinc-400">
             Seen in only one or two videos: mostly passers-by. They also come last in Who's this?, after everyone seen more often.
           </p>
-          {!others.length && <EmptyState icon={<Users className="size-10" />} title="No one here" />}
-          {grid(others.slice(0, othersShown))}
-          {others.length > othersShown && (
+          {!filteredOthers.length && (
+            <EmptyState icon={<Users className="size-10" />} title={hasLabelFilter ? "No one here matches these labels" : "No one here"}>
+              {hasLabelFilter && (
+                <button onClick={clearLabelFilter} className="text-violet-300 hover:text-violet-200">
+                  Clear label filter
+                </button>
+              )}
+            </EmptyState>
+          )}
+          {grid(filteredOthers.slice(0, othersShown))}
+          {filteredOthers.length > othersShown && (
             <div className="mt-5 flex justify-center">
-              <Button onClick={() => setOthersShown((n) => n + PAGE)}>Show more ({(others.length - othersShown).toLocaleString()} left)</Button>
+              <Button onClick={() => setOthersShown((n) => n + PAGE)}>
+                Show more ({(filteredOthers.length - othersShown).toLocaleString()} left)
+              </Button>
             </div>
           )}
         </>
@@ -331,8 +563,16 @@ export function PeoplePage() {
       {ready && !search && tab === "hidden" && (
         <>
           <p className="mb-4 text-[13px] text-zinc-400">People you hid or skipped. Open one and choose Unhide to bring them back.</p>
-          {!hidden.length && <EmptyState icon={<EyeOff className="size-10" />} title="No one is hidden" />}
-          {grid(hidden)}
+          {!filteredHidden.length && (
+            <EmptyState icon={<EyeOff className="size-10" />} title={hasLabelFilter ? "No hidden people match these labels" : "No one is hidden"}>
+              {hasLabelFilter && (
+                <button onClick={clearLabelFilter} className="text-violet-300 hover:text-violet-200">
+                  Clear label filter
+                </button>
+              )}
+            </EmptyState>
+          )}
+          {grid(filteredHidden)}
         </>
       )}
 

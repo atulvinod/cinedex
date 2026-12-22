@@ -95,6 +95,8 @@ pub struct Person {
     pub faces: usize,
     /// `thumb://` name of their clearest face.
     pub cover: String,
+    /// Labels assigned directly to this person's profile.
+    pub tags: Vec<Tag>,
 }
 
 #[derive(Serialize)]
@@ -348,7 +350,14 @@ fn open_db(path: &Path) -> rusqlite::Result<Connection> {
              quality     REAL NOT NULL,
              UNIQUE (fingerprint, n)
          );
-         CREATE INDEX IF NOT EXISTS idx_appearances_person ON appearances(person_id);",
+         CREATE INDEX IF NOT EXISTS idx_appearances_person ON appearances(person_id);
+         -- Labels assigned directly to a person's profile (tag_id references library.db tags.id).
+         CREATE TABLE IF NOT EXISTS person_tags (
+             person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+             tag_id    INTEGER NOT NULL,
+             PRIMARY KEY (person_id, tag_id)
+         );
+         CREATE INDEX IF NOT EXISTS idx_person_tags_tag ON person_tags(tag_id);",
     )?;
     let _ = conn.execute("ALTER TABLE people ADD COLUMN cover TEXT", []);
     Ok(conn)
@@ -864,7 +873,12 @@ impl Faces {
                 let _ = db.execute("DELETE FROM appearances WHERE fingerprint = ?", [fp]);
                 let _ = db.execute("DELETE FROM scanned WHERE fingerprint = ?", [fp]);
             }
-            let _ = db.execute("DELETE FROM people WHERE name IS NULL AND id NOT IN (SELECT person_id FROM appearances)", []);
+            let _ = db.execute(
+                "DELETE FROM people WHERE name IS NULL
+                 AND id NOT IN (SELECT person_id FROM appearances)
+                 AND id NOT IN (SELECT person_id FROM person_tags)",
+                [],
+            );
             if let Ok(k) = load_known(&db) {
                 *lock(&self.known) = k;
             }
@@ -879,11 +893,18 @@ impl Faces {
 
     /// Everyone found or named, most videos first. Only library videos count.
     pub fn people(&self, shared: &Shared) -> Result<Vec<Person>> {
-        let library: HashSet<String> = {
+        let (library, all_tags): (HashSet<String>, HashMap<i64, Tag>) = {
             let db = shared.db();
             let mut stmt = db.prepare("SELECT fingerprint FROM videos")?;
-            let rows = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-            rows
+            let fps = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            let mut tstmt = db.prepare("SELECT id, name, color FROM tags")?;
+            let tags = tstmt
+                .query_map([], |r| {
+                    let id: i64 = r.get(0)?;
+                    Ok((id, Tag { id, name: r.get(1)?, color: r.get(2)? }))
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            (fps, tags)
         };
         let db = lock(&self.db);
         let mut people: HashMap<i64, Person> = HashMap::new();
@@ -912,6 +933,7 @@ impl Faces {
                 videos: 0,
                 faces: 0,
                 cover: String::new(),
+                tags: Vec::new(),
             });
             let Some(fp): Option<String> = r.get(4)? else { continue };
             if !library.contains(&fp) {
@@ -933,6 +955,20 @@ impl Faces {
                 }
             }
         }
+        if !all_tags.is_empty() {
+            let mut pt_stmt = db.prepare("SELECT person_id, tag_id FROM person_tags")?;
+            let mut pt_rows = pt_stmt.query([])?;
+            while let Some(r) = pt_rows.next()? {
+                let person_id: i64 = r.get(0)?;
+                let tag_id: i64 = r.get(1)?;
+                if let (Some(p), Some(tag)) = (people.get_mut(&person_id), all_tags.get(&tag_id)) {
+                    p.tags.push(tag.clone());
+                }
+            }
+        }
+        for p in people.values_mut() {
+            p.tags.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.id.cmp(&b.id)));
+        }
         for (id, chosen) in chosen_cover {
             if valid_faces.get(&id).is_some_and(|set| set.contains(&chosen)) {
                 if let Some(p) = people.get_mut(&id) {
@@ -940,7 +976,7 @@ impl Faces {
                 }
             }
         }
-        let mut out: Vec<Person> = people.into_values().filter(|p| p.videos > 0 || p.name.is_some()).collect();
+        let mut out: Vec<Person> = people.into_values().filter(|p| p.videos > 0 || p.name.is_some() || !p.tags.is_empty()).collect();
         out.sort_by(|a, b| b.videos.cmp(&a.videos).then(b.faces.cmp(&a.faces)).then(a.id.cmp(&b.id)));
         Ok(out)
     }
@@ -1374,7 +1410,9 @@ impl Faces {
                 }
             }
             tx.execute(
-                "DELETE FROM people WHERE id = ?1 AND name IS NULL AND NOT EXISTS (SELECT 1 FROM appearances WHERE person_id = ?1)",
+                "DELETE FROM people WHERE id = ?1 AND name IS NULL
+                 AND NOT EXISTS (SELECT 1 FROM appearances WHERE person_id = ?1)
+                 AND NOT EXISTS (SELECT 1 FROM person_tags WHERE person_id = ?1)",
                 [person_id],
             )?;
         }
@@ -1423,6 +1461,10 @@ impl Faces {
             )?;
             tx.execute("UPDATE appearances SET person_id = ?1, n = -?1 WHERE person_id = ?2 AND n < 0", params![into, other])?;
             tx.execute("UPDATE appearances SET person_id = ?1 WHERE person_id = ?2", params![into, other])?;
+            tx.execute(
+                "INSERT OR IGNORE INTO person_tags(person_id, tag_id) SELECT ?1, tag_id FROM person_tags WHERE person_id = ?2",
+                params![into, other],
+            )?;
             tx.execute("DELETE FROM people WHERE id = ?", [other])?;
             for p in known.people.iter_mut().filter(|p| **p == other) {
                 *p = into;
@@ -1455,7 +1497,12 @@ impl Faces {
             tx.execute("UPDATE appearances SET person_id = ?1 WHERE person_id = ?2 AND fingerprint = ?3 AND n >= 0", params![new, old, fp])?;
             new
         };
-        tx.execute("DELETE FROM people WHERE id = ?1 AND name IS NULL AND NOT EXISTS (SELECT 1 FROM appearances WHERE person_id = ?1)", [old])?;
+        tx.execute(
+            "DELETE FROM people WHERE id = ?1 AND name IS NULL
+             AND NOT EXISTS (SELECT 1 FROM appearances WHERE person_id = ?1)
+             AND NOT EXISTS (SELECT 1 FROM person_tags WHERE person_id = ?1)",
+            [old],
+        )?;
         tx.commit()?;
         for (id, person) in known.ids.iter().zip(known.people.iter_mut()) {
             if moved.contains(id) {
@@ -1463,6 +1510,84 @@ impl Faces {
             }
         }
         Ok(new)
+    }
+
+    /// Assign labels (`tag_ids`) directly to people (`person_ids`).
+    pub fn add_tags(&self, person_ids: &[i64], tag_ids: &[i64]) -> Result<()> {
+        if person_ids.is_empty() || tag_ids.is_empty() {
+            return Ok(());
+        }
+        let mut db = lock(&self.db);
+        let tx = db.transaction()?;
+        for &p in person_ids {
+            for &t in tag_ids {
+                tx.execute("INSERT OR IGNORE INTO person_tags(person_id, tag_id) VALUES (?1, ?2)", params![p, t])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Remove labels (`tag_ids`) from people (`person_ids`).
+    pub fn remove_tags(&self, person_ids: &[i64], tag_ids: &[i64]) -> Result<()> {
+        if person_ids.is_empty() || tag_ids.is_empty() {
+            return Ok(());
+        }
+        let mut db = lock(&self.db);
+        let tx = db.transaction()?;
+        for &p in person_ids {
+            for &t in tag_ids {
+                tx.execute("DELETE FROM person_tags WHERE person_id = ?1 AND tag_id = ?2", params![p, t])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// How many non-hidden people carry each label (`tag_id` -> count).
+    pub fn tag_counts(&self) -> Result<HashMap<i64, i64>> {
+        let db = lock(&self.db);
+        let mut stmt = db.prepare(
+            "SELECT pt.tag_id, COUNT(DISTINCT pt.person_id)
+             FROM person_tags pt JOIN people p ON p.id = pt.person_id
+             WHERE p.hidden = 0
+             GROUP BY pt.tag_id",
+        )?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// Non-hidden people who have `tag_id` assigned to their profile.
+    pub fn people_by_tag(&self, shared: &Shared, tag_id: i64) -> Result<Vec<Person>> {
+        Ok(self
+            .people(shared)?
+            .into_iter()
+            .filter(|p| !p.hidden && p.tags.iter().any(|t| t.id == tag_id))
+            .collect())
+    }
+
+    /// Remove a deleted label from every person's profile.
+    pub fn remove_tag_everywhere(&self, tag_id: i64) -> Result<()> {
+        lock(&self.db).execute("DELETE FROM person_tags WHERE tag_id = ?1", [tag_id])?;
+        Ok(())
+    }
+
+    /// Move every person's assignment of `source` label onto `target` label.
+    pub fn merge_tag(&self, source: i64, target: i64) -> Result<()> {
+        if source == target {
+            return Ok(());
+        }
+        let mut db = lock(&self.db);
+        let tx = db.transaction()?;
+        tx.execute(
+            "INSERT OR IGNORE INTO person_tags(person_id, tag_id) SELECT person_id, ?2 FROM person_tags WHERE tag_id = ?1",
+            params![source, target],
+        )?;
+        tx.execute("DELETE FROM person_tags WHERE tag_id = ?1", [source])?;
+        tx.commit()?;
+        Ok(())
     }
 }
 
@@ -1688,5 +1813,60 @@ mod tests {
         assert!(!s.enabled);
         assert_eq!((s.offline, s.missing, s.failed), (0, 0, 0));
         assert!(lock(&faces.failed).is_empty());
+    }
+
+    #[test]
+    fn person_tags_assign_merge_and_sync() {
+        let data = tempfile::tempdir().unwrap();
+        let thumbs = tempfile::tempdir().unwrap();
+        let shared = Arc::new(Shared::new(crate::db::open_in_memory().unwrap(), thumbs.path().to_path_buf()));
+        {
+            let db = shared.db();
+            db.execute("INSERT INTO tags(id, name, color) VALUES (1, 'Cinematic', '#8b5cf6')", []).unwrap();
+            db.execute("INSERT INTO tags(id, name, color) VALUES (2, 'Action', '#ef4444')", []).unwrap();
+            db.execute("INSERT INTO tags(id, name, color) VALUES (3, 'Drama', '#3b82f6')", []).unwrap();
+        }
+        let faces = Faces::start(data.path(), shared.clone(), Box::new(|_| {})).unwrap();
+        let alice = faces.create_person(&shared, "Alice").unwrap();
+        let bob = faces.create_person(&shared, "Bob").unwrap();
+
+        faces.add_tags(&[alice.id], &[1, 2]).unwrap();
+        faces.add_tags(&[bob.id], &[3]).unwrap();
+
+        let loaded = faces.person(&shared, alice.id).unwrap().unwrap();
+        assert_eq!(
+            loaded.tags.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+            vec!["Action", "Cinematic"],
+            "tags come back sorted alphabetically"
+        );
+        assert_eq!(faces.people_by_tag(&shared, 1).unwrap().len(), 1);
+        let counts = faces.tag_counts().unwrap();
+        assert_eq!((counts.get(&1), counts.get(&2), counts.get(&3)), (Some(&1), Some(&1), Some(&1)));
+
+        // Merging Bob into Alice keeps all of Bob's labels on Alice.
+        faces.merge(alice.id, &[bob.id]).unwrap();
+        let merged = faces.person(&shared, alice.id).unwrap().unwrap();
+        assert_eq!(
+            merged.tags.iter().map(|t| t.id).collect::<Vec<_>>(),
+            vec![2, 1, 3],
+            "Action (2), Cinematic (1), Drama (3)"
+        );
+
+        // Removing a label from a person works.
+        faces.remove_tags(&[alice.id], &[2]).unwrap();
+        assert_eq!(
+            faces.person(&shared, alice.id).unwrap().unwrap().tags.iter().map(|t| t.id).collect::<Vec<_>>(),
+            vec![1, 3]
+        );
+
+        // Merging label 3 into label 1 and deleting label 1 keep person_tags consistent.
+        faces.merge_tag(3, 1).unwrap();
+        assert_eq!(
+            faces.person(&shared, alice.id).unwrap().unwrap().tags.iter().map(|t| t.id).collect::<Vec<_>>(),
+            vec![1]
+        );
+        faces.remove_tag_everywhere(1).unwrap();
+        assert!(faces.person(&shared, alice.id).unwrap().unwrap().tags.is_empty());
+        assert!(faces.tag_counts().unwrap().is_empty());
     }
 }

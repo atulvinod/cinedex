@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ExternalLink, LayoutGrid, Play, Rows2 } from "lucide-react";
+import { ExternalLink, LayoutGrid, Play, Rows2, Tags } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
@@ -9,6 +9,7 @@ import { personName } from "../lib/faces";
 import { formatTotalDuration, fromLibrary, relativeTime, thumbUrl } from "../lib/format";
 import { handleCtrlNewTab, middleClickTab, useTabs } from "../tabs";
 import { PersonAvatar } from "./PersonPicker";
+import { PersonTagPicker } from "./PersonTagPicker";
 import { PersonCardsSkeleton } from "./Skeleton";
 import { ContextMenu, SelectMenu } from "./ui";
 import { playItem } from "./VideoGrid";
@@ -289,13 +290,20 @@ function AlphaHeader({ letter, count }: { letter: string; count: number }) {
 /** Thumbnails of their videos on each card. */
 const CARD_THUMBS = 3;
 
-const PersonCard = memo(function PersonCard({ s }: { s: PersonSummary }) {
+const PersonCard = memo(function PersonCard({
+  s,
+  onTagClick,
+}: {
+  s: PersonSummary;
+  onTagClick?: (tagId: number) => void;
+}) {
   const { person, watched } = s;
   const all = person.videos;
   const done = all > 0 && watched >= all;
   const pct = all ? Math.min(100, (watched / all) * 100) : 0;
   const navigate = useNavigate();
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [tagPicker, setTagPicker] = useState<{ x: number; y: number } | null>(null);
   const play = () => s.next && playItem(fromLibrary(s.next.video), s.next.atS > 0 ? { startS: s.next.atS } : {});
   return (
     <>
@@ -331,10 +339,34 @@ const PersonCard = memo(function PersonCard({ s }: { s: PersonSummary }) {
             {s.totalSeconds > 0 && ` · ${formatTotalDuration(s.totalSeconds)}`} · {s.lastWatchedAt ? `watched ${relativeTime(s.lastWatchedAt)}` : "never watched"}
           </span>
           {s.topLabel && (
-            <span className="inline-flex items-center gap-1.5 text-xs text-zinc-300">
+            <span className="inline-flex items-center gap-1.5 text-xs text-zinc-300" title="Most common label on their videos">
               <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: s.topLabel.color }} />
               <span className="truncate">{s.topLabel.name}</span>
             </span>
+          )}
+          {person.tags.length > 0 && (
+            <div className="mt-1 flex flex-wrap gap-1">
+              {person.tags.slice(0, 4).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onTagClick?.(t.id);
+                  }}
+                  title={`Filter by "${t.name}"`}
+                  className="inline-flex max-w-full min-h-0 min-w-0 items-center truncate rounded-full border px-2 py-px text-[11px] font-medium transition hover:brightness-125"
+                  style={{ borderColor: `${t.color}66`, backgroundColor: `${t.color}22`, color: t.color }}
+                >
+                  <span className="truncate">{t.name}</span>
+                </button>
+              ))}
+              {person.tags.length > 4 && (
+                <span className="rounded-full border border-zinc-700/80 bg-zinc-800/70 px-1.5 py-px text-[11px] text-zinc-400">
+                  +{person.tags.length - 4}
+                </span>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -393,9 +425,15 @@ const PersonCard = memo(function PersonCard({ s }: { s: PersonSummary }) {
             icon: <ExternalLink className="size-3.5" />,
             onClick: () => useTabs.getState().openTab(`/people/${person.id}`, { afterActive: true }),
           },
+          {
+            label: "Edit labels…",
+            icon: <Tags className="size-3.5" />,
+            onClick: () => setTagPicker({ x: menu.x, y: menu.y }),
+          },
         ]}
       />
     )}
+    {tagPicker && <PersonTagPicker person={person} x={tagPicker.x} y={tagPicker.y} onClose={() => setTagPicker(null)} />}
     </>
   );
 });
@@ -404,20 +442,28 @@ const PersonCard = memo(function PersonCard({ s }: { s: PersonSummary }) {
 export const NamedPeople = memo(function NamedPeople({
   named,
   faceGrid,
+  filtered = false,
+  onTagClick,
 }: {
   named: Person[];
   faceGrid: (people: Person[]) => React.ReactNode;
+  filtered?: boolean;
+  onTagClick?: (tagId: number) => void;
 }) {
   const [sort, setSort] = usePref<Sort>("peopleSort", "videos", SORTS.map(([s]) => s));
   const [view, setView] = usePref<View>("peopleView", "cards", ["cards", "faces"]);
   const { data: summaries = [], isLoading } = useQuery({
-    // Keyed on the named list, so naming or merging someone refreshes the cards.
-    queryKey: ["people", "summaries", named.map((p) => `${p.id}:${p.videos}`).join(",")],
+    // Keyed on the named list and their labels, so naming, merging or labelling refreshes the cards.
+    queryKey: ["people", "summaries", named.map((p) => `${p.id}:${p.videos}:${p.tags.map((t) => t.id).join(".")}`).join(",")],
     queryFn: api.peopleSummaries,
     placeholderData: (prev) => prev,
   });
   const { data: recent = [] } = useQuery({ queryKey: ["people", "recently-watched"], queryFn: api.recentlyWatchedPeople });
-  const sorted = useMemo(() => sortSummaries(summaries, sort), [summaries, sort]);
+  const visibleSummaries = useMemo(() => {
+    const allowed = new Set(named.map((p) => p.id));
+    return summaries.filter((s) => allowed.has(s.person.id));
+  }, [summaries, named]);
+  const sorted = useMemo(() => sortSummaries(visibleSummaries, sort), [visibleSummaries, sort]);
   const listRef = useRef<HTMLDivElement>(null);
 
   const isAlpha = sort === "name";
@@ -441,7 +487,7 @@ export const NamedPeople = memo(function NamedPeople({
 
   return (
     <>
-      {recent.length > 0 && (
+      {!filtered && recent.length > 0 && (
         <section className="mb-8">
           <div className="mb-3 flex items-baseline gap-2.5">
             <h2 className="text-[17px] font-semibold text-zinc-50">Jump back in</h2>
@@ -512,7 +558,7 @@ export const NamedPeople = memo(function NamedPeople({
                 <AlphaHeader letter={letter} count={group.length} />
                 <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(380px, 1fr))" }}>
                   {group.map((s) => (
-                    <PersonCard key={s.person.id} s={s} />
+                    <PersonCard key={s.person.id} s={s} onTagClick={onTagClick} />
                   ))}
                 </div>
               </div>
@@ -520,7 +566,7 @@ export const NamedPeople = memo(function NamedPeople({
           ) : (
             <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(380px, 1fr))" }}>
               {sorted.map((s) => (
-                <PersonCard key={s.person.id} s={s} />
+                <PersonCard key={s.person.id} s={s} onTagClick={onTagClick} />
               ))}
             </div>
           )}

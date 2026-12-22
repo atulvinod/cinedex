@@ -449,6 +449,9 @@ pub fn run() {
             commands::faces::add_people_to_videos,
             commands::faces::add_people_to_folders,
             commands::faces::remove_people_from_videos,
+            commands::faces::add_person_tags,
+            commands::faces::remove_person_tags,
+            commands::faces::people_by_tag,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

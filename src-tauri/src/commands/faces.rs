@@ -195,3 +195,21 @@ pub async fn remove_people_from_videos(state: State<'_, AppState>, video_ids: Ve
         .await
         .map_err(|e| Error::msg(e.to_string()))?
 }
+
+#[tauri::command]
+pub async fn add_person_tags(state: State<'_, AppState>, person_ids: Vec<i64>, tag_ids: Vec<i64>) -> Result<()> {
+    state.faces.add_tags(&person_ids, &tag_ids)
+}
+
+#[tauri::command]
+pub async fn remove_person_tags(state: State<'_, AppState>, person_ids: Vec<i64>, tag_ids: Vec<i64>) -> Result<()> {
+    state.faces.remove_tags(&person_ids, &tag_ids)
+}
+
+#[tauri::command]
+pub async fn people_by_tag(state: State<'_, AppState>, tag_id: i64) -> Result<Vec<Person>> {
+    let (faces, shared) = (state.faces.clone(), state.shared.clone());
+    tauri::async_runtime::spawn_blocking(move || faces.people_by_tag(&shared, tag_id))
+        .await
+        .map_err(|e| Error::msg(e.to_string()))?
+}

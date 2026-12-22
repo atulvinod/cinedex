@@ -100,6 +100,7 @@ export function PersonPicker({ items, x, y, onClose }: { items: CardItem[]; x: n
             videos: 1,
             faces: 0,
             cover: vp.face,
+            tags: [],
           });
         }
       }

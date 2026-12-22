@@ -49,13 +49,20 @@ function NameDialog({ title, initial = "", onSubmit, onClose }: { title: string;
   );
 }
 
+function labelCountsText(t: TagWithCount) {
+  const parts: string[] = [];
+  if (t.count > 0 || t.peopleCount === 0) parts.push(`${t.count.toLocaleString()} video${t.count === 1 ? "" : "s"}`);
+  if (t.peopleCount > 0) parts.push(`${t.peopleCount.toLocaleString()} ${t.peopleCount === 1 ? "person" : "people"}`);
+  return parts.join(" · ");
+}
+
 function MergeDialog({ source, tags, onClose }: { source: TagWithCount; tags: TagWithCount[]; onClose: () => void }) {
   const qc = useQueryClient();
   const [target, setTarget] = useState<number | null>(null);
   return (
     <Modal title={`Merge "${source.name}" into…`} onClose={onClose}>
       <p className="mb-3 text-sm text-zinc-400">
-        All {source.count} videos move to the chosen label, then "{source.name}" is deleted.
+        All {labelCountsText(source)} move to the chosen label, then "{source.name}" is deleted.
       </p>
       <div className="flex max-h-60 flex-wrap gap-1.5 overflow-y-auto">
         {tags
@@ -285,7 +292,7 @@ export function Labels() {
                       <span className="truncate font-semibold text-zinc-100 group-hover:text-white">{t.name}</span>
                     </div>
                     <div className="mt-1 text-xs tabular-nums text-subtle">
-                      {t.count.toLocaleString()} video{t.count === 1 ? "" : "s"}
+                      {labelCountsText(t)}
                     </div>
                   </div>
                   <button
@@ -371,7 +378,7 @@ export function Labels() {
       {dialog?.kind === "delete" && (
         <ConfirmDialog
           title={`Delete "${dialog.tag.name}"?`}
-          message={`It will be removed from ${dialog.tag.count} video${dialog.tag.count === 1 ? "" : "s"}. The videos themselves aren't touched.`}
+          message={`It will be removed from ${labelCountsText(dialog.tag)}. No videos or people are deleted.`}
           confirmLabel="Delete label"
           danger
           onConfirm={() => api.deleteTag(dialog.tag.id).then(refresh, toastError)}

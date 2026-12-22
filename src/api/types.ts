@@ -6,6 +6,7 @@ export interface Tag {
 
 export interface TagWithCount extends Tag {
   count: number;
+  peopleCount: number;
   /** Up to three fingerprints of tagged videos that have thumbnails. */
   thumbs: string[];
 }
@@ -273,6 +274,8 @@ export interface Person {
   faces: number;
   /** `thumb://` name of their clearest face. */
   cover: string;
+  /** Labels assigned directly to this person's profile. */
+  tags: Tag[];
 }
 
 /** A named person at a glance, for their card on the People page. */
