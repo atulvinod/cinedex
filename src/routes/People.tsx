@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import { Cpu, Download, ExternalLink, EyeOff, Pause, Play, Square, Tags, Users, X, Zap } from "lucide-react";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import type { FacesStatus, Person, Tag } from "../api/types";
 import { NamedPeople } from "../components/NamedPeople";
@@ -204,18 +204,30 @@ const PAGE = 120;
 
 type Tab = "people" | "who" | "others" | "hidden";
 
+interface PeopleViewState {
+  tab: Tab;
+  search: string;
+  unlabelledOnly: boolean;
+  matchMode: "all" | "any";
+  othersShown: number;
+}
+
+/** Remember each history visit's tab, filter, and pagination so Back restores the exact view and height. */
+const peopleViewStates = new Map<string, PeopleViewState>();
+
 /** Every grid of faces uses the same size, so the tabs look alike. */
 const FACE_GRID = { gridTemplateColumns: `repeat(auto-fill, minmax(${FACE + 32}px, 1fr))` };
 
 export function PeoplePage() {
+  const loc = useLocation();
+  const saved = peopleViewStates.get(loc.key);
   const { data: status } = useFacesStatus();
   const { data: people = [], isLoading } = useQuery({
-    queryKey: ["people", status?.indexed],
+    queryKey: ["people", "all"],
     queryFn: api.listPeople,
     placeholderData: (prev) => prev,
   });
   const { data: allTags = [] } = useQuery({ queryKey: ["tags"], queryFn: api.listTags });
-  const [search, setSearch] = useState("");
   // Other pages can open a tab or label filter directly, e.g. /people?tab=who or /people?label=3.
   const [params, setParams] = useSearchParams();
   const asked = params.get("tab");
@@ -227,19 +239,29 @@ export function PeoplePage() {
           .map(Number)
           .filter((n) => Number.isFinite(n) && n > 0)
       : [];
-  const [tab, setTab] = useState<Tab>(asked === "who" || asked === "others" || asked === "hidden" ? asked : "people");
+  const [search, setSearch] = useState(() => saved?.search ?? "");
+  const [tab, setTab] = useState<Tab>(
+    () => saved?.tab ?? (asked === "who" || asked === "others" || asked === "hidden" ? asked : "people"),
+  );
   const [selectedTags, setSelectedTags] = useState<number[]>(() => parseUrlLabels(urlLabelParam));
-  const [unlabelledOnly, setUnlabelledOnly] = useState(false);
-  const [matchMode, setMatchMode] = useState<"all" | "any">("all");
-  const [othersShown, setOthersShown] = useState(PAGE);
+  const [unlabelledOnly, setUnlabelledOnly] = useState(() => saved?.unlabelledOnly ?? false);
+  const [matchMode, setMatchMode] = useState<"all" | "any">(() => saved?.matchMode ?? "all");
+  const [othersShown, setOthersShown] = useState(() => saved?.othersShown ?? PAGE);
   const navigate = useNavigate();
   const toast = useUi((s) => s.toast);
 
-  // Sync if navigated to /people?label=<id> while already mounted.
   useEffect(() => {
+    peopleViewStates.set(loc.key, { tab, search, unlabelledOnly, matchMode, othersShown });
+  }, [loc.key, tab, search, unlabelledOnly, matchMode, othersShown]);
+
+  // Sync if navigated to /people?label=<id> externally while already mounted.
+  const prevUrlLabelRef = useRef(urlLabelParam);
+  useEffect(() => {
+    if (prevUrlLabelRef.current === urlLabelParam) return;
+    prevUrlLabelRef.current = urlLabelParam;
     const ids = parseUrlLabels(urlLabelParam);
+    setSelectedTags(ids);
     if (ids.length) {
-      setSelectedTags(ids);
       setUnlabelledOnly(false);
       setTab("people");
     }
@@ -247,8 +269,10 @@ export function PeoplePage() {
 
   const syncLabelParam = useCallback(
     (nextIds: number[]) => {
+      const nextRaw = nextIds.length ? nextIds.join(",") : null;
+      prevUrlLabelRef.current = nextRaw;
       const next = new URLSearchParams(params);
-      if (nextIds.length) next.set("label", nextIds.join(","));
+      if (nextRaw) next.set("label", nextRaw);
       else next.delete("label");
       setParams(next, { replace: true });
     },

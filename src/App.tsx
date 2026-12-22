@@ -292,7 +292,7 @@ function useScrollRestoration(ref: RefObject<HTMLElement>) {
 
     // The page may still be loading or laying out, and a list virtualizer attaching can
     // scroll <main> back to the top. Keep putting the position back until it has held for a
-    // few checks (up to a second), and stop as soon as the user scrolls themselves.
+    // few checks (up to ~2.4 seconds), and stop as soon as the user scrolls themselves.
     restoring.current = true;
     let tries = 0;
     let held = 0;
@@ -310,9 +310,11 @@ function useScrollRestoration(ref: RefObject<HTMLElement>) {
         held = 0;
         el.scrollTop = target;
       }
-      if (held >= 3 || ++tries > 60) {
+      if (held >= 3) {
         stop();
         scrollPositions.set(loc.key, el.scrollTop);
+      } else if (++tries > 150) {
+        stop();
       } else timer = window.setTimeout(tick, 16);
     };
     el.addEventListener("wheel", stop, { passive: true });

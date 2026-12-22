@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { ArrowLeft, Camera, Check, Eye, EyeOff, ListPlus, Merge, MoreHorizontal, PanelRightOpen, Pencil, Play, Plus, RotateCcw, Shuffle, Tags, UserMinus, Users, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, parsePath, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import type { Appearance, CardItem, Tag } from "../api/types";
 import { CardSizeSlider } from "../components/CardSizeSlider";
@@ -16,6 +16,7 @@ import { faceUrl, fromAppearance, personName } from "../lib/faces";
 import { formatTotalDuration, fromLibrary, progressOf, relativeTime } from "../lib/format";
 import { useAddToWatchlist } from "../lib/watchlist";
 import { toastError, useUi } from "../store";
+import { useTabs } from "../tabs";
 
 function RenameDialog({ id, name, onClose }: { id: number; name: string | null; onClose: () => void }) {
   const qc = useQueryClient();
@@ -257,7 +258,13 @@ export function PersonPage() {
         style={{ background: "radial-gradient(120% 140% at 0% 0%, var(--color-violet-950) 0%, #18181b 45%, #111113 100%)" }}
       >
         <button
-          onClick={() => navigate("/people")}
+          onClick={() => {
+            const { tabs, activeId } = useTabs.getState();
+            const tab = tabs.find((t) => t.id === activeId);
+            const prev = tab && tab.index > 0 ? tab.entries[tab.index - 1] : null;
+            if (prev && parsePath(prev.url).pathname === "/people") navigate(-1);
+            else navigate("/people");
+          }}
           aria-label="All people"
           title="All people"
           className="absolute left-4 top-4 rounded-lg bg-black/35 p-1.5 text-zinc-300 hover:bg-black/55 hover:text-zinc-50"

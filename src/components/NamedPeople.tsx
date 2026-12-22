@@ -453,15 +453,14 @@ export const NamedPeople = memo(function NamedPeople({
   const [sort, setSort] = usePref<Sort>("peopleSort", "videos", SORTS.map(([s]) => s));
   const [view, setView] = usePref<View>("peopleView", "cards", ["cards", "faces"]);
   const { data: summaries = [], isLoading } = useQuery({
-    // Keyed on the named list and their labels, so naming, merging or labelling refreshes the cards.
-    queryKey: ["people", "summaries", named.map((p) => `${p.id}:${p.videos}:${p.tags.map((t) => t.id).join(".")}`).join(",")],
+    queryKey: ["people", "summaries"],
     queryFn: api.peopleSummaries,
     placeholderData: (prev) => prev,
   });
   const { data: recent = [] } = useQuery({ queryKey: ["people", "recently-watched"], queryFn: api.recentlyWatchedPeople });
   const visibleSummaries = useMemo(() => {
-    const allowed = new Set(named.map((p) => p.id));
-    return summaries.filter((s) => allowed.has(s.person.id));
+    const byId = new Map(named.map((p) => [p.id, p]));
+    return summaries.filter((s) => byId.has(s.person.id)).map((s) => ({ ...s, person: byId.get(s.person.id)! }));
   }, [summaries, named]);
   const sorted = useMemo(() => sortSummaries(visibleSummaries, sort), [visibleSummaries, sort]);
   const listRef = useRef<HTMLDivElement>(null);

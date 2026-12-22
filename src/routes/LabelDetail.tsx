@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Search, Tags, Users, X } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, parsePath, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { CardSizeSlider } from "../components/CardSizeSlider";
 import { PersonAvatar } from "../components/PersonPicker";
@@ -13,6 +13,7 @@ import { personName } from "../lib/faces";
 import { formatTotalDuration, fromLibrary } from "../lib/format";
 import { sortVideos } from "../lib/sort";
 import { toastError, useUi } from "../store";
+import { useTabs } from "../tabs";
 
 const quote = (name: string) => (/\s/.test(name) ? `"${name}"` : name);
 
@@ -55,7 +56,13 @@ export function LabelDetail() {
       >
         <div className="flex min-w-0 items-center gap-3">
           <button
-            onClick={() => navigate("/labels")}
+            onClick={() => {
+              const { tabs, activeId } = useTabs.getState();
+              const tab = tabs.find((t) => t.id === activeId);
+              const prev = tab && tab.index > 0 ? tab.entries[tab.index - 1] : null;
+              if (prev && parsePath(prev.url).pathname === "/labels") navigate(-1);
+              else navigate("/labels");
+            }}
             className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
             title="All labels"
           >

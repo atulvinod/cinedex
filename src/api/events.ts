@@ -27,7 +27,11 @@ export function useBackendEvents() {
       // Items added from Explorer's right-click menu.
       listen("watchlist-changed", () => qc.invalidateQueries({ queryKey: ["watchlist"] })),
       listen<FacesStatus>("faces-status", (e) => {
+        const prev = qc.getQueryData<FacesStatus>(["faces-status"]);
         qc.setQueryData(["faces-status"], e.payload);
+        if (prev && prev.indexed !== e.payload.indexed) {
+          qc.invalidateQueries({ queryKey: ["people"] });
+        }
       }),
       listen<ScanStatus>("scan-status", (e) => {
         qc.setQueryData(["scan-status"], e.payload);
