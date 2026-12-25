@@ -178,6 +178,21 @@ export function PersonPage() {
         toast("Updated face thumbnail");
       }, toastError);
   const [show, setShow] = useState<Show>("all");
+  const [availableOnly, setAvailableOnlyState] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("personAvailableOnly") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setAvailableOnly = (next: boolean) => {
+    setAvailableOnlyState(next);
+    try {
+      localStorage.setItem("personAvailableOnly", next ? "1" : "0");
+    } catch {
+      /* storage unavailable */
+    }
+  };
   const [sort, setSort] = useState<Sort>("newest");
   const [detailsOpen, setDetailsOpen] = useState(false);
 
@@ -222,15 +237,19 @@ export function PersonPage() {
   // Everything below comes from their videos.
   const watched = appearances.filter((a) => a.video.isWatched);
   const unwatched = appearances.filter((a) => !a.video.isWatched);
+  const offlineCount = appearances.filter((a) => !a.video.online).length;
+  const visibleAppearances = availableOnly ? appearances.filter((a) => a.video.online) : appearances;
+  const visibleWatched = visibleAppearances.filter((a) => a.video.isWatched);
+  const visibleUnwatched = visibleAppearances.filter((a) => !a.video.isWatched);
   const totalSeconds = appearances.reduce((s, a) => s + (a.video.durationS ?? 0), 0);
   const drives = [...new Set(appearances.flatMap((a) => (a.video.path ? [a.video.path.slice(0, 2).toUpperCase()] : [])))].sort();
   const lastWatched = appearances.map((a) => a.video.lastWatchedAt).filter((t): t is string => !!t).sort().pop();
-  const resume = appearances.filter(inProgress);
+  const resume = visibleAppearances.filter(inProgress);
   const labels = [...appearances.flatMap((a) => a.video.tags).reduce((m, t) => m.set(t.id, { tag: t, n: (m.get(t.id)?.n ?? 0) + 1 }), new Map<number, { tag: Tag; n: number }>()).values()]
     .sort((a, b) => b.n - a.n)
     .slice(0, 8);
 
-  const sorted = [...(show === "watched" ? watched : show === "unwatched" ? unwatched : appearances)].sort((a, b) => {
+  const sorted = [...(show === "watched" ? visibleWatched : show === "unwatched" ? visibleUnwatched : visibleAppearances)].sort((a, b) => {
     if (sort === "newest") return (b.video.created ?? b.video.mtime ?? 0) - (a.video.created ?? a.video.mtime ?? 0);
     if (sort === "longest") return (b.video.durationS ?? 0) - (a.video.durationS ?? 0);
     if (sort === "name") return a.video.filename.localeCompare(b.video.filename);
@@ -476,9 +495,9 @@ export function PersonPage() {
               <div role="tablist" className="flex gap-1 rounded-[10px] border border-zinc-800 bg-zinc-900/60 p-[3px]">
                 {(
                   [
-                    ["all", "All", appearances.length],
-                    ["unwatched", "Not watched", unwatched.length],
-                    ["watched", "Watched", watched.length],
+                    ["all", "All", visibleAppearances.length],
+                    ["unwatched", "Not watched", visibleUnwatched.length],
+                    ["watched", "Watched", visibleWatched.length],
                   ] as const
                 ).map(([v, label, n]) => (
                   <button
@@ -495,6 +514,46 @@ export function PersonPage() {
                   </button>
                 ))}
               </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={availableOnly}
+                onClick={() => setAvailableOnly(!availableOnly)}
+                title={
+                  availableOnly
+                    ? offlineCount > 0
+                      ? `Showing available videos only (${offlineCount} unavailable hidden)`
+                      : "Showing available videos only"
+                    : offlineCount > 0
+                      ? `Hide ${offlineCount} unavailable video${offlineCount === 1 ? "" : "s"} (disconnected drive or missing file)`
+                      : "Only show videos currently available on disk"
+                }
+                className={clsx(
+                  "inline-flex items-center gap-2 rounded-[10px] border px-3 py-1.5 text-[13px] transition-colors",
+                  availableOnly
+                    ? "border-violet-500/50 bg-violet-500/15 text-violet-200 hover:bg-violet-500/20"
+                    : "border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200",
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={clsx(
+                    "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors",
+                    availableOnly ? "bg-violet-500" : "bg-zinc-700",
+                  )}
+                >
+                  <span
+                    className={clsx(
+                      "size-3 rounded-full bg-white shadow-xs transition-transform",
+                      availableOnly ? "translate-x-3.5" : "translate-x-0.5",
+                    )}
+                  />
+                </span>
+                <span>Available only</span>
+                {offlineCount > 0 && availableOnly && (
+                  <span className="text-xs text-violet-300/80">· {offlineCount} hidden</span>
+                )}
+              </button>
               <span className="flex-1" />
               <SelectMenu label="Sort" value={sort} options={SORTS} onChange={setSort} />
               <CardSizeSlider />
@@ -513,7 +572,24 @@ export function PersonPage() {
                 Details
               </button>
             </div>
-            {!sorted.length && <div className="py-12 text-center text-sm text-subtle">No videos here.</div>}
+            {!sorted.length && (
+              <div className="py-12 text-center text-sm text-subtle">
+                {availableOnly && offlineCount > 0 ? (
+                  <>
+                    No available videos here ({offlineCount} unavailable hidden).{" "}
+                    <button
+                      type="button"
+                      onClick={() => setAvailableOnly(false)}
+                      className="text-violet-300 hover:text-violet-200"
+                    >
+                      Show all videos
+                    </button>
+                  </>
+                ) : (
+                  "No videos here."
+                )}
+              </div>
+            )}
             <VideoGrid layout="grid" showLocation items={sorted.map(fromAppearance)} extraMenu={extraMenu} />
             <p className="mt-4 text-xs text-subtle">
               Play starts where they appear. If a video isn't them, right-click it and choose <span className="text-zinc-300">Not this person</span>.

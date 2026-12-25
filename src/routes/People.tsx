@@ -125,6 +125,7 @@ const PersonFace = memo(function PersonFace({
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [tagPicker, setTagPicker] = useState<{ x: number; y: number } | null>(null);
+  const firstTag = person.tags[0];
   return (
     <>
       <Link
@@ -134,43 +135,35 @@ const PersonFace = memo(function PersonFace({
           setMenu({ x: e.clientX, y: e.clientY });
         }}
         className="cv-person-face group/face flex flex-col items-center gap-1.5 rounded-xl px-1 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
-        title={personName(person)}
+        title={person.tags.length ? `${personName(person)} · ${person.tags.map((t) => t.name).join(", ")}` : personName(person)}
       >
-        <PersonAvatar
-          face={person.cover}
-          name={person.name}
-          style={{ width: size, height: size }}
-          className="text-2xl outline outline-2 outline-offset-2 outline-transparent transition-[outline-color] group-hover/face:outline-violet-500/70"
-        />
+        <div className="relative shrink-0" style={{ width: size, height: size }}>
+          <PersonAvatar
+            face={person.cover}
+            name={person.name}
+            className="size-full text-2xl outline outline-2 outline-offset-2 outline-transparent transition-[outline-color] group-hover/face:outline-violet-500/70"
+          />
+          {firstTag && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onTagClick?.(firstTag.id);
+              }}
+              title={`${person.tags.map((t) => t.name).join(", ")}\nClick to filter by "${firstTag.name}"`}
+              className="pointer-events-none absolute bottom-1.5 left-1/2 inline-flex max-w-[calc(100%-16px)] min-h-0 min-w-0 -translate-x-1/2 translate-y-0.5 items-center gap-1 rounded-full bg-zinc-950/80 px-2 py-0.5 text-[11px] font-medium text-zinc-100 opacity-0 shadow-md shadow-black/50 ring-1 ring-white/15 backdrop-blur-md transition-all duration-150 hover:bg-zinc-900/95 group-hover/face:pointer-events-auto group-hover/face:translate-y-0 group-hover/face:opacity-100 group-focus-visible/face:pointer-events-auto group-focus-visible/face:translate-y-0 group-focus-visible/face:opacity-100 group-has-[:focus-visible]/face:pointer-events-auto group-has-[:focus-visible]/face:translate-y-0 group-has-[:focus-visible]/face:opacity-100"
+            >
+              <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: firstTag.color }} />
+              <span className="truncate">{firstTag.name}</span>
+              {person.tags.length > 1 && <span className="shrink-0 text-zinc-400">+{person.tags.length - 1}</span>}
+            </button>
+          )}
+        </div>
         <span className={clsx("max-w-full truncate text-sm", person.name ? "text-zinc-100" : "text-zinc-400")}>{personName(person)}</span>
         <span className="-mt-1 text-xs text-zinc-400">
           {person.videos} video{person.videos === 1 ? "" : "s"}
         </span>
-        {person.tags.length > 0 && (
-          <div className="flex max-w-full flex-wrap justify-center gap-1">
-            {person.tags.slice(0, 2).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onTagClick?.(t.id);
-                }}
-                title={`Filter by "${t.name}"`}
-                className="inline-flex max-w-[110px] min-h-0 min-w-0 items-center truncate rounded-full border px-1.5 py-px text-[10px] font-medium transition hover:brightness-125"
-                style={{ borderColor: `${t.color}66`, backgroundColor: `${t.color}22`, color: t.color }}
-              >
-                <span className="truncate">{t.name}</span>
-              </button>
-            ))}
-            {person.tags.length > 2 && (
-              <span className="rounded-full border border-zinc-700/80 bg-zinc-800/70 px-1.5 py-px text-[10px] text-zinc-400">
-                +{person.tags.length - 2}
-              </span>
-            )}
-          </div>
-        )}
       </Link>
       {menu && (
         <ContextMenu
